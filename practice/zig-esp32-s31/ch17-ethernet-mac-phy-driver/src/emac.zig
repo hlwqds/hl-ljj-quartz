@@ -171,7 +171,7 @@ pub fn enableRgmiiClocks() void {
     // 125 MHz TXC 的来源：ref clock = 源 PLL / (div+1)。
     // IDF 的算法是 div = src/125MHz - 1（esp_eth_mac_esp.c:255-270）。
     // 默认按 MPLL 500 MHz 算：500/125 = 4 → 写 3。**待真机验证**。
-    hw.writeMasked(ref, 0x3 << regs.cnnt_bits.ref_clk_sel_shift, rgmii_ref_src_mpll << regs.cnnt_bits.ref_clk_sel_shift);
+    hw.writeMasked(ref, 0x3 << regs.cnnt_bits.ref_clk_sel_shift, rgmii_ref_src << regs.cnnt_bits.ref_clk_sel_shift);
     hw.writeMasked(ref, 0xFF << regs.cnnt_bits.ref_clk_div_shift, rgmii_ref_div << regs.cnnt_bits.ref_clk_div_shift);
     hw.setBits(ref, regs.cnnt_bits.ref_clk_en);
 
@@ -248,7 +248,11 @@ pub fn readClockState() ClockState {
 /// ref clock 源：0 = MPLL，1 = CPLL，2 = APLL（emac_ll_ref_clock_select 的注释）。
 pub const rgmii_ref_src_mpll: u32 = 0;
 /// 分频寄存器值（= 源频率 / 125 MHz - 1）。MPLL 500 MHz → 3。
-pub const rgmii_ref_div: u32 = 3;
+/// ref clock 源：0=MPLL、1=CPLL、2=APLL（`emac_ll.h:1068`）。
+/// 实测 MPLL 的 CAL_END 在本板裸机下永远不置位，改用 APLL：
+/// APLL 500 MHz 倍频 + o_div=0 → 125 MHz，直接作为 ref clock（div=0）。
+pub const rgmii_ref_src: u32 = 2;
+pub const rgmii_ref_div: u32 = 0;
 
 /// 供打印：ref clock 的当前配置（sel、div、enable）。
 pub const RefClock = struct { sel: u32, div: u32, enabled: bool };
@@ -583,7 +587,16 @@ pub fn opMode() u32 {
     return hw.readReg(dmaReg(regs.dma.op_mode));
 }
 
+/// 环基址读回（TXDESCLIST/RXDESCLIST）。当前描述符指针用 `curPointers()`。
 pub fn ringPointers() struct { tx: u32, rx: u32 } {
+    return .{
+        .tx = hw.readReg(dmaReg(regs.dma.tx_desc_list)),
+        .rx = hw.readReg(dmaReg(regs.dma.rx_desc_list)),
+    };
+}
+
+/// DMA 当前正在处理的描述符指针（cur_tx_desc/cur_rx_desc）。
+pub fn curPointers() struct { tx: u32, rx: u32 } {
     return .{
         .tx = hw.readReg(dmaReg(regs.dma.cur_tx_desc)),
         .rx = hw.readReg(dmaReg(regs.dma.cur_rx_desc)),

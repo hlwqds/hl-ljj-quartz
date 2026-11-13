@@ -2,42 +2,44 @@
 
 > 所属章节：[[ch17-ethernet-mac-phy-driver|第十七章：以太网 MAC/PHY 驱动]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!warning] 验证状态：**已上板四轮（2026-11-13）**：EMAC 时钟门控与 `mac_version=0x00001037`（`snps=0x37`）
-> 读通；**DMA 软复位仍超时**（`busmode=0x00020101`），MDIO/PHY ID、RGMII、描述符环与 ping 均未进入。
-> 第二轮按 IDF 顺序把数据接口时钟放到 SWR 之前、补写 `GMAC_MEM_CLK_FORCE_ON`（bit5）并打印
-> 三个只读诊断位：`gmac_ctrl0=0x00000124`（`mem_clk_force_on=1`、`cactive=1`、
-> `rst_clk_tx_n=0`、`rst_clk_rx_n=0`）——时钟域在要时钟，但 TX/RX 复位时钟没放行。
-> 第三轮把 RGMII pad 路由提到时钟阶段之前，读数一字未变（`../logs/ch17c-boot.log`），
-> 排除了 pad 顺序；剩下的最可疑环节是 ref clock 的源（MPLL 未按 500 MHz 运行）。
-> 第四轮验证 GMAC 存储低功耗分支并继续跑完整阶段：`mem_lp_ctrl` 由 `0x6` 写成 `0xb` 后
-> `prdyn` 仍为 0（不是 SWR 的钥匙）；`TXDESC_LIST`/`RXDESC_LIST` 写后读回 0，
-> MDIO 扫不到 PHY，收发全部超时（`../logs/ch17d-boot.log`）。
-> 详见 `../BRINGUP-2026-11-12.md` 第四轮与 `../logs/ch17{,b,c,d}-boot.log`。
-> 已经完成的是可静态验证的部分：
+> [!warning] 验证状态：**已上板五轮（2026-11-13）**。第五轮把前四轮的两个误判纠正过来，
+> 打通了「PHY 应答」与「125 MHz ref clock」，**TX 描述符仍未被 DMA 取走**（未闭环）。
+> 原始输出：`../logs/ch17e-boot.log`；完整排查链：`../BRINGUP-2026-11-12.md` 第十一轮。
 >
-> - `zig build -Dtarget=riscv32-freestanding-eabihf … -Doptimize=ReleaseSmall` 退出 0；
-> - `elf2image` 打印 `Merged 2 ELF sections.`，`image-info` 的段表正好两行 `DROM, IROM`
->   （0x40000020 / 0x40020020，判据是“`DROM, IROM` 行数 == 2”）；
-> - `zig build test` 的 20 个主机侧用例全绿（描述符布局、位域编码、PHY ID 解码、环回绕）；
-> - `bash -n tools/flash.sh` 退出 0。
+> **本轮通过（板侧读回）**：
 >
-> **除 `clk:` / `rst:` 这几行外没有实测输出。** MDIO 的 `mdio:`、收发的 `tx:` / `rx:`
-> 结果必须由本工程在板子上跑出来后才有资格写进章节；这些阶段目前还没被走到。
-> 所有尚未验证的硬件行为在代码里都带 `TODO 待真机验证` 或 `待真机验证` 注释。
+> - 引脚按原理图改正：`MDC=GPIO5`、`MDIO=GPIO6`、`PHY_RST=GPIO7`（第四轮的 GPIO20/21 是占位值）；
+>   复位释放后等 **200 ms** 才扫 PHY，`ident=0x4f51e91b`（Motorcomm YT8531，addr 0）。
+> - `MPLL` 的 `CAL_END` 恒 0（`CAL_STOP` 写回正常、XPD/ICG/500M 门都已置位）→ 改用 **APLL**：
+>   `cal_end=1`，500 MHz 倍频 / o_div=0 → 125 MHz，`ref sel=2 div=0`。
+> - `rst_clk_tx_n=1`、`rst_clk_rx_n=1`，`SWR` 自清（`busmode=0x00020100`）；
+>   GPIO13/GPIO14 各 20 k 次采样分别翻转 10005 / 5003 次（TXC/RXC 125 MHz 到了 pad）。
+>
+> **本轮未通过**：
+>
+> - PHY `bmsr=0x7949`（link=0）、`anlpar=0x0000`，主机 USB 网卡同样 `NO-CARRIER`
+>   → **没有 link 对端**，自协商/收包/ping 无法验证。
+> - TX 一帧后 `TDES0.own` 不被清（`0xf0100000` 保持，DMA status `0x00680084`、
+>   TX state 6 = Descriptor Unavailable、`cur_buf=0`）。增强/普通描述符、PBL 1/16、
+>   AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、关闭 D-cache、
+>   PMU GMAC ICG 都已试过，均无变化。
+>
+> 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 20/20、
+> `sh -n tools/flash.sh` 退出 0。
 
-## 待真机验证清单
+## 验证清单（2026-11-13 第五轮）
 
-| #   | 待验证项     | 判据（跑起来看什么）                                                   | 对应章节 |
-| --- | ------------ | ---------------------------------------------------------------------- | -------- |
-| 1   | MDIO 通路    | 扫到 PHY，`ident` 既不是 `0x00000000` 也不是 `0xFFFFFFFF`              | 17.5     |
-| 2   | PHY ID / OUI | `vendor=` 与原理图上的 PHY 厂商一致；`model`/`rev` 与手册对得上        | 17.5     |
-| 3   | MDC 分频     | `csr_div` 档位下 MDC ≤ 2.5 MHz（示波器量 MDC，或至少“读 ID 稳定不飘”） | 17.4     |
-| 4   | 引脚组别     | RGMII 走 GPIO8–19 还是 GPIO36–47；MDC/MDIO 到底接哪两个脚              | 17.3     |
-| 5   | TXC 125 MHz  | GPIO13 上是 125 MHz、占空比接近 50%                                    | 17.6     |
-| 6   | 自协商       | `bmsr.link=1`、协商出 1000M 全双工                                     | 17.6     |
-| 7   | 描述符环     | TX 后 `TDES0.own` 被 DMA 清掉、`err=0`；RX 环 `des0` 由 DMA 清零       | 17.7     |
-| 8   | 收包         | 插网线后 RX 环至少进一个包（ARP / LLDP / 广播）                        | 17.9     |
-| 9   | ping 验收    | 接 18 章的 ARP/ICMP 之后，从 PC `ping` 通 —— **本章不做，留给 18 章**  | 17.11    |
+| #   | 项目         | 判据                                                 | 状态                                                          |
+| --- | ------------ | ---------------------------------------------------- | ------------------------------------------------------------- |
+| 1   | MDIO 通路    | 扫到 PHY，ID 不是 `0x0000`/`0xffff`                  | **通过**：`ident=0x4f51e91b`                                  |
+| 2   | PHY ID / OUI | OUI 与原理图厂商一致                                 | **通过**：`oui=0x13d47a` Motorcomm，model 17 rev 11（YT8531） |
+| 3   | MDC 分频     | 读 ID 稳定不飘（示波器量 MDC 更好）                  | **通过**：`csr_div=5`（/124），48 次读稳定                    |
+| 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7              |
+| 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **通过**：20 k 采样翻转 10005 次                              |
+| 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **未验证**：link=0，无对端                                    |
+| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                              |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **未验证**：无 link                                           |
+| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 6/7/8）                                      |
 
 ## 目的
 

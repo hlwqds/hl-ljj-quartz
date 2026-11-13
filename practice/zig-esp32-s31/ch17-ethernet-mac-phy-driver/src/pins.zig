@@ -41,8 +41,26 @@ const hw = @import("hw.zig");
 const regs = @import("regs.zig");
 
 /// 板级接线：改这里，不要改下面的实现。
-pub const default_mdc: u5 = 20;
-pub const default_mdio: u5 = 21;
+// 原理图（ESP32-S31-Function-CoreBoard-1 V1.0, sheet 03_Ethernet）：
+//   PHY_MDC=GPIO5、PHY_MDIO=GPIO6、ETH_PHY_RST=GPIO7、ETH_INTN=GPIO4
+//   RGMII: TXD0..3=GPIO8..11、TX_CTL=12、TX_CLK=13、RX_CLK=14、RX_CTL=15、RXD3..0=16..19
+// PHY 为 Motorcomm YT8531DC-CA。
+pub const default_mdc: u5 = 5;
+pub const default_mdio: u5 = 6;
+pub const phy_reset_gpio: u5 = 7;
+
+/// CNNT_IO_MUX（CNNT_PAD_CTRL）：GPIO13–19 的 PAD 电气控制。
+/// 基址 reg_base.h:80 `DR_REG_CNNT_PAD_CTRL_BASE` = 0x2058_8000；
+/// ctrl 在 +0x3F4，bit1 = gmac_pad_pin_ctrl_ded_sel。
+const cnnt_pad_ctrl: usize = 0x2058_8000;
+const cnnt_pad_ctrl_ded_sel: u32 = 1 << 1;
+const gmac_rx_clk_reg = cnnt_pad_ctrl + 0x04;
+const gmac_rxdv_reg = cnnt_pad_ctrl + 0x08;
+const gmac_rxd3_reg = cnnt_pad_ctrl + 0x0c;
+const gmac_rxd2_reg = cnnt_pad_ctrl + 0x10;
+const gmac_rxd1_reg = cnnt_pad_ctrl + 0x14;
+const gmac_rxd0_reg = cnnt_pad_ctrl + 0x18;
+const pad_fun_ie: u32 = 1 << 8;
 
 pub const PinCfg = struct {
     gpio: u5,
@@ -93,6 +111,22 @@ pub fn initIomuxPin(cfg: PinCfg) void {
 /// 把所有 RGMII 数据/时钟脚切到 GMAC 的 IO_MUX 功能。
 pub fn initRgmii() void {
     for (rgmii_pins) |p| initIomuxPin(p);
+    // GPIO13–19 属于 CNNT 域：必须切到专用 GMAC pad 控制并打开输入 pads 的 IE，
+    // 否则 RX_CLK/RXDV/RXD 的信号进不了 MAC（SWR 永远等不到 RX 时钟域）。
+    hw.setBits(cnnt_pad_ctrl + 0x3f4, cnnt_pad_ctrl_ded_sel);
+    const inputs = [_]usize{ gmac_rx_clk_reg, gmac_rxdv_reg, gmac_rxd3_reg, gmac_rxd2_reg, gmac_rxd1_reg, gmac_rxd0_reg };
+    for (inputs) |addr| hw.setBits(addr, pad_fun_ie);
+}
+
+/// 释放 PHY 复位：ETH_PHY_RST 低有效。实测 YT8531 在复位释放后
+/// 至少需要 ~200 ms 才会应答 MDIO（10 ms 时全 0xFFFF）。
+pub fn initPhyReset() void {
+    toMatrixMode(phy_reset_gpio);
+    hw.writeReg(regs.gpio + regs.gpio_matrix.enable_w1ts, @as(u32, 1) << phy_reset_gpio);
+    hw.writeReg(regs.gpio + 0x0c, @as(u32, 1) << phy_reset_gpio); // OUT_W1TC
+    hw.delayUs(20_000);
+    hw.writeReg(regs.gpio + 0x08, @as(u32, 1) << phy_reset_gpio); // OUT_W1TS
+    hw.delayUs(200_000);
 }
 
 /// 把一个脚切成“由 GPIO 矩阵驱动”的通用模式（MCU_SEL = 1）。

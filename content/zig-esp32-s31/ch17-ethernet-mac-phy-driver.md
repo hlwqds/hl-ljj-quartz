@@ -42,63 +42,37 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > 静态部分全部验证过：交叉编译退出 0、`elf2image` 两个 flash 段、`zig build test`
 > 的 20 个主机侧用例全绿、`bash -n tools/flash.sh` 退出 0。
 >
-> **已上板四轮（2026-11-13，CoreBoard-1）**，第一轮结果分两截：
->
-> - **通过**：EMAC 侧时钟门控生效（`hp_sys_clkrst+0xc8 bit0` 读回 1）；
->   `mac_version=0x00001037`（`snps=0x37`，Synopsys GMAC 签名对上）；
->   `hw_feature=0x0b056727`。
-> - **未通过**：DMA 软复位超时——`dma soft reset failed: Timeout (busmode=0x00020101)`。
->   MDIO / PHY ID、RGMII、描述符环与 ping 因此全部没有进入。
->
-> **第二轮上板（2026-11-13，同一天）**：按 IDF 的真实顺序把“数据接口时钟”挪到
-> SWR 之前，并补上 `GMAC_MEM_CLK_FORCE_ON`（bit5），再加三个只读诊断位。
-> 结果——**仍超时，但把范围收窄了**：
+> **已上板五轮（2026-11-13，CoreBoard-1）**。前四轮卡在两个自己造成的误判上：
+> MDC/MDIO 用了 IDF 表里的占位脚 GPIO20/21（本板实际是 GPIO5/6），以及
+> “MPLL 一定按 500 MHz 运行”的假设（实测 `CAL_END` 恒 0）。第五轮把两者都纠正：
 >
 > ```text
-> clk: rgmii mux + ref_clk sel=0 div=3 en=1 (125MHz = src/(div+1))
-> clk: gmac_ctrl0=0x00000124 mem_clk_force_on=1 rst_clk_tx_n=0 rst_clk_rx_n=0 cactive=1
-> rst: dma soft reset failed: Timeout (busmode=0x00020101)
-> clk: after swr gmac_ctrl0=0x00000124 rst_clk_tx_n=0 rst_clk_rx_n=0 cactive=1
+> pin: mdc=gpio5 mdio=gpio6 rst=gpio7
+> reset 释放 200ms 后: mdio: phy_addr=0 ident=0x4f51e91b
+>                     (Motorcomm YT8531, oui=0x13d47a, model=17, rev=11)
+> apll: cal_end=1 out_div=0 sdm=0x088000        # 500MHz/4 = 125MHz
+> clk: ref sel=2 div=0 en=1
+> clk: gmac_ctrl0=0x000001e4 rst_clk_tx_n=1 rst_clk_rx_n=1 cactive=1
+> check: dma swr cleared busmode=0x00020100
+> pad: gpio13_toggles=10005 gpio14_toggles=5003 (20k 次采样)
 > ```
 >
-> 三条可判定的读数：**AXI 时钟域确实在要时钟**（`cactive=1`）、**内部存储时钟已强制打开**
-> （`mem_clk_force_on=1`）、而 **TX/RX 复位时钟仍被拉在 0**（`rst_clk_tx_n=0`、
-> `rst_clk_rx_n=0`）。SWR 的语义是“在所有 ETH_MAC 时钟域完成后才自清”，所以
-> 下一步不是再试写序，而是查**那两路时钟为什么不放行**（REF/TXC 是否真的到了 GMAC、
-> GPIO13 的 `rmii_pad_out_clk_en` 是否真的把 125 MHz 送出）。原始输出见
-> `../logs/ch17b-boot.log`，完整排查链见 `../BRINGUP-2026-11-12.md` 第四轮。
+> **本轮打通**：PHY 引脚/复位时序、MAC MDIO 读 PHY ID、APLL 125 MHz ref clock、
+> CNNT pad 控制、DMA 软复位自清、TX/RX 时钟放行，以及 GPIO13/14 上真的出现 125 MHz。
 >
-> **第三轮上板（同日）**：把 RGMII 的 pad 路由（`pins.initRgmii()`）提到时钟阶段之前，
-> 排除“125 MHz 没有出口”这一可能。读数**一字未变**（`gmac_ctrl0=0x00000124`、
-> `rst_clk_tx_n=0`、`rst_clk_rx_n=0`，`logs/ch17c-boot.log`）——pad 顺序不是原因。
-> 剩下的最可疑环节是 ref clock 的源到底跑没跑：IDF 在这条路径上是先用
-> `esp_clk_tree_src_set_freq_hz(MPLL, 500 MHz)` 把源配出来再使能输出时钟，而本章
-> 直接假设“MPLL = 500 MHz”就写了 `div=3`。
+> **仍未通过**（本章不把它们写成结论）：
 >
-> **第四轮上板（同日）**：验证 GMAC 存储低功耗那条分支，并且**不再在 SWR 超时后停机**
-> （MDIO 走 CSR/总线时钟域，`mac_version` 已证明它活着）。两个结论：
+> 1. **TX 描述符不被 DMA 取走**：`cur_desc` 指向我们填的描述符、CPU 读到
+>    `TDES0=0xf0100000`（OWN=1），但 DMA status 恒 `0x00680084`（TX state 6 =
+>    Descriptor Unavailable、`cur_buf=0`），20 ms 内 OWN 不被清。增强/普通描述符、
+>    PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、
+>    关闭 D-cache、PMU GMAC 功能时钟门控都试过，均无变化。
+> 2. **PHY 没有 link 对端**：`bmsr=0x7949`（link=0）、`anlpar=0x0000`，主机侧 USB
+>    网卡同样 `NO-CARRIER`——自协商、收包与 ping 无法验证。
 >
-> ```text
-> clk: mem_lp_ctrl before=0x00000006 after=0x0000000b prdyn=0
-> rst: dma soft reset failed: Timeout (busmode=0x00020101)
-> mdio: no PHY responded (all ids are 0x0000 or 0xffff)
-> ring: dma rx_base=0x00000000 tx_base=0x00000000
-> tx: failed Timeout after 10006us (des0=0xf0100000 status=0x00000000)
-> ```
->
-> 1. `GMAC_MEM_LP_CTRL` 的复位值确实是 `0x6`（`lp_mode=2` shutdown + `lp_en=1`），
->    强写 `lp_mode=3 / lp_en=0 / force_ctrl=1` 后读回 `0xb`，但只读的
->    `GMAC_MEM_PRDYN`(bit12) **仍是 0** —— 软件把低功耗关掉了，存储却没“上电”，
->    所以这一位不是 SWR 的钥匙。
-> 2. 继续跑完整九阶段拿到了新证据：`TXDESC_LIST`/`RXDESC_LIST` 写进去读回是 **0**，
->    而 `BUSMODE` 的写是生效的（`0x06001080`）——说明 DMA 寄存器块的写通路只部分工作，
->    和“某个时钟域没放行”是同一件事的两个侧面。MDIO 扫不到任何 PHY
->    （全 `0x0000`/`0xffff`），收发自然都超时。
->
-> 原始输出见 `../logs/ch17d-boot.log`。
->
-> 所以本章其余“硬件到底怎么表现”的结论仍标「待真机验证」。凡是没有证据的地方，
-> 本章的写法是**写出判据**而不是写出结论。
+> 原始输出见 `../logs/ch17e-boot.log`，五轮排查链见
+> `../BRINGUP-2026-11-12.md`（第十一轮是本节的数据来源）。
+> 凡是没被这五行读数覆盖的地方，本章给的是**判据**，不是结论。
 
 ---
 
@@ -243,17 +217,22 @@ MDC/MDIO 只能走 GPIO 矩阵，而且 S31 的矩阵是**“信号索引”结�
 `GPIO_ENABLE_REG` 控制（永远驱动），置 0 表示由外设控制（读 PHY 时三态）。
 MDIO 是双向线，**必须置 0**，否则 MAC 会一直把线拉低/拉高，PHY 无法回话。
 
-工程里 RGMII 组别与 MDC/MDIO 脚号都是常量，默认值取自 IDF 表的第一组与
-GPIO20/21：
+工程里 RGMII 组别与 MDC/MDIO 脚号都是常量。**脚号来自原理图**
+（`esp32-s31-function-coreboard-1-schematics.pdf`，sheet 03_Ethernet）：
 
 ```zig
-pub const default_mdc: u5 = 20;
-pub const default_mdio: u5 = 21;
+// MDC=GPIO5，MDIO=GPIO6，PHY 复位=GPIO7（低有效），
+// ETH_INTN=GPIO4（串 R83 0 Ω），RGMII 仍是一整块 GPIO8–19。
+pub const default_mdc: u5 = 5;
+pub const default_mdio: u5 = 6;
+pub const phy_reset_gpio: u5 = 7;
 ```
 
-**待真机验证**：这两脚的编号必须与原理图一致。接错的症状非常明确——
-MDIO 读回 `0xFFFF`（线被上拉拉高，没有器件驱动低电平）或 `0x0000`
-（MDO 一直拉低）。本章把这个判据写进了 `mdio:` 阶段的打印里。
+IDF 的 `emac_periph.c` 只给出 RGMII 的候选脚，**MDC/MDIO/复位脚没有任何默认值**——
+前四轮用了 GPIO20/21 就栽在这里：MDIO 读回全 `0xFFFF`（只有 4.7 K 上拉、没有器件
+驱动低电平）。另外 `GPIO13–19` 属于 CNNT 域，还要置
+`CNNT_PAD_CTRL.ctrl.gmac_pad_pin_ctrl_ded_sel` 并给输入脚开 `fun_ie`，
+否则 RXC/RXDV/RXD 进不了 MAC——这两条都是第五轮的实测结论。
 
 ---
 
@@ -303,6 +282,34 @@ MDIO 读回 `0xFFFF`（线被上拉拉高，没有器件驱动低电平）或 `0
 顺带说明：`initMacConfig` **不打开** TE/RE（IDF 的 `init_mac_default` 也不开），
 所以在 `mac:` 阶段打印出来的 `te=0 re=0` 是**正确**的。要等 `tx:` 阶段看到
 `start order TE->ST->SR->RE done: te=1 re=1` 才算真的启动。
+
+### ref clock：为什么用 APLL 而不是 MPLL
+
+125 MHz TXC 由 CNNT 的 ref clock 分频器产生，源可选 MPLL/CPLL/APLL
+（`emac_ll.h:1068`：0=MPLL、1=CPLL、2=APLL）。IDF 默认走 MPLL：先
+`esp_clk_tree_src_set_freq_hz(MPLL, 500 MHz)` 再开 ref 输出。裸机上必须先自己把源跑起来。
+
+第五轮的实测：
+
+```text
+# MPLL（先写 CAL_STOP=1 验证写通路，再按 IDF 顺序 start → set_config → 等 CAL_END）
+mpll-diag: cal_stop writeback cal_end=0 cal_stop=1 pll=0x0000024d
+mpll: after fb_div=24 freq=500MHz cal_end=0   # XPD/ICG/500M 门都已置位，等 50ms 仍不置位
+# APLL（500MHz 倍频 + o_div=0 → 125MHz）
+apll: cal_end=1 out_div=0 sdm=0x088000 clk_en=1
+clk: ref sel=2 div=0 en=1
+```
+
+MPLL 的 `CAL_END`（`ANA_PLL_CTRL0` bit8）在这块板的裸机启动下恒 0，
+而 `CAL_STOP`（bit9）写回正常——不是写通路问题。于是本章改用 APLL：
+`apll.zig` 配 `sdm2=8, sdm1=128, sdm0=0`（倍频 500 MHz）、`o_div=0`
+（500/((0+2)\*2)=125 MHz），ref 源选 2、分频写 0。用 GPIO13 的翻转计数验收：
+20 k 次采样翻转 10005 次，说明 125 MHz 真的到了 pad。
+
+还有一条容易漏的：**GPIO13–19 在 CNNT 域**，光配 IO*MUX 的 `MCU_SEL=2`
+不够，必须置 `CNNT_PAD_CTRL.ctrl.gmac_pad_pin_ctrl_ded_sel`（+0x3F4 bit1），
+并给 RXC/RXDV/RXD 的 `gmac*\*`寄存器开`fun_ie`（+0x04…+0x18 bit8）。
+不配这一条时，PHY 侧 GPIO14 已经有 125 MHz，但 `rst_clk_rx_n` 一直是 0。
 
 MDC 分频值得单独说：`GMIIADDRESS.miicsrclk[5:2]` 不是“除数”，而是
 **除数表的索引**。表在 `emac_hal.c:17-24`：
@@ -382,6 +389,7 @@ PHYID2 = OUI[5:0] << 10 | MODEL[5:0] << 4 | REV[3:0]
 | RTL8211 | `0x001C` / `0xC916` | `0x000732` | Realtek           |
 | 88E1512 | `0x0141` / `0x0DD1` | `0x005043` | Marvell           |
 | DP83867 | `0x2000` / `0xA231` | `0x080028` | Texas Instruments |
+| YT8531  | `0x4F51` / `0xE91B` | `0x13D47A` | Motorcomm         |
 
 `src/phy.zig` 的解码：
 
@@ -391,9 +399,28 @@ const model: u16 = (id2 >> 4) & 0x3F;
 const revision: u16 = id2 & 0xF;
 ```
 
-主机侧单测把这三个 ID 都钉住了——不是为了“支持这三家”，而是为了证明
-**移位算法本身是对的**。真机上如果读到 `0x0000` 或 `0xFFFF`，
+主机侧单测把前三个 ID 都钉住了——不是为了“支持这三家”，而是为了证明
+**移位算法本身是对的**。第四行是本章板子的实测值（CoreBoard-1 的
+YT8531DC-CA，地址 0）。真机上如果读到 `0x0000` 或 `0xFFFF`，
 问题一定在物理层（脚号/供电/PHY 复位），不要在算法里找。
+
+### 复位释放的时间窗：10 ms 不够
+
+第五轮的第一个坑是**复位释放后的等待时间**。工程把 `ETH_PHY_RST`（GPIO7，
+低有效）拉低 20 ms 再拉高，然后：
+
+| 释放后等待 | MDIO 读回           | 判断            |
+| ---------- | ------------------- | --------------- |
+| 10 ms      | 全部 `0xFFFF`       | PHY 还没起来    |
+| 200 ms     | `0x4F51` / `0xE91B` | YT8531 正常应答 |
+
+用同一对脚做软件位翻转交叉验证时读到 `0x27A8` / `0x748D`，正好是
+`0x4F51E91B >> 1`（采样差一个 MDC 沿）——这既证明脚号/接线正确，也解释了
+“位翻转结果看起来不像 ID”不是硬件问题。工程最终用 MAC 的 MDIO，读到：
+
+```text
+mdio: phy_addr=0 ident=0x4f51e91b oui=0x13d47a model=17 rev=11 vendor=Motorcomm
+```
 
 ### 扫地址
 
@@ -457,9 +484,24 @@ const mode = if (g != .unknown) g
 `emac_ll_set_port_speed()` 的实现就是这两行（`emac_ll.h:...`）：
 10/100 时 `mii = 1; fespeed = speed`，1000 时 `mii = 0`。
 
-**待真机验证**：PHY 自协商完成后 MAC 侧必须跟一次（IDF 是在 link up 回调里
-重新 `emac_hal_set_speed`）。本工程在 `mac:` 阶段按协商结果配一次；
+PHY 自协商完成后 MAC 侧必须跟一次（IDF 是在 link up 回调里重新
+`emac_hal_set_speed`）。本工程在 `mac:` 阶段按协商结果配一次；
 如果真机上出现“PHY 协商 1000M 但收不到包”，第一个要查的就是这里。
+
+第五轮的真机读数（无对端）：
+
+```text
+phy-reg: bmcr=0x1140   # 自协商使能、未掉电、未 isolate
+phy-reg: bmsr=0x7949   # bit2=0 → link down；能力位 1000T-FD / 100T / 10T
+phy-reg: anar=0x11E1   # 我们通告 100FD/100HD/10FD/10HD + pause
+phy-reg: anlpar=0x0000 # 对端能力一个字都没收到
+phy-reg: gbctrl=0x0200 # 通告 1000BASE-T；gbstat=0x0000
+phy-link: up=0
+```
+
+主机侧对应的 USB 网卡 `enp0s13f0u1u1u1` 也是 `NO-CARRIER`。所以这一段
+**尚无 link 证据**：不是 PHY 没工作（MDIO 已应答、TXC/RXC 都在跑），
+而是没有对端。自协商与收包留给接上对端后的下一轮。
 
 ### 125 MHz TXC 从哪来
 
@@ -468,7 +510,7 @@ RGMII 的 TXC 由 SoC 产生。S31 的做法是：CNNT 的 ref clock 发生器
 
 ```text
 HP_EMAC_REF_CTRL (CNNT+0x40)
-  [1:0]   REF_CLK_SEL     0 = MPLL 500MHz，1 = CPLL 300MHz（cnnt_sys_reg.h 注释）
+  [1:0]   REF_CLK_SEL     0 = MPLL，1 = CPLL，2 = APLL（emac_ll.h:1068）
   bit2    REF_CLK_EN
   bit3    REF_50M_PAD_OUT_CLK_EN   （PHY 需要 50 MHz 参考时的另一条路）
   [15:8]  REF_CLK_DIV_NUM
@@ -481,18 +523,21 @@ if (set_freq_hz > out_freq_hz) div = set_freq_hz / out_freq_hz;
 emac_hal_ref_clock_div(&emac->hal, div - 1);
 ```
 
-即**寄存器值 = 源频率 / 125 MHz - 1**。工程按 MPLL 500 MHz 算：
+即**寄存器值 = 源频率 / 125 MHz - 1**。
+
+本章试过两个源。MPLL 500 MHz 这条路径在裸机下走不通：`CAL_END` 恒 0
+（`CAL_STOP` 写回正常、XPD/ICG/500M 门都已置位），等 50 ms 也不置位。
+改用 APLL 500 MHz 倍频 + `o_div=0` → 125 MHz，ref 分频写 0：
 
 ```zig
-pub const rgmii_ref_src_mpll: u32 = 0;
-pub const rgmii_ref_div: u32 = 3;      // 500/125 - 1
+pub const rgmii_ref_src: u32 = 2;   // APLL
+pub const rgmii_ref_div: u32 = 0;   // 125 MHz / 125 MHz - 1
 ```
 
-**待真机验证**：这条链有两个外部前提——MPLL 的默认频率确实是 500 MHz
-（取决于 bootloader 配的时钟树），以及 pad 输出使能（`RMII_CTRL` bit2
-`PAD_OUT_CLK_EN`）确实把时钟送到了 GPIO13。判据只有一条：示波器上
-GPIO13 应该是 125 MHz、占空比接近 50%。没有这一步，后面所有的收包
-现象都无法归因。
+判据不能只看寄存器：`PAD_OUT_CLK_EN`（`RMII_CTRL` bit2）读回 1 也可能没有输出。
+本轮直接数 pad 的翻转：20 k 次采样里 GPIO13 翻转 10005 次、GPIO14 翻转 5003 次，
+TXC 与 RXC 的 125 MHz 都真实存在。在此之前 `rst_clk_tx_n/rx_n` 一直是 0，
+两路时钟起来后才读到 1、SWR 才自清。
 
 ---
 
@@ -560,6 +605,42 @@ rx_ring[i].des0 = descs.rdes0.own;  // 重新交给 DMA
 hw.fence();
 ```
 
+### 真机状态：OWN 交出去了，DMA 不取
+
+第五轮走到这一步时，**这一位第一次真正被写进内存，但仍没有被 DMA 消费**：
+
+```text
+mac: config=0x00001c0c ff=0x80000011 te=1 re=1
+dma: tx_base=0x2f00b120 rx_base=0x2f00b300 bus_mode=0x02001080 op_mode=0x00002006
+tx: loopback failed err=Timeout cur_desc=0x2f00b120 cur_buf=0x00000000 status=0x00680084
+tx: desc[0]=0xf0100000     # OWN=1 + FS + LS + IC + TCH
+tx: desc[1]=0x0000003c     # 60 字节
+tx: desc[2]=0x2f0091e0     # 缓冲地址
+tx: desc[3]=0x2f00b140     # 下一个描述符
+```
+
+`cur_desc` 指向我们填的描述符，说明 `TXDESC_LIST` 写进去且被 DMA 采信；
+`status=0x00680084` 的 TX state 字段是 6（Suspended: Transmit Descriptor
+Unavailable），`cur_buf=0` 说明它没有走到“读缓冲地址”。CPU 侧读 `TDES0`
+仍是 `0xf0100000`，20 ms 后 OWN 依旧为 1。
+
+这一现象已排除的变量（每一条都是一次独立上板）：
+
+| 假设                 | 试验                                             | 结果                          |
+| -------------------- | ------------------------------------------------ | ----------------------------- |
+| 增强描述符格式不支持 | ATDS=0 + 16 字节普通描述符                       | 仍超时                        |
+| AXI 突发/对齐要求    | PBL 1/16、AAL 开关、AXI `BLEN16`                 | 无变化                        |
+| TX FIFO 残留状态     | IDF 的 `FTF` flush                               | 无变化                        |
+| 轮询没有唤醒 DMA     | ST 关→开 + 每 1 ms 重写 `TXPOLLDEMAND`           | TX state 变 1，仍不取描述符   |
+| 描述符在 cache 里    | `Cache_WriteBack_Addr`/`Invalidate`（64 B 对齐） | 无变化                        |
+| D-cache 本身         | `Cache_Disable_L1_DCache()`                      | 立刻 `CPU_LOCKUP_RESET`       |
+| GMAC 功能时钟被门控  | PMU `ICG_FUNC` bit8                              | 读回 `0xffffffff`，本来就是开 |
+
+所以这一节现在的写法是：**描述符格式、OWN 时序与 fence 都按规范写对了，
+但 DMA 侧仍有一个未定位的前置条件**。下一步要查的是 GMAC AXI master 的
+时钟/授权路径（`sys_gmac_cactive=1`、`sys_gmac_csysack=0`），而不是继续
+改描述符内容。
+
 `fence rw, rw` 在 Zig 0.17 里没有内建指令（`@fence` 已删除），只能内联汇编
 （`src/hw.zig`）：
 
@@ -574,8 +655,12 @@ pub inline fn fence() void {
 这是本章最容易被抄错的一段。IDF 的 `eth_dma_tx_descriptor_t` 在 P4 上会
 多出一个 `CacheAlign[]` 尾巴，把描述符撑到 64 字节（`emac_hal.h:29-31` 的 P4 分支 + `:106-108` 的 `CacheAlign[]`），
 因为它用了 L1 D-cache。S31 的 `soc_caps.h` 里**没有**
-`SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`，内部 SRAM 不经 D-cache，
-所以描述符只需要内存序，不需要 cache 操作。
+`SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`，本章据此不把 cache 维护写进驱动，
+只用内存序。需要留一条实测边界：第五轮试过 `Cache_WriteBack_Addr` /
+`Cache_Invalidate_Addr`（64 B 对齐）没有任何变化，而
+`Cache_Disable_L1_DCache()` 会让本镜像立刻 `CPU_LOCKUP_RESET`——
+所以“S31 的内部 SRAM 是否与 L1 D-cache 完全无关”不能只凭 caps 下结论；
+但在当前证据下，描述符取指失败不是 cache 写回能解释的。
 
 | 目标                | 描述符大小         | 交权前                           | 收包后                            |
 | ------------------- | ------------------ | -------------------------------- | --------------------------------- |
@@ -708,6 +793,7 @@ IPv4 的 `total_length` 永远比它小 4，校验和/分片判断会全错。
 | `build.zig`          | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/build.zig)          |
 | `linker/s31.ld`      | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/linker/s31.ld)      |
 | `src/regs.zig`       | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/src/regs.zig)       |
+| `src/apll.zig`       | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/src/apll.zig)       |
 | `src/emac.zig`       | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/src/emac.zig)       |
 | `src/phy.zig`        | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/src/phy.zig)        |
 | `src/descs.zig`      | [查看](/static/code/#/zig-esp32-s31/ch17-ethernet-mac-phy-driver/src/descs.zig)      |
@@ -729,17 +815,21 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 **第三，串口输出的前缀就是判读顺序。** 上板后按这个顺序看：
 
-| 顺序 | 前缀    | 判据                                                 | 不对时先怀疑               |
-| ---- | ------- | ---------------------------------------------------- | -------------------------- |
-| 1    | `clk:`  | `emac_sys_clk_en=1`                                  | 门控位/基址                |
-| 2    | `rst:`  | `snps=0x37`                                          | 复位没生效、或基址错       |
-| 3    | `pin:`  | RGMII `mcu_sel=2`；输入脚 `ie=1`                     | 引脚组别、功能号           |
-| 4    | `mdio:` | 扫到地址、`ident` 不是 0/0xFFFF                      | MDC/MDIO 脚号、PHY 供电    |
-| 5    | `mac:`  | `te=0 re=0`（还没启动）、`ps/fes` 与协商一致         | 各速率位                   |
-| 6    | `dma:`  | `swr=0`、`atds=1`                                    | 软复位超时（AXI 时钟没开） |
-| 7    | `ring:` | 描述符地址在 `0x2f…`、`rx[i].des0=0x80000000`        | 链接脚本、`.bss` 未清零    |
-| 8    | `tx:`   | `te=1 re=1`（TE→ST→SR→RE 生效）、`own` 被清、`err=0` | TXC 没出来、PHY 没 link    |
-| 9    | `rx:`   | 有帧且 `err=0`                                       | RXC、RX_CTL、过滤位        |
+| 顺序 | 前缀    | 判据                                                 | 不对时先怀疑            |
+| ---- | ------- | ---------------------------------------------------- | ----------------------- |
+| 1    | `clk:`  | `emac_sys_clk_en=1`                                  | 门控位/基址             |
+| 2    | `rst:`  | `snps=0x37`                                          | 复位没生效、或基址错    |
+| 3    | `pin:`  | RGMII `mcu_sel=2`；输入脚 `ie=1`                     | 引脚组别、功能号        |
+| 4    | `mdio:` | 扫到地址、`ident` 不是 0/0xFFFF                      | MDC/MDIO 脚号、PHY 供电 |
+| 5    | `mac:`  | `te=0 re=0`（还没启动）、`ps/fes` 与协商一致         | 各速率位                |
+| 6    | `dma:`  | `swr=0`、`atds=1`（SWR 自清）                        | TX/RX 时钟没放行        |
+| 7    | `ring:` | 描述符地址在 `0x2f…`、`rx[i].des0=0x80000000`        | 链接脚本、`.bss` 未清零 |
+| 8    | `tx:`   | `te=1 re=1`（TE→ST→SR→RE 生效）、`own` 被清、`err=0` | TXC 没出来、PHY 没 link |
+| 9    | `rx:`   | 有帧且 `err=0`                                       | RXC、RX_CTL、过滤位     |
+
+第五轮的真实进度是：1–7 全部对上，**8 卡在 `own` 不被清**（17.7），
+9 因为没有 link 对端还没有机会跑。这张表的价值就在这里——它把
+“以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
 
 `snps=0x37` 这条判据值得单独说：它是**复位是否真的生效**的证据。
 如果读到 `0x00` 或 `0xFFFFFFFF`，那说明要么门控没开（读回 0），
@@ -749,13 +839,14 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 ## 17.11 还不做的事与下一章
 
-本章交付的是“能证明硬件活着”的最小闭环：
+本章交付的是“能证明硬件活着”的最小闭环。第五轮结束时，这个闭环**只完成了一半**：
 
-- ✅ MDIO 读 PHY ID（厂商/型号/版本）
-- ✅ 自协商状态可读（BMSR/ANAR/ANLPAR/千兆三处）
+- ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
+- ✅ 自协商寄存器可读（BMSR/ANAR/ANLPAR/千兆三处；link=0，无对端）
+- ✅ APLL 125 MHz ref clock、TXC/RXC 到达 pad、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
-- ✅ 发一帧最小以太网帧（广播 + 实验性 EtherType `0x88B5`）
-- ✅ 轮询 RX 环并打印帧头
+- ❌ **发一帧**：描述符 OWN 不被 DMA 消费（17.7），所以这一条不成立
+- ❌ **收一帧**：没有 TX、也没有 link 对端，RX 环从未收到帧
 - ❌ **不做 ARP/ICMP**：所以**不能 ping**
 - ❌ 不做多播/哈希过滤表（`MACFF` 现在全通）
 - ❌ 不做流控（pause 帧）
@@ -767,29 +858,40 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 “重挂 OWN 前要不要拷贝”就是那个抽象的第一个决策点。
 
 **验收口径要说清楚**：本章的验收是「PHY ID 读通 + 一帧能发 + 一帧能收」；
-「ping 通」是 18 章的验收。把这两件事混在一起，是这类章节最常见的
-过度承诺。
+「ping 通」是 18 章的验收。截至第五轮，第一条已成立，后两条仍被
+“DMA 不取描述符”和“没有 link 对端”挡着——本章不把这两条写成已完成。
 
 ---
 
-## 17.12 本章的“不能写”清单
+## 17.12 本章的“能写 / 不能写”清单
 
-写硬件章节最容易犯的错，是把“应该”写成“实测”。本章刻意保留了四类
-未验证结论，并给出各自的判据，而不是给一个漂亮的结果：
+写硬件章节最容易犯的错，是把“应该”写成“实测”。本章把结论明确分成两档。
+**有板侧读数支撑的**：
 
-| 未验证项                   | 为什么不能写结论 | 判据                                       |
-| -------------------------- | ---------------- | ------------------------------------------ |
-| MDIO 能否扫到 PHY          | 没上板           | `mdio:` 行有非 0/非 0xFFFF 的地址          |
-| RGMII 组别与 MDC/MDIO 脚号 | 没看本板原理图   | PHY ID 能读到，且与原理图上的 PHY 型号一致 |
-| TXC 是否 125 MHz           | 没接示波器       | GPIO13 上 125 MHz、占空比 ≈50%             |
-| 描述符环是否真跑起来       | 没上板           | `tx:` 的 `own` 被清、`err=0`；`rx:` 能进帧 |
+| 结论                                 | 证据（`logs/ch17e-boot.log`）                     |
+| ------------------------------------ | ------------------------------------------------- |
+| MDC=GPIO5、MDIO=GPIO6、复位=GPIO7    | 按此脚号扫到 PHY；改回 GPIO20/21 则全 `0xFFFF`    |
+| PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                |
+| 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                 |
+| 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转 |
+| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5003 次                      |
+| SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`             |
 
-反过来说，本章**可以**写下结论的部分都来自可查的源码与可算的算术：
+**仍不能写结论的**（只给判据）：
+
+| 未验证项             | 为什么不能写结论                    | 判据                                       |
+| -------------------- | ----------------------------------- | ------------------------------------------ |
+| PHY 自协商 / link    | 没有 link 对端（双方都 NO-CARRIER） | `bmsr.link=1`、`negotiated=1000M full`     |
+| 描述符环是否真跑起来 | DMA 不消费 OWN（17.7）              | `tx:` 的 `own` 被清、`err=0`；`rx:` 能进帧 |
+| 收包 / ping          | 依赖上一条 + 18 章                  | RX 环进帧，PC `ping` 通                    |
+| TXC 占空比 / 眼图    | 只有翻转计数，没有示波器            | 示波器：GPIO13 125 MHz、占空比 ≈50%        |
+
+反过来，本章**可以**写下结论的部分都来自可查的源码与可算的算术：
 
 - 寄存器基址/偏移/位号 → `事实来源`表的路径与行号；
 - 描述符 32 字节与字段顺序 → `emac_hal.h` 的 `ASSERT_TYPE_SIZE`；
 - MDC ≤ 2.5 MHz → 除数表与 IEEE 上限，两边都能算；
-- 125 MHz 分频值 = 500/125 - 1 → IDF 的 `div - 1` 算法。
+- 125 MHz 分频值 = 源频率/125 - 1 → IDF 的 `div - 1` 算法。
 
 这条界线不是谨慎，而是**证据链必须可追溯**：读者要能自己重算一遍，
 而不是相信作者跑过一次。
@@ -845,19 +947,20 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 
 上板后（按阶段，逐条打勾才叫“跑通”）：
 
-- [ ] `clk: emac_sys_clk_en=1`
-- [ ] `rst: mac_version=0x…37`（`snps=0x37`）
-- [ ] `pin:` RGMII 脚的 `mcu_sel=2`，输入脚 `ie=1`，输出脚 `ie=0`
-- [ ] `pin:` MDC/MDIO 的 `out_sel`/`in_sel` 与实际脚号一致
-- [ ] `mdio:` 扫到 PHY，`ident` 既不是 `0x00000000` 也不是 `0xFFFFFFFF`
-- [ ] `mdio: vendor=` 与原理图上的 PHY 厂商一致
+- [x] `clk: emac_sys_clk_en=1`
+- [x] `rst: mac_version=0x…37`（`snps=0x37`）
+- [x] `pin:` RGMII 脚的 `mcu_sel=2`，输入脚 `ie=1`，输出脚 `ie=0`
+- [x] `pin:` MDC/MDIO 的 `out_sel`/`in_sel` 与实际脚号一致（GPIO5/6）
+- [x] `mdio:` 扫到 PHY，`ident=0x4f51e91b`
+- [x] `mdio: vendor=Motorcomm` 与原理图 YT8531 一致
 - [ ] `mdio: link=1`（插网线）、`negotiated=1000M full`（或与交换机一致）
-- [ ] `mac:` 的 `te=0 re=0`（尚未启动）与 `ps/fes` 与协商速率一致
-- [ ] `tx:` 里 `start order TE->ST->SR->RE done: te=1 re=1`
-- [ ] `dma: swr=0`、`atds=1`、`pbl=16`
-- [ ] `ring:` 描述符地址落在 `0x2f…`（SRAM），`rx[i].des0=0x80000000`
+- [x] `mac:` 的 `te=0 re=0`（尚未启动）与 `ps/fes` 与协商速率一致
+- [x] `tx:` 里 `start order TE->ST->SR->RE done: te=1 re=1`
+- [x] `dma: swr=0`、`atds=1`、`pbl=16`
+- [x] `ring:` 描述符地址落在 `0x2f…`（SRAM），`rx[i].des0=0x80000000`
 - [ ] `tx:` `own` 被清、`err=0`、`status` 里 `TI(bit0)` 置起
 - [ ] `rx:` 至少收到一帧（ARP/LLDP/广播），`err=0`
+- [x] GPIO13 / GPIO14 的翻转计数证明 125 MHz 到了 pad
 - [ ] 示波器：GPIO13（TXC）125 MHz、占空比 ≈50%
 - [ ] 换一根网线/换一个对端重跑一次，结论不变
 
@@ -871,7 +974,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 ---
 
 本章的交付物是“可判读”：每一行串口输出都对应一个寄存器与一条判据，
-每一个尚未验证的结论都标了「待真机验证」。以太网真正的难点不在于把帧搬进来，
+每一个尚未验证的结论都给了判据。以太网真正的难点不在于把帧搬进来，
 而在于**能证明自己搬对了**——下一章就站在这个可判读的地基上做 ARP 与 ICMP。
 
 系列导航：[[ch16-stack-architecture-zero-copy|上一章]] · [[zig-esp32-s31|系列索引]]

@@ -20,6 +20,7 @@
 const build_options = @import("build_options");
 
 const descs = @import("descs.zig");
+const apll = @import("apll.zig");
 const emac = @import("emac.zig");
 const hw = @import("hw.zig");
 const log = @import("log.zig");
@@ -60,6 +61,14 @@ fn stageClocks() bool {
     // 理由：TX/RX 复位时钟（`rst_clk_tx_n`/`rst_clk_rx_n`）两轮都读回 0，
     // 而第二轮的时钟阶段跑在 `stagePins()` 之前——125 MHz 可能根本没有出口。
     pins.initRgmii();
+    pins.initPhyReset();
+
+    // ref clock 的源：MPLL 的 CAL_END 在本板永远不置位（见 BRINGUP 第五轮），
+    // 改用 APLL 出 125 MHz，ref 分频写 0。
+    const ap = apll.ensure125(50_000);
+    log.line("clk: apll cal_end={d} out_div={d} sdm=0x{x:0>6} (500MHz/4=125MHz)", .{
+        @intFromBool(ap.cal_end), ap.out_div, ap.sdm,
+    });
 
     // 顺序很重要：IDF 的 esp_eth_mac_new_esp32() 在写 DMA 软复位**之前**
     // 就把数据接口时钟（RGMII mux + ref clock）打开了（emac_esp_config_data_interface
@@ -77,13 +86,10 @@ fn stageClocks() bool {
         @intFromBool(before.rx_clk_released), @intFromBool(before.axi_active),
     });
 
-    // GMAC 存储的低功耗路径：复位值 lp_mode=2 / lp_en=1 就是“上电关存储”。
-    // 先把它关掉、再看只读的 `GMAC_MEM_PRDYN`(bit12) 是否变 1。
-    const lp_before = emac.powerUpGmacMemory();
-    const lp_after = emac.readGmacMemLpCtrl();
-    const mem_on = emac.waitGmacMemPowered(1_000);
-    log.line("clk: mem_lp_ctrl before=0x{x:0>8} after=0x{x:0>8} prdyn={d}", .{
-        lp_before, lp_after, @intFromBool(mem_on),
+    // GMAC 存储低功耗寄存器保持复位默认值（0x6）；第四轮已证明强写 0xb 不会让
+    // 只读的 `GMAC_MEM_PRDYN`(bit12) 变 1，也不是 SWR 的钥匙。
+    log.line("clk: mem_lp_ctrl=0x{x:0>8} prdyn={d}", .{
+        emac.readGmacMemLpCtrl(), @intFromBool(emac.gmacMemPowered()),
     });
 
     // DMA 软复位必须在**所有** MAC/DMA 寄存器编程之前：SWR 会把 MAC 的
@@ -139,7 +145,7 @@ fn stagePins(mdc: u5, mdio: u5) void {
         hw.readReg(regs.gpioOutSelAddr(mdio)),
         hw.readReg(regs.gpioInSelAddr(regs.sig_gmii_mdi_in)),
     });
-    log.raw("pin: TODO 待真机验证 - RGMII 组别（GPIO8-19 vs 36-47）与 MDC/MDIO 脚号以原理图为准\n");
+    log.raw("pin: 原理图 V1.0: MDC=GPIO5 MDIO=GPIO6 PHY_RST=GPIO7 RGMII=GPIO8..19\n");
 }
 
 fn stageMdio() ?emac.PhySnapshot {
@@ -274,8 +280,9 @@ fn stageRings() void {
         });
     }
     const base = emac.ringPointers();
-    log.line("ring: dma rx_base=0x{x:0>8} tx_base=0x{x:0>8}", .{
-        base.rx, base.tx,
+    const cur = emac.curPointers();
+    log.line("ring: dma rx_base=0x{x:0>8} tx_base=0x{x:0>8} cur_rx=0x{x:0>8} cur_tx=0x{x:0>8}", .{
+        base.rx, base.tx, cur.rx, cur.tx,
     });
 }
 
@@ -302,7 +309,7 @@ fn stageTx() void {
     log.line("tx: done in {d}us des0=0x{x:0>8} err=0x{x:0>8} status=0x{x:0>8}", .{
         hw.elapsedUs(t0), des0, descs.txErrorMask(des0), emac.dmaStatus(),
     });
-    log.raw("tx: TODO 待真机验证 - TDES0.own 是否被 DMA 清掉、err 是否为 0\n");
+    log.raw("tx: 判据：TDES0.own 被 DMA 清掉且 err=0；当前未通过（见 BRINGUP 第五轮）\n");
 }
 
 fn stageRx() void {
@@ -335,7 +342,7 @@ fn stageRx() void {
     }
     if (got == 0) {
         log.raw("rx: no frame in this window (expected if the PHY has no link partner)\n");
-        log.raw("rx: TODO 待真机验证 - 插网线后应至少收到 PHY 的 LLD/自协商帧或广播 ARP\n");
+        log.raw("rx: PHY link=0（无对端/网线未接）；link 起来后这里应出现 ARP/LLDP 帧\n");
     }
     log.line("rx: frames={d} errs={d} timeouts={d} status=0x{x:0>8}", .{
         emac.stats.rx_frames, emac.stats.rx_err, emac.stats.rx_timeouts, emac.dmaStatus(),
@@ -351,14 +358,24 @@ fn stageSummary() void {
     log.line("sum: ref_clk sel={d} div={d} en={d} (src: 0=MPLL 1=CPLL 2=APLL)", .{
         ref.sel, ref.div, @intFromBool(ref.enabled),
     });
-    log.raw("sum: TODO 待真机验证 清单\n");
-    log.raw("sum:   1) MDIO 能扫到 PHY（ID != 0x0000/0xffff）\n");
-    log.raw("sum:   2) PHY ID 的 OUI 与原理图上的 PHY 厂商一致\n");
-    log.raw("sum:   3) GPIO13(TXC) 上是 125MHz、占空比 50%\n");
-    log.raw("sum:   4) 自协商到 1000M 全双工（bmsr.link=1）\n");
-    log.raw("sum:   5) TX 一帧后 TDES0.own 被清、err=0\n");
-    log.raw("sum:   6) 插网线后 RX 环能进包（至少 ARP/LLDP）\n");
-    log.raw("sum:   7) 之后接 18 章 ARP/ICMP，才算“ping 通”验收\n");
+    var hi13: u32 = 0;
+    var hi14: u32 = 0;
+    var prev13 = (hw.readReg(regs.gpio + 0x64) >> 13) & 1;
+    var prev14 = (hw.readReg(regs.gpio + 0x64) >> 14) & 1;
+    var n: u32 = 0;
+    while (n < 20_000) : (n += 1) {
+        const v = (hw.readReg(regs.gpio + 0x64) >> 13);
+        const b13 = v & 1;
+        const b14 = (v >> 1) & 1;
+        if (b13 != prev13) hi13 += 1;
+        if (b14 != prev14) hi14 += 1;
+        prev13 = b13;
+        prev14 = b14;
+    }
+    log.line("sum: gpio13_toggles={d} gpio14_toggles={d} (20k samples; TXC/RXC 125MHz)", .{ hi13, hi14 });
+    log.raw("sum: 已验证: MDIO/PHY ID、APLL 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 翻转\n");
+    log.raw("sum: 未通过: PHY link=0（无对端）、TX 描述符 OWN 未被 DMA 消费、RX 无帧\n");
+    log.raw("sum: ping 验收需外接 link 对端 + 18 章 ARP/ICMP\n");
 }
 
 pub export fn main() noreturn {

@@ -120,6 +120,7 @@ const OuiEntry = struct { oui: u32, name: []const u8 };
 ///   Marvell 88E1512 = 0x01410DD1 → 0x005043
 ///   TI DP83867     = 0x2000A231 → 0x0080028
 const oui_table = [_]OuiEntry{
+    .{ .oui = 0x13d4_7a, .name = "Motorcomm" },
     .{ .oui = 0x0007_32, .name = "Realtek" },
     .{ .oui = 0x0050_43, .name = "Marvell" },
     .{ .oui = 0x0800_28, .name = "Texas Instruments" },
