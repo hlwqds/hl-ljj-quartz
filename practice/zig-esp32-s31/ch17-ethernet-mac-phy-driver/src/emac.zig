@@ -25,11 +25,11 @@
 //!
 //! ## cache
 //!
-//! S31 的内部 SRAM 不经过 L1 D-cache（`soc_caps.h` 里没有
-//! `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`），所以本工程的描述符与缓冲放在
-//! .bss 里**不需要**写回/无效操作，只需要 `fence rw, rw` 保证 MMIO 写序。
-//! 同一份代码搬到 P4（有 L1 D-cache）则必须在交权前后加
-//! `Cache_WriteBack_Addr` / `Cache_Invalidate_Addr`——见 17.7 的对照表。
+//! P4 明确经 L1 D-cache（IDF 定义了 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`），
+//! 交权前后必须 `Cache_WriteBack_Addr` / `Cache_Invalidate_Addr`。
+//! S31 的 `soc_caps.h` 没有这个宏，本工程据此只保留 `fence rw, rw`——
+//! 这是**未验证充分的设计选择**，不是“S31 不需要 cache 维护”的结论；
+//! 若描述符写入后 DMA 不可见，先怀疑这里（见 17.7 与 BRINGUP 第十一轮）。
 
 const std = @import("std");
 

@@ -13,8 +13,8 @@
 > - **已上板（2026-11-13）**：板侧 12 条判据全部 PASS
 >   （`checks: passed=12 failed=0 total=12`，`main: verdict=pass`），
 >   原始输出见 `../logs/ch22-boot.log`。
-> - **本章没有真链路结论**：ch17 的以太网驱动仍未闭环（DMA 软复位超时、
->   MDIO 扫不到 PHY，见 `../logs/ch17d-boot.log`）。板侧 socket 层收到
+> - **本章没有真链路结论**：ch17 的以太网驱动仍未闭环（TX 描述符 OWN 不被 DMA 消费、且无 link 对端，
+>   见 `../logs/ch17e-boot.log`）。板侧 socket 层收到
 >   的每一段都由 `netstub` 造出来投递，事件循环的每个 tick 都由自检注入。
 >   “连上服务器”“真实 socket 可用”这类断言需要 ch17 + ch20 + ch21 一起
 >   上线后才能做，见章节 22.12 的判据。

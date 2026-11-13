@@ -25,11 +25,11 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! ## cache</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! S31 的内部 SRAM 不经过 L1 D-cache（`soc_caps.h` 里没有</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`），所以本工程的描述符与缓冲放在</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! .bss 里**不需要**写回/无效操作，只需要 `fence rw, rw` 保证 MMIO 写序。</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 同一份代码搬到 P4（有 L1 D-cache）则必须在交权前后加</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! `Cache_WriteBack_Addr` / `Cache_Invalidate_Addr`——见 17.7 的对照表。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! P4 明确经 L1 D-cache（IDF 定义了 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`），</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 交权前后必须 `Cache_WriteBack_Addr` / `Cache_Invalidate_Addr`。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! S31 的 `soc_caps.h` 没有这个宏，本工程据此只保留 `fence rw, rw`——</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 这是**未验证充分的设计选择**，不是“S31 不需要 cache 维护”的结论；</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 若描述符写入后 DMA 不可见，先怀疑这里（见 17.7 与 BRINGUP 第十一轮）。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> std</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"std"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>
 <span class="line"></span>

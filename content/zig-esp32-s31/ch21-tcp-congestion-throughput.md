@@ -31,8 +31,7 @@ tags: [zig, esp32-s31, riscv, tcp, congestion-control, aimd, bdp, series]
 
 > [!warning] 本章的证据边界（重要）
 >
-> 本章**没有真实链路**。ch17 的以太网驱动尚未闭环（DMA 软复位超时、
-> MDIO 扫不到 PHY、TX 超时，见 `practice/zig-esp32-s31/logs/ch17d-boot.log`），
+> 本章**没有真实链路**。ch17 的以太网驱动尚未闭环（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX 描述符 OWN 不被 DMA 消费、且没有 link 对端，见 `practice/zig-esp32-s31/logs/ch17e-boot.log`），
 > 因此本章不可能、也不允许给出任何“板子吞吐 X KB/s”“ping 通之后跑出
 > 多少 Mbit/s”的结论。
 >
@@ -1124,7 +1123,7 @@ lwIP（路径相对 `~/esp/esp-idf/`），行号逐条 grep 过。
 
 未闭环（不代填）：
 
-- [ ] 真链路吞吐/时延曲线：需 ch17 以太网驱动闭环（DMA 软复位、MDIO、TX）
+- [ ] 真链路吞吐/时延曲线：需 ch17 以太网闭环（DMA 描述符获取、link 对端）
 - [ ] ch20 状态机 + 本章控制律合体后的丢包恢复实测
 - [ ] 接收窗口缩放（`LWIP_WND_SCALE`）在真链路上的协商与效果
 - [ ] SACK / NewReno 的多洞恢复（本章只实现 Reno）

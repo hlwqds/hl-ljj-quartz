@@ -40,7 +40,7 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 
 > [!warning] 本章的证据边界
 > 静态部分全部验证过：交叉编译退出 0、`elf2image` 两个 flash 段、`zig build test`
-> 的 20 个主机侧用例全绿、`bash -n tools/flash.sh` 退出 0。
+> 的 21 个主机侧用例全绿、`bash -n tools/flash.sh` 退出 0。
 >
 > **已上板五轮（2026-11-13，CoreBoard-1）**。前四轮卡在两个自己造成的误判上：
 > MDC/MDIO 用了 IDF 表里的占位脚 GPIO20/21（本板实际是 GPIO5/6），以及
@@ -54,7 +54,7 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > clk: ref sel=2 div=0 en=1
 > clk: gmac_ctrl0=0x000001e4 rst_clk_tx_n=1 rst_clk_rx_n=1 cactive=1
 > check: dma swr cleared busmode=0x00020100
-> pad: gpio13_toggles=10005 gpio14_toggles=5003 (20k 次采样)
+> pad: gpio13_toggles=10001 gpio14_toggles=5004 (20k 次采样)
 > ```
 >
 > **本轮打通**：PHY 引脚/复位时序、MAC MDIO 读 PHY ID、APLL 125 MHz ref clock、
@@ -228,9 +228,10 @@ pub const default_mdio: u5 = 6;
 pub const phy_reset_gpio: u5 = 7;
 ```
 
-IDF 的 `emac_periph.c` 只给出 RGMII 的候选脚，**MDC/MDIO/复位脚没有任何默认值**——
-前四轮用了 GPIO20/21 就栽在这里：MDIO 读回全 `0xFFFF`（只有 4.7 K 上拉、没有器件
-驱动低电平）。另外 `GPIO13–19` 属于 CNNT 域，还要置
+IDF 的 `emac_periph.c` 只给出 RGMII 的候选脚；不过 IDF v6.1 的 Ethernet 示例在
+`examples/ethernet/basic/main/Kconfig.projbuild` 里给 S31 的默认值正好是
+**MDC=5、MDIO=6、PHY_RST=7**，与原理图互相印证。前四轮用了 GPIO20/21 就栽在这里：
+MDIO 读回全 `0xFFFF`（只有 4.7 K 上拉、没有器件驱动低电平）。另外 `GPIO13–19` 属于 CNNT 域，还要置
 `CNNT_PAD_CTRL.ctrl.gmac_pad_pin_ctrl_ded_sel` 并给输入脚开 `fun_ie`，
 否则 RXC/RXDV/RXD 进不了 MAC——这两条都是第五轮的实测结论。
 
@@ -303,8 +304,8 @@ clk: ref sel=2 div=0 en=1
 MPLL 的 `CAL_END`（`ANA_PLL_CTRL0` bit8）在这块板的裸机启动下恒 0，
 而 `CAL_STOP`（bit9）写回正常——不是写通路问题。于是本章改用 APLL：
 `apll.zig` 配 `sdm2=8, sdm1=128, sdm0=0`（倍频 500 MHz）、`o_div=0`
-（500/((0+2)\*2)=125 MHz），ref 源选 2、分频写 0。用 GPIO13 的翻转计数验收：
-20 k 次采样翻转 10005 次，说明 125 MHz 真的到了 pad。
+（500/((0+2)\*2)=125 MHz），ref 源选 2、分频写 0。用 GPIO13 的翻转计数做“时钟确实到 pad”的存在性验收：
+20 k 次采样翻转 10001 次——这证明 pad 上有一个高速时钟（配置按 125 MHz 计算），精确频率与占空比仍需示波器。
 
 还有一条容易漏的：**GPIO13–19 在 CNNT 域**，光配 IO*MUX 的 `MCU_SEL=2`
 不够，必须置 `CNNT_PAD_CTRL.ctrl.gmac_pad_pin_ctrl_ded_sel`（+0x3F4 bit1），
@@ -442,8 +443,10 @@ pub fn scanPhy(timeout_us: u32) ?u5 {
 两种失败值对应两种物理事实，这个区分很重要：
 
 - `0xFFFF`：MDIO 线被上拉拉高。没有任何器件把它拉低 → PHY 没供电、
-  或者 MDIO 脚号接错；
-- `0x0000`：线被持续拉低 → MDO 一直驱动（`OEN_SEL` 配错）、或 MDC 没出来。
+  MDIO 脚号接错，**或者 PHY 刚复位完还没稳定**；
+- `0x0000`：线被持续拉低 → MDO 一直驱动（`OEN_SEL` 配错）、或 MDC 没出来；
+- 读到 ID 后偶发回 `0xFFFF`：先加复位后等待，再怀疑接线（本章实测 10 ms 不够、
+  200 ms 够，见下一小节）。
 
 ---
 
@@ -535,8 +538,9 @@ pub const rgmii_ref_div: u32 = 0;   // 125 MHz / 125 MHz - 1
 ```
 
 判据不能只看寄存器：`PAD_OUT_CLK_EN`（`RMII_CTRL` bit2）读回 1 也可能没有输出。
-本轮直接数 pad 的翻转：20 k 次采样里 GPIO13 翻转 10005 次、GPIO14 翻转 5003 次，
-TXC 与 RXC 的 125 MHz 都真实存在。在此之前 `rst_clk_tx_n/rx_n` 一直是 0，
+本轮直接数 pad 的翻转：20 k 次采样里 GPIO13 翻转 10001 次、GPIO14 翻转 5004 次，
+说明 TXC/RXC 上都有高速时钟（采样有混叠，计数不等于频率；配置目标是 125 MHz，
+精确频率与占空比需示波器）。在此之前 `rst_clk_tx_n/rx_n` 一直是 0，
 两路时钟起来后才读到 1、SWR 才自清。
 
 ---
@@ -650,7 +654,7 @@ pub inline fn fence() void {
 }
 ```
 
-### cache 维护：S31 是空操作，P4 不是
+### cache 维护：P4 必须做，S31 未验证
 
 这是本章最容易被抄错的一段。IDF 的 `eth_dma_tx_descriptor_t` 在 P4 上会
 多出一个 `CacheAlign[]` 尾巴，把描述符撑到 64 字节（`emac_hal.h:29-31` 的 P4 分支 + `:106-108` 的 `CacheAlign[]`），
@@ -659,8 +663,9 @@ pub inline fn fence() void {
 只用内存序。需要留一条实测边界：第五轮试过 `Cache_WriteBack_Addr` /
 `Cache_Invalidate_Addr`（64 B 对齐）没有任何变化，而
 `Cache_Disable_L1_DCache()` 会让本镜像立刻 `CPU_LOCKUP_RESET`——
-所以“S31 的内部 SRAM 是否与 L1 D-cache 完全无关”不能只凭 caps 下结论；
-但在当前证据下，描述符取指失败不是 cache 写回能解释的。
+所以“S31 的内部 SRAM 是否与 L1 D-cache 完全无关”不能只凭 caps 下结论。
+表里 S31 只写 `fence` 是**当前驱动的设计选择**（未验证充分），不是一条
+“S31 不需要 cache 维护”的结论；若将来 DMA 描述符写入后不可见，先怀疑这里。
 
 | 目标                | 描述符大小         | 交权前                           | 收包后                            |
 | ------------------- | ------------------ | -------------------------------- | --------------------------------- |
@@ -668,8 +673,9 @@ pub inline fn fence() void {
 | P4（有 L1 D-cache） | 64 B（含对齐填充） | `Cache_WriteBack_Addr` + `fence` | `Cache_Invalidate_Addr` + `fence` |
 
 写成表格而不是“总之记得维护 cache”，是因为**把空操作和真操作混在一起
-讲**是以太网驱动最常见的错误来源：在 S31 上加了 cache 操作会编译失败
-（函数不存在）；在 P4 上漏了会表现为“描述符内容看起来没变”。
+讲**是以太网驱动最常见的错误来源：P4 上漏了会表现为“描述符内容看起来
+没变”；S31 上是否需要维护仍是开放问题（ROM 里有 `Cache_WriteBack_Addr`，
+本章试过但没改变 TX 的行为）。
 
 ### 环长与缓冲
 
@@ -810,7 +816,7 @@ IPv4 的 `total_length` 永远比它小 4，校验和/分片判断会全错。
 
 **第二，纯逻辑留在能被 host test 覆盖的地方。** `descs.zig`（描述符布局、
 OWN 位、帧长解码）、`regs.zig`（GMII 地址编码、分频选择）、`phy.zig`
-（ID 解码、自协商）、`pins.zig`（引脚表）都不碰 MMIO，20 个用例在
+（ID 解码、自协商）、`pins.zig`（引脚表）都不碰 MMIO，21 个用例在
 x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 **第三，串口输出的前缀就是判读顺序。** 上板后按这个顺序看：
@@ -837,13 +843,13 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 ---
 
-## 17.11 还不做的事与下一章
+## 17.11 已完成、未闭环与下一章
 
 本章交付的是“能证明硬件活着”的最小闭环。第五轮结束时，这个闭环**只完成了一半**：
 
 - ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
 - ✅ 自协商寄存器可读（BMSR/ANAR/ANLPAR/千兆三处；link=0，无对端）
-- ✅ APLL 125 MHz ref clock、TXC/RXC 到达 pad、SWR 自清
+- ✅ APLL 按 125 MHz 配置（`cal_end=1`）、TXC/RXC pad 上有高速时钟、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
 - ❌ **发一帧**：描述符 OWN 不被 DMA 消费（17.7），所以这一条不成立
 - ❌ **收一帧**：没有 TX、也没有 link 对端，RX 环从未收到帧
@@ -874,7 +880,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 | PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                |
 | 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                 |
 | 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转 |
-| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5003 次                      |
+| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5004 次                      |
 | SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`             |
 
 **仍不能写结论的**（只给判据）：
@@ -891,7 +897,10 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 - 寄存器基址/偏移/位号 → `事实来源`表的路径与行号；
 - 描述符 32 字节与字段顺序 → `emac_hal.h` 的 `ASSERT_TYPE_SIZE`；
 - MDC ≤ 2.5 MHz → 除数表与 IEEE 上限，两边都能算；
-- 125 MHz 分频值 = 源频率/125 - 1 → IDF 的 `div - 1` 算法。
+- 125 MHz 分频值 = 源频率/125 - 1 → IDF 的 `div - 1` 算法；
+- 上游状态：IDF 的 S31 Ethernet 示例在构建矩阵里，但 CI **不在硬件上跑**
+  （`examples/ethernet/.build-test-rules.yml` 的 `disable_test`），所以“与 IDF 对齐”
+  不等于“有已验证的参考行为”。
 
 这条界线不是谨慎，而是**证据链必须可追溯**：读者要能自己重算一遍，
 而不是相信作者跑过一次。
@@ -926,11 +935,16 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 | 19  | IO_MUX 字段（`MCU_SEL[14:12]`、`FUN_IE bit9`、`FUN_DRV[11:10]`）                                             | `components/soc/esp32s31/register/soc/io_mux_reg.h:40-70`                                                                                                       |
 | 20  | GPIO 矩阵字段（输出按脚索引 / 输入按信号索引）                                                               | `components/soc/esp32s31/register/soc/gpio_struct.h:972-1022`；`gpio_reg.h` 的 `GPIO_FUNC0_OUT_SEL_CFG_REG +0xaf4` / `GPIO_FUNC0_IN_SEL_CFG_REG +0x2f4`         |
 | 21  | EMAC 信号号（MDI 107 / MDC 108 / MDO 109）                                                                   | `components/soc/esp32s31/include/soc/gpio_sig_map.h:226-231`                                                                                                    |
-| 22  | EMAC 能力（千兆、多 IO_MUX、GPIO 矩阵、无 L1 cache 直连内部 SRAM）                                           | `components/soc/esp32s31/include/soc/soc_caps.h:113-122` 与 `170-172`（CACHE CAPS 段无 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`）                                   |
+| 22  | EMAC 能力（千兆、多 IO_MUX、GPIO 矩阵）；CACHE CAPS 段未声明内部 SRAM 经 L1 D-cache（本章未验证其缓存属性）  | `components/soc/esp32s31/include/soc/soc_caps.h:113-122` 与 `170-172`（CACHE CAPS 段无 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`）                                   |
 | 23  | EMAC 中断源 = 98（`ETS_SBD_INTR_SOURCE`）、别名 `ETS_ETH_MAC_INTR_SOURCE`                                    | `components/soc/esp32s31/include/soc/interrupts.h:117`、`:196-197`                                                                                              |
 | 24  | 中断矩阵寄存器 `SBD_INTR_MAP = base + 0x188`，`MAP[5:0]`                                                     | `components/soc/esp32s31/register/soc/interrupt_core0_reg.h:2071-2080`                                                                                          |
 | 25  | EMAC 时钟源可选 MPLL/CPLL/APLL、PTP 源                                                                       | `components/soc/esp32s31/include/soc/clk_tree_defs.h:762-795`                                                                                                   |
 | 26  | IEEE 802.3 第 22 条：MDC ≤ 2.5 MHz、BMCR/BMSR/PHYID/ANAR/ANLPAR 的位定义                                     | IEEE Std 802.3-2018 Clause 22（公开规范）                                                                                                                       |
+| 27  | MPLL/APLL 的使能、FB_DIV/SDM 配置与 `CAL_END` 判定                                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:131-160/437-481`；`components/esp_hw_support/port/esp32s31/rtc_clk.c:598-665`                      |
+| 28  | APLL 输出公式（`xtal·(4+sdm2+sdm1/256+sdm0/65536)/((o_div+2)·2)`）                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:51-57`；系数计算 `rtc_clk.c:554-597`                                                               |
+| 29  | YT8531 的 PHY ID/厂商与状态寄存器                                                                            | Linux `drivers/net/phy/motorcomm.c`：`PHY_ID_YT8531 = 0x4f51e91b`；SSR 寄存器 0x11（LINK/SPEED/DUPLEX）                                                         |
+| 30  | IDF S31 Ethernet 示例的默认引脚与 CI 状态                                                                    | `examples/ethernet/basic/main/Kconfig.projbuild`（MDC=5/MDIO=6/RST=7）；`examples/ethernet/.build-test-rules.yml`（S31 `disable_test`，CI 不跑硬件）            |
+| 31  | CNNT 域 GPIO13–19 的专用 GMAC pad 控制                                                                       | `components/soc/esp32s31/register/soc/cnnt_io_mux_struct.h:1106-1170`（`gmac_pad_pin_ctrl_ded_sel`、`fun_ie`）                                                  |
 
 ---
 
@@ -941,7 +955,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 - [ ] `zig build -Dtarget=riscv32-freestanding-eabihf -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall` 退出 0
 - [ ] `elf2image` 打印 `Merged 2 ELF sections.`
 - [ ] `image-info` 的段表里 `DROM, IROM` 行数 **正好 2**（不是“总段数 == 2”）
-- [ ] `zig build test` 全绿（20 个用例）
+- [ ] `zig build test` 全绿（21 个用例）
 - [ ] `bash -n tools/flash.sh` 退出 0
 - [ ] `git status --short` 只有本章新建的路径
 
@@ -960,7 +974,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 - [x] `ring:` 描述符地址落在 `0x2f…`（SRAM），`rx[i].des0=0x80000000`
 - [ ] `tx:` `own` 被清、`err=0`、`status` 里 `TI(bit0)` 置起
 - [ ] `rx:` 至少收到一帧（ARP/LLDP/广播），`err=0`
-- [x] GPIO13 / GPIO14 的翻转计数证明 125 MHz 到了 pad
+- [x] GPIO13 / GPIO14 的翻转计数证明 pad 上有高速时钟（精确频率需示波器）
 - [ ] 示波器：GPIO13（TXC）125 MHz、占空比 ≈50%
 - [ ] 换一根网线/换一个对端重跑一次，结论不变
 

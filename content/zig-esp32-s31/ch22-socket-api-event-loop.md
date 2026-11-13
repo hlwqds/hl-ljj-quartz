@@ -44,8 +44,7 @@ tags: [zig, esp32-s31, riscv, socket, event-loop, poll, nonblocking, series]
 
 > [!warning] 证据边界（重要）
 >
-> 本章**没有真实链路**。ch17 的以太网驱动尚未闭环（DMA 软复位超时、
-> MDIO 扫不到 PHY、TX 超时，见 `practice/zig-esp32-s31/logs/ch17d-boot.log`），
+> 本章**没有真实链路**。ch17 的以太网驱动尚未闭环（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX 描述符 OWN 不被 DMA 消费、且没有 link 对端，见 `practice/zig-esp32-s31/logs/ch17e-boot.log`），
 > 因此本章不可能、也不允许给出任何下列结论：
 >
 > - "板子连上了服务器"；
@@ -1410,7 +1409,7 @@ grep 过。
 
 未闭环（不代填）：
 
-- [ ] 真实 socket：需 ch17 以太网闭环（DMA 软复位、MDIO、TX）+ ch20 状态机
+- [ ] 真实 socket：需 ch17 以太网闭环（DMA 描述符获取、link 对端）+ ch20 状态机
 - [ ] 真实握手/`accept`/部分读/背压/RST 的链路验证：判据见 22.12.3
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策
 - [ ] 真实 SYN 队列与本章 backlog 的分层（SYN 队列 vs 已握手队列）

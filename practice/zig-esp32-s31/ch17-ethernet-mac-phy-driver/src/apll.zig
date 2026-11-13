@@ -76,3 +76,16 @@ pub fn ensure125(timeout_us: u32) State {
     }
     return read();
 }
+
+/// APLL 输出频率（Hz）：xtal × (4 + sdm2 + sdm1/256 + sdm0/65536) / ((o_div + 2) × 2)。
+/// 公式来自 `clk_tree_ll.h:51-57`；主机侧单测用它验证 125 MHz 的参数选择。
+pub fn outputHz(xtal_mhz: u32, sdm2_v: u32, sdm1_v: u32, sdm0_v: u32, o_div_v: u32) u64 {
+    const num = @as(u64, 4 * 65536 + sdm2_v * 65536 + sdm1_v * 256 + sdm0_v);
+    const den = @as(u64, 65536) * 2 * (o_div_v + 2);
+    return @as(u64, xtal_mhz) * 1_000_000 * num / den;
+}
+
+test "APLL 500MHz multiplier with o_div=0 gives exactly 125MHz" {
+    const std = @import("std");
+    try std.testing.expectEqual(@as(u64, 125_000_000), outputHz(40, sdm2, sdm1, sdm0, out_div));
+}

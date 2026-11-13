@@ -43,8 +43,8 @@ OTA 服务器说话，边界就不是我们定的：对面期望的是 TLS 1.3 �
 
 > [!warning] 本章的证据边界（重要）
 >
-> ch17 的以太网驱动**仍未闭环**（DMA 软复位超时、MDIO 扫不到 PHY、TX 超时，
-> 见 `practice/zig-esp32-s31/logs/ch17d-boot.log`）；ch22 的 socket 与事件循环
+> ch17 的以太网驱动**仍未闭环**（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX 描述符 OWN 不被 DMA 消费、且没有 link 对端，
+> 见 `practice/zig-esp32-s31/logs/ch17e-boot.log`）；ch22 的 socket 与事件循环
 > 虽已交付，但只有注入路径、没有真实链路。因此本章**不可能、也不允许**给出下面任何一条结论：
 >
 > - ✗「板子完成了一次 TLS 1.3 握手」

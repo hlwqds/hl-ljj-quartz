@@ -50,8 +50,8 @@ HTTP/1.1 能解。但它有一个刻意的留白——**管道里流什么，没
 
 > [!warning] 本章的证据边界（重要）
 >
-> ch17 的以太网驱动**仍未闭环**（DMA 软复位超时、MDIO 扫不到 PHY、TX 超时，
-> 见 `practice/zig-esp32-s31/logs/ch17d-boot.log`）；ch09 的 flash 写入与
+> ch17 的以太网驱动**仍未闭环**（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX 描述符 OWN 不被 DMA 消费、且没有 link 对端，
+> 见 `practice/zig-esp32-s31/logs/ch17e-boot.log`）；ch09 的 flash 写入与
 > 自定义分区表不在本工程里，本章的分区表依旧是 `single-app-large`（只有
 > factory，没有 `otadata`/`ota_0`/`ota_1`）。因此本章**不可能、也不允许**
 > 给出下面任何一条结论：

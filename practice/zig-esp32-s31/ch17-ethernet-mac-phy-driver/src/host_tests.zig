@@ -19,5 +19,6 @@ test {
     _ = @import("phy.zig");
     _ = @import("pins.zig");
     _ = @import("hw.zig");
+    _ = @import("apll.zig");
     _ = @import("emac.zig");
 }

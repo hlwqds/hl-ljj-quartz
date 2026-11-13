@@ -372,8 +372,8 @@ fn stageSummary() void {
         prev13 = b13;
         prev14 = b14;
     }
-    log.line("sum: gpio13_toggles={d} gpio14_toggles={d} (20k samples; TXC/RXC 125MHz)", .{ hi13, hi14 });
-    log.raw("sum: 已验证: MDIO/PHY ID、APLL 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 翻转\n");
+    log.line("sum: gpio13_toggles={d} gpio14_toggles={d} (20k samples; TXC/RXC 高速翻转，精确频率需示波器)", .{ hi13, hi14 });
+    log.raw("sum: 已验证: MDIO/PHY ID、APLL 配置 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 高速翻转\n");
     log.raw("sum: 未通过: PHY link=0（无对端）、TX 描述符 OWN 未被 DMA 消费、RX 无帧\n");
     log.raw("sum: ping 验收需外接 link 对端 + 18 章 ARP/ICMP\n");
 }

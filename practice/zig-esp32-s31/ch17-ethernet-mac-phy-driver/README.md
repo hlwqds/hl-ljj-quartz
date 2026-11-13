@@ -13,7 +13,8 @@
 > - `MPLL` 的 `CAL_END` 恒 0（`CAL_STOP` 写回正常、XPD/ICG/500M 门都已置位）→ 改用 **APLL**：
 >   `cal_end=1`，500 MHz 倍频 / o_div=0 → 125 MHz，`ref sel=2 div=0`。
 > - `rst_clk_tx_n=1`、`rst_clk_rx_n=1`，`SWR` 自清（`busmode=0x00020100`）；
->   GPIO13/GPIO14 各 20 k 次采样分别翻转 10005 / 5003 次（TXC/RXC 125 MHz 到了 pad）。
+>   GPIO13/GPIO14 各 20 k 次采样分别翻转 10001 / 5004 次——TXC/RXC pad 上都有高速时钟
+>   （配置目标是 125 MHz，精确频率与占空比需示波器）。
 >
 > **本轮未通过**：
 >
@@ -24,22 +25,22 @@
 >   AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、关闭 D-cache、
 >   PMU GMAC ICG 都已试过，均无变化。
 >
-> 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 20/20、
+> 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 21/21、
 > `sh -n tools/flash.sh` 退出 0。
 
 ## 验证清单（2026-11-13 第五轮）
 
-| #   | 项目         | 判据                                                 | 状态                                                          |
-| --- | ------------ | ---------------------------------------------------- | ------------------------------------------------------------- |
-| 1   | MDIO 通路    | 扫到 PHY，ID 不是 `0x0000`/`0xffff`                  | **通过**：`ident=0x4f51e91b`                                  |
-| 2   | PHY ID / OUI | OUI 与原理图厂商一致                                 | **通过**：`oui=0x13d47a` Motorcomm，model 17 rev 11（YT8531） |
-| 3   | MDC 分频     | 读 ID 稳定不飘（示波器量 MDC 更好）                  | **通过**：`csr_div=5`（/124），48 次读稳定                    |
-| 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7              |
-| 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **通过**：20 k 采样翻转 10005 次                              |
-| 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **未验证**：link=0，无对端                                    |
-| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                              |
-| 8   | 收包         | 插网线后 RX 至少进一包                               | **未验证**：无 link                                           |
-| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 6/7/8）                                      |
+| #   | 项目         | 判据                                                 | 状态                                                                      |
+| --- | ------------ | ---------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | MDIO 通路    | 扫到 PHY，ID 不是 `0x0000`/`0xffff`                  | **通过**：`ident=0x4f51e91b`                                              |
+| 2   | PHY ID / OUI | OUI 与原理图厂商一致                                 | **通过**：`oui=0x13d47a` Motorcomm，model 17 rev 11（YT8531）             |
+| 3   | MDC 分频     | 读 ID 稳定不飘（示波器量 MDC 更好）                  | **通过**：`csr_div=5`（/124），48 次读稳定                                |
+| 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7                          |
+| 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **部分通过**：20 k 采样翻转 10001 次（高速时钟；精确频率/占空比需示波器） |
+| 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **未验证**：link=0，无对端                                                |
+| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                                          |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **未验证**：无 link                                                       |
+| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 6/7/8）                                                  |
 
 ## 目的
 
@@ -54,8 +55,9 @@ DMA 中断使能全 0，收发全靠轮询。
    “MAC 没配对”和“PHY 没插线”。
 2. **描述符环的所有权只有一个同步点**（OWN 位）。这一位错，症状是 DMA
    永远不碰描述符，而串口上什么都看不到。
-3. **cache 维护在 S31 上是空操作，在 P4 上不是**。同一个驱动换芯片时，
-   唯一必须改的语义就在这里。
+3. **cache 维护的边界**：P4 明确经 L1 D-cache，交权前后必须写回/失效；
+   S31 的 caps 没声明该宏，本章只保留 `fence`——这是未验证充分的选择，
+   不是“S31 不需要维护”的结论。
 
 ### 九个阶段
 
@@ -82,9 +84,10 @@ DMA 中断使能全 0，收发全靠轮询。
 - **不开中断**：`DMA.INTRENABLE = 0`、`MAC.INTMASK = 0xFFFFFFFF`。
   中断路径（中断源 98 = `ETS_SBD_INTR_SOURCE`；CLIC 输入由中断矩阵
   路由到 16..47）在 17.8 里作为对照讨论，代码里不启用。
-- **不做 cache 维护**：S31 内部 SRAM 不经 L1 D-cache
-  （`soc_caps.h` 没有 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`），
-  所以描述符环只要 `fence rw, rw`。P4 的对照做法写在 17.7 的表里。
+- **cache 维护**：S31 的 `soc_caps.h` 没有
+  `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`，本工程只保留 `fence rw, rw`；
+  这不等于“S31 一定不需要维护”（真机上 `Cache_Disable_L1_DCache` 会直接
+  CPU_LOCKUP，说明缓存属性不能只凭 caps 下结论）。P4 的对照做法写在 17.7 的表里。
 - **不分配内存**：描述符环、缓冲、统计全在 `.bss`。
 
 ## 硬件与接线
