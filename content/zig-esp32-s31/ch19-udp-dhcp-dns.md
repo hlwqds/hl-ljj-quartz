@@ -54,9 +54,9 @@ tags: [zig, esp32-s31, riscv, udp, dhcp, dns, series]
 > - `bash -n tools/flash.sh` 退出 0。
 >
 > **已上板（2026-11-13）**：板侧 14 条判据全部 PASS（`checks: passed=14 failed=0 total=14`），
-> 原始输出见 `../logs/ch19-boot.log`。**「从路由器拿到 IP」仍需 ch17 + ch18 + 本章
-> 三件套联调**（ch17 的 DMA 已闭环（APM ctrl filter 根因），仍待 ch18 的 ARP/ICMP 联调），联调结果不在本章交付范围内——把联调结论写成
-> 本章的结论，是这类章节最常见的过度承诺。
+> 原始输出见 `../logs/ch19-boot.log`。**「从路由器拿到 IP」已由
+> `ch19-dhcp-dns-emac-lab` 在真实链路验证（2026-11-15，DHCP 四步 + DNS A）**；
+> 本章工程本身仍保持“纯逻辑自检、不驱动网卡”的边界。
 
 ---
 

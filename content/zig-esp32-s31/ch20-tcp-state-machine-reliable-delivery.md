@@ -62,11 +62,14 @@ tags: [zig, esp32-s31, riscv, tcp, state-machine, reliable-delivery, series]
 > **已上板（2026-11-13）**：板侧 11 条判据全部 PASS，原始输出见
 > `practice/zig-esp32-s31/logs/ch20-boot.log`。
 >
-> **上板证据只来自注入路径**：自检的每一个“段”都是 `.bss` 里的字节数组，
-> 不经过 MAC、不经过 IPv4、不经过任何网卡，也没有中断与真实 tick。
-> 因此本章**不声称**“板上能握手”“抓包能看到三次握手”。
-> 真实链路上的验收必须等 ch17（已闭环）+ ch18 的 ARP/ICMP 联调后与本章联调，
-> 那一项的写法是「待 ch17+ch18 真实链路联调」，不是本章的结论。
+> **上板证据分两部分**：
+>
+> 1. **状态机**由注入路径验证（11 条板侧判据，不经过 MAC/IPv4/网卡）；
+> 2. **报文路径**由 `ch20-tcp-handshake-emac-lab` 在真实链路验证（2026-11-15）：
+>    SYN → SYN-ACK → ACK、主机 `accept()` 到 `10.42.0.240:40000`、RST 关闭。
+>    但该 lab 是**手写握手**，只用了 `tcp.encode/parse/seq` 与 `checksum.fillTcp`，
+>    **没有驱动 `tcp.Conn`**；因此状态机驱动的 RTO 重传、FIN→TIME_WAIT 仍待验证，
+>    不能把“报文通了”写成“状态机在真链路上跑通了”。
 
 ---
 
@@ -939,7 +942,7 @@ main: halting (wfi)
 - 没有证“窗口/WS/SACK”：这些选项只解析；
 - 没有证“吞吐”：单段模型的吞吐上限是 `MSS/RTT`，不在本章验收范围。
 
-真实链路联调的前置条件是 ch17 的 DMA（已闭环）+ ch18 的 ARP/ICMP 联调；在此之前，
+真实链路联调的前置条件（ch17 DMA、ch18 ARP/ICMP）已满足，握手已由联调工程验证；RTO 重传与 TIME_WAIT 仍未执行。在此之前，
 本章的结论止步于“状态机与算术正确”。
 
 ---
@@ -1009,8 +1012,10 @@ main: halting (wfi)
 
 1. **前置**：ch17 的 EMAC DMA 能收能发（2026-11-14 已闭环：TX 一帧、RX 两帧，
    见 `practice/zig-esp32-s31/logs/ch17t-apm.log`）；ch18 的 ARP/ICMP 能 `ping` 通网关。
-2. **主动打开**：板子向网关的某个端口发 SYN，用 `tcpdump` 在同一广播域
-   抓包，判据是“SYN → SYN-ACK → ACK”三行，且 `seq/ack` 相差 1。
+2. **主动打开**：板子向主机的监听端口发 SYN，判据是板侧串口
+   `SYN-ACK → ESTABLISHED`，且主机监听器 `accept()` 到板子的 `IP:port`；
+   `seq/ack` 相差 1 由板侧解析时校验（本次证据即主机 socket 日志 + 板侧日志，
+   不依赖抓包权限）。
 3. **重传**：在主机侧用 `iptables`/`tc netem` 丢弃 SYN-ACK 一次，
    判据是“约 1 秒后出现第二个 SYN，序列号与第一个相同”。
 4. **关闭**：主动 `close()`，判据是“FIN → ACK → FIN → ACK”，

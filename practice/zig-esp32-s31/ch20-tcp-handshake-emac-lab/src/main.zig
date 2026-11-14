@@ -44,7 +44,7 @@ fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
 }
 
-fn sendTcp(dst_mac: [6]u8, flags: tcp.Flags, seq: u32, ack: u32) void {
+fn sendTcp(dst_mac: [6]u8, flags: tcp.Flags, seq: u32, ack: u32, opts: tcp.Options) void {
     var seg: [64]u8 = undefined;
     const hdr = tcp.Header{
         .src_port = local_port,
@@ -54,7 +54,7 @@ fn sendTcp(dst_mac: [6]u8, flags: tcp.Flags, seq: u32, ack: u32) void {
         .flags = flags,
         .window = 65535,
     };
-    const n = tcp.encode(hdr, .{ .mss = 1460 }, "", &seg) catch return;
+    const n = tcp.encode(hdr, opts, "", &seg) catch return;
     _ = checksum.fillTcp(board_ip, host_ip, seg[0..n]);
     var pkt: [128]u8 = undefined;
     var ih = ipv4.Header{
@@ -102,11 +102,11 @@ fn handleTcp(l4: []const u8) void {
         server_seq = seg.hdr.seq;
         if (seg.hdr.ack != syn_seq +% 1) return;
         log.line("tcp: SYN-ACK seq=0x{x:0>8} ack=0x{x:0>8}", .{ server_seq, seg.hdr.ack });
-        sendTcp(host_mac.?, .{ .ack = true }, syn_seq +% 1, server_seq +% 1);
+        sendTcp(host_mac.?, .{ .ack = true }, syn_seq +% 1, server_seq +% 1, .{});
         established = true;
         log.raw("tcp: ESTABLISHED\n");
         hw.delayUs(200_000);
-        sendTcp(host_mac.?, .{ .rst = true, .ack = true }, syn_seq +% 1, server_seq +% 1);
+        sendTcp(host_mac.?, .{ .rst = true, .ack = true }, syn_seq +% 1, server_seq +% 1, .{});
         log.raw("tcp: RST sent\n");
     } else if (f.rst) {
         log.raw("tcp: RST from peer (is nc listening?)\n");
@@ -213,7 +213,7 @@ pub export fn main() noreturn {
         if (host_mac != null and !syn_sent) {
             syn_sent = true;
             log.raw("tcp: SYN sent\n");
-            sendTcp(host_mac.?, .{ .syn = true }, syn_seq, 0);
+            sendTcp(host_mac.?, .{ .syn = true }, syn_seq, 0, .{ .mss = 1460 });
         }
         if (!syn_sent and waited < 2_000) {
             waited += 20;
