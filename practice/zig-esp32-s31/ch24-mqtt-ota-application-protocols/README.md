@@ -15,7 +15,7 @@
 >   （`checks: passed=13 failed=0 total=13`、`main: verdict=pass`），
 >   原始输出见 [`../logs/ch24-boot.log`](../logs/ch24-boot.log)，banner 首行是
 >   `ch24-mqtt-ota-application-protocols | form B …`。
-> - **本章没有真链路结论**：ch17 的以太网驱动仍未闭环，ch09 的 flash/分区表
+> - **本章没有真链路结论**：ch17 的以太网驱动已闭环（APM ctrl filter），但 ch18 的 ARP/ICMP 联调尚未做；ch09 的 flash/分区表
 >   写入不在本工程范围内。因此**没有**「连上 MQTT broker」「订阅成功」
 >   「OTA 升级完成」「固件已写进 flash」这类结论——本章只证明报文编解码、
 >   会话时序、清单信任链与 A/B 回滚决策这些**不依赖网络、不写 flash**
@@ -50,7 +50,7 @@ TLS、TCP、IP 都有现成的实现可以对照；而 MQTT 的报文格式与 O
 
 ## 工程不做的事
 
-- **不连任何 broker**：没有 MAC/DMA（ch17 未闭环）、没有 TCP 连接、没有 socket。
+- **不连任何 broker**：没有 MAC/DMA（ch17 已闭环（TX/RX））、没有 TCP 连接、没有 socket。
   会话层的 `Sink` 是一个函数指针，板侧挂的是把字节录进 `.bss` 的录制器。
 - **不写 flash**：分区表仍是 `single-app-large`（只有 factory），没有
   `otadata`/`ota_0`/`ota_1`。A/B 槽位是两个内存结构体，bootloader 的真实

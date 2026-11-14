@@ -10,7 +10,7 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! **本章板侧不实现协议栈运行**：没有 MAC、没有 IP 收发、没有中断与 tick。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 链路层在 ch17，IPv4/ICMP/ARP 在 ch18；本章只证明“TCP 的纯逻辑能被交叉</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 编译进 rv32 镜像，并在真实 SRAM 布局下走完十个自洽的场景”。</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 真实链路上的握手/重传联调必须等 ch17 闭环，验收路径写在章节 20.12。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 真实链路上的握手/重传联调必须等 ch17（已闭环）+ ch18 的 ARP/ICMP 联调，验收路径写在章节 20.12。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> hw</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"hw.zig"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> log</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"log.zig"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>

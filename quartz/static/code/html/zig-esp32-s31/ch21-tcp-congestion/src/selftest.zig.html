@@ -1,7 +1,7 @@
 <pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! ch21-tcp-congestion：板侧自检。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 本章没有可用的真实链路（ch17 的以太网驱动尚未闭环：DMA 软复位超时、</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! MDIO 扫不到 PHY），所以板侧的**唯一**证据形态是：用自造事件驱动同一份</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 本章没有可用的真实链路（ch17 的以太网驱动已闭环（2026-11-14：APM ctrl filter，TX/RX 均通），</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 但本章不接网口，真实链路仍需 ch18 的 ARP/ICMP 联调），所以板侧的**唯一**证据形态是：用自造事件驱动同一份</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 控制律，再用确定性仿真跑出曲线。这里没有“发包”、没有“抓包”、也没有</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! “板子吞吐”——任何数字都只能读作**仿真数值（非真链路）**。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>

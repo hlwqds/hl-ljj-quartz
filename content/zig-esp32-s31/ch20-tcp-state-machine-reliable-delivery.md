@@ -65,8 +65,8 @@ tags: [zig, esp32-s31, riscv, tcp, state-machine, reliable-delivery, series]
 > **上板证据只来自注入路径**：自检的每一个“段”都是 `.bss` 里的字节数组，
 > 不经过 MAC、不经过 IPv4、不经过任何网卡，也没有中断与真实 tick。
 > 因此本章**不声称**“板上能握手”“抓包能看到三次握手”。
-> 真实链路上的验收必须等 ch17（以太网 DMA）闭环后与本章联调，
-> 那一项的写法是「待 ch17 闭环」，不是本章的结论。
+> 真实链路上的验收必须等 ch17（已闭环）+ ch18 的 ARP/ICMP 联调后与本章联调，
+> 那一项的写法是「待 ch17+ch18 真实链路联调」，不是本章的结论。
 
 ---
 
@@ -912,6 +912,9 @@ main: verdict=pass, skeleton idle (real link 待真机验证)
 main: halting (wfi)
 ```
 
+> 注：日志里的「待 ch17 闭环」是 2026-11-13 的原始记录；ch17 已于
+> 2026-11-14 闭环（APM ctrl filter），当前缺口是 ch18 的 ARP/ICMP 联调。
+
 ### 20.10.3 这些行分别在证什么
 
 - `hdr=32B`：选项集决定 `data_offset`，不是手写常量；
@@ -936,7 +939,7 @@ main: halting (wfi)
 - 没有证“窗口/WS/SACK”：这些选项只解析；
 - 没有证“吞吐”：单段模型的吞吐上限是 `MSS/RTT`，不在本章验收范围。
 
-真实链路联调的前置条件是 ch17 的以太网 DMA 闭环；在此之前，
+真实链路联调的前置条件是 ch17 的 DMA（已闭环）+ ch18 的 ARP/ICMP 联调；在此之前，
 本章的结论止步于“状态机与算术正确”。
 
 ---
@@ -996,13 +999,12 @@ main: halting (wfi)
 | URG/ECE/CWR 的行为                       | 只编码/解析，不实现语义                  | ch21（ECN）/不实现      |
 | 真实链路收发                             | 需要 MAC/DMA + IPv4/ARP                  | ch17 + ch18 联调        |
 
-### 20.12.2 真实链路的验收路径（待 ch17 闭环）
+### 20.12.2 真实链路的验收路径（待 ch17+ch18 真实链路联调）
 
 以下步骤**尚未执行**，写成判据而不是结论：
 
-1. **前置**：ch17 的 EMAC DMA 能收能发（当前状态见
-   `practice/zig-esp32-s31/logs/ch17e-boot.log`：MDIO/PHY ID 与 ref clock 已通，
-   TX/RX 描述符不被 DMA 取走（link 已 up，收包仍被阻塞））；ch18 的 ARP/ICMP 能 `ping` 通网关。
+1. **前置**：ch17 的 EMAC DMA 能收能发（2026-11-14 已闭环：TX 一帧、RX 两帧，
+   见 `practice/zig-esp32-s31/logs/ch17t-apm.log`）；ch18 的 ARP/ICMP 能 `ping` 通网关。
 2. **主动打开**：板子向网关的某个端口发 SYN，用 `tcpdump` 在同一广播域
    抓包，判据是“SYN → SYN-ACK → ACK”三行，且 `seq/ack` 相差 1。
 3. **重传**：在主机侧用 `iptables`/`tc netem` 丢弃 SYN-ACK 一次，
@@ -1097,7 +1099,7 @@ main: halting (wfi)
 - [x] `check: rst state=CLOSED replied=0 timer=off ok=1`
 - [x] `checks: passed=11 failed=0 total=11`
 - [x] `main: verdict=pass` 之后停在 `wfi`，复位可重复
-- [ ] 联调（待 ch17 闭环）：真实 SYN/SYN-ACK/ACK 抓包
+- [ ] 联调（待 ch17+ch18 真实链路联调）：真实 SYN/SYN-ACK/ACK 抓包
 - [ ] 联调：netem 丢一个 SYN-ACK，约 1 s 后同序列号重传
 - [ ] 联调：主动关闭后板侧在 60 s 内保持 `TIME_WAIT`
 
@@ -1116,7 +1118,7 @@ main: halting (wfi)
 ---
 
 本章交付的是“可负责”：每一行串口输出都对应一个字段、一条不变量或一次
-状态迁移；每一个尚未验证的结论都标了「待 ch17 闭环」。TCP 真正的难点
+状态迁移；每一个尚未验证的结论都标了「待 ch17+ch18 真实链路联调」。TCP 真正的难点
 不在 20 字节首部，而在于**在丢包、乱序与内存压力同时存在时仍然收敛**。
 下一章站在这台状态机上，去调那个更“暴力”的旋钮：一秒能发多少。
 

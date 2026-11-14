@@ -14,7 +14,7 @@
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   原始输出见 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`../logs/ch20-boot.log`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">。</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold"> **证据只来自注入路径**</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">：所有 TCP 段都是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`.bss`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 里自造的字节数组，</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   没有 MAC、没有 IP 收发、没有中断。</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**真实链路上的握手/重传尚未验证**</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   （ch17 的以太网 DMA 仍未闭环）——这一项写成「待 ch17 闭环」，不是本章结论。</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   （ch17 的以太网 DMA 已闭环，APM ctrl filter 根因）——这一项写成「待 ch17+ch18 真实链路联调」，不是本章结论。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 目的</span></span>
 <span class="line"></span>
@@ -116,6 +116,6 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  零拷贝链表的收益要等 ch21 的滑动窗口才体现。</span></span>
 <span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> IP 首部与以太网帧由 ch17/ch18 负责；本章的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`checksum.fillTcp`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 需要调用方</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  传入 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`src`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">/</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`dst`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，这就是与 ch18 的接口。</span></span>
-<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 真实链路上的握手/重传验收，必须等 ch17 闭环后与本章联调；在此之前，</span></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 真实链路上的握手/重传验收，必须等 ch17（已闭环）+ ch18 的 ARP/ICMP 联调后与本章联调；在此之前，</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  本章的结论只覆盖“状态机与算术”，不覆盖“网络里真的能连上”。</span></span>
 <span class="line"></span></code></pre>

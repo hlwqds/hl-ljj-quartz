@@ -44,7 +44,7 @@ tags: [zig, esp32-s31, riscv, socket, event-loop, poll, nonblocking, series]
 
 > [!warning] 证据边界（重要）
 >
-> 本章**没有真实链路**。ch17 的以太网驱动尚未闭环（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX/RX 描述符不被 DMA 取走（link 已 up，收包仍被阻塞），见 `practice/zig-esp32-s31/logs/ch17e-boot.log`），
+> 本章**没有真实链路**。ch17 的以太网驱动已闭环（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做，
 > 因此本章不可能、也不允许给出任何下列结论：
 >
 > - "板子连上了服务器"；
@@ -59,7 +59,7 @@ tags: [zig, esp32-s31, riscv, socket, event-loop, poll, nonblocking, series]
 >    原始输出在 `practice/zig-esp32-s31/logs/ch22-boot.log`。
 >
 > 板侧每一段都由注入源投递，**没有任何一字节来自网口**。真实链路上的
-> socket 行为要等 ch17 + ch20 + ch21 一起闭环，判据写在 22.12。
+> socket 行为要等 ch17（已闭环）+ ch18 + ch20 + ch21 联调，判据写在 22.12。
 
 ---
 
@@ -1301,7 +1301,7 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 | 真实 RST           | 主机 `recv` 后立刻 `close` 带 RST（`SO_LINGER 0`）   | 板侧 `recv` 返回 `conn_reset`，槽位回收                           | `slot_open=0`，fd 可复用   |
 | 真实公平性         | 两条连接持续灌数据                                   | 两条连接的处理次数差 < 10%                                        | 无饥饿                     |
 
-这些判据**本章一条都没有跑**。等 ch17 闭环后再补，补齐之前 22.10 的
+这些判据**本章一条都没有跑**。等 ch18 的 ARP/ICMP 联调后再补，补齐之前 22.10 的
 日志只能读作"注入路径下的契约验证"。
 
 ### 22.12.4 与 ch23 的关系
@@ -1409,7 +1409,7 @@ grep 过。
 
 未闭环（不代填）：
 
-- [ ] 真实 socket：需 ch17 以太网闭环（DMA 描述符获取）+ ch20 状态机
+- [ ] 真实 socket：需 ch17（已闭环）+ ch18 的 ARP/ICMP 联调 + ch20 状态机
 - [ ] 真实握手/`accept`/部分读/背压/RST 的链路验证：判据见 22.12.3
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策
 - [ ] 真实 SYN 队列与本章 backlog 的分层（SYN 队列 vs 已握手队列）
@@ -1444,7 +1444,7 @@ grep 过。
 
 它需要的接口正好是本章交付的三件东西：一个 fd、`recv`/`send` 的部分读写
 语义、以及"现在该读还是该写"的就绪集。完整的 TLS 握手与真实 HTTPS GET
-要等 ch17 + 本章（+ ch20/ch21）闭环之后才能做，下一章会把判据写清楚。
+要等 ch17（已闭环）+ ch18 + 本章（+ ch20/ch21）联调之后才能做，下一章会把判据写清楚。
 
 > 下一章：[[ch23-tls-http|第二十三章：TLS 与 HTTP]]
 >

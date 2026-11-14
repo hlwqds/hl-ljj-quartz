@@ -16,7 +16,7 @@
 >   （`checks: passed=13 failed=0 total=13`、`main: verdict=pass`），
 >   原始输出见 [`../logs/ch25-boot.log`](../logs/ch25-boot.log)。
 > - **本章没有 Wi-Fi 结论**：`adapter.linked_real_blob` 恒为 `false`，
->   真实 blob 没有链接进来，ch17 的链路仍未闭环。因此**没有**「Wi-Fi 可用」
+>   真实 blob 没有链接进来；ch17 的链路已闭环（APM ctrl filter），但 Wi-Fi 真实路径仍不成立。因此**没有**「Wi-Fi 可用」
 >   「连上 AP」「blob 已链接」这类结论——本章证明的是**边界本身**：
 >   一个闭源协议栈需要调用方提供的接口，能被写成可编译、可断言、可在
 >   rv32 上跑通的契约。
@@ -188,7 +188,7 @@ main: verdict=pass, blob boundary verified with stub blob (wfi)
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 真实 blob 链接（net80211 + pp + core） | 把三个 `.a` 加进链接，`nm app.elf` 里不再出现 `U g_osi_funcs_p`；`elf2image` 仍打印 `Merged 2 ELF sections.` |
 | `esp_wifi_init` 路径                   | 调用 `esp_wifi_init_internal` 后 `not_linked` 消失；判据 ⑩ 的期望从 `not_linked` 翻成 `ok`                   |
-| Wi-Fi 连接                             | 依赖 ch17 闭环（TCP/IP 与链路）；板侧日志出现 `sta_connected` 才算过                                         |
+| Wi-Fi 连接                             | 依赖 ch17（已闭环）+ ch18 联调（TCP/IP 与链路）；板侧日志出现 `sta_connected` 才算过                         |
 | 中断上下文的上行                       | `post()` 在 `mstatus.MIE=1` 下被 ISR 调用仍不丢事件（需要 irqsave 版本）                                     |
 | 真实 `now_tick`                        | 接 `esp_timer_get_time` 后，`read: frame ticks` 的含义从「逻辑」变成「微秒」                                 |
 

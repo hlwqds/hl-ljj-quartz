@@ -37,8 +37,7 @@ tags: [zig, esp32-s31, riscv, wifi, wpa2, wpa3, sae, eapol, handshake, series]
 
 > [!warning] 本章的证据边界（重要）
 >
-> ch17 的以太网驱动**仍未闭环**（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX/RX 描述符不被 DMA 取走（link 已 up，收包仍被阻塞），
-> 见 `practice/zig-esp32-s31/logs/ch17e-boot.log`），ch25 的真实 blob 链接也还没做。
+> ch17 的以太网驱动**已闭环**（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做，ch25 的真实 blob 链接也还没做。
 > 板上的固件**没有任何射频路径**：没有 `esp_wifi_init`、没有 MAC、没有信标、
 > 没有 AP。因此本章**不可能、也不允许**给出下面任何一条结论：
 >
@@ -51,7 +50,7 @@ tags: [zig, esp32-s31, riscv, wifi, wpa2, wpa3, sae, eapol, handshake, series]
 >
 > 允许的只有：**自造帧 / 注入路径 / 纯逻辑 / known-answer**。
 > 具体是：13 条 `check:` 行（本章 26.10 逐行引用）、`checks: passed=13 failed=0 total=13`、
-> `main: verdict=pass`。真链路要等 ch17 闭环 + ch25 的真实 blob 链接，
+> `main: verdict=pass`。真链路要等 ch18 的 ARP/ICMP 联调 + ch25 的真实 blob 链接，
 > 判据写在 26.11，每条都写清「跑什么 / 看什么 / 算过」。
 
 ---
@@ -1210,7 +1209,7 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 ch27 会回答同一个问题：**在没有射频的前提下，哪些字节层与状态机今天就能断言？**
 
 对于本章，「连接」这个词到此为止只是状态机里的一个枚举值。要把 `connected`
-变成「真的能收发」，还差 ch17 闭环、ch25 的真实 blob 链接，以及 26.11 的
+变成「真的能收发」，还差 ch18 联调、ch25 的真实 blob 链接，以及 26.11 的
 四条判据。这也是整个系列的节奏：**先把能证明的证明完，再诚实地标记剩下的。**
 
 > [!info] 系列导航

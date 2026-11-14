@@ -10,7 +10,7 @@
 //!   4. 成功打印 verdict 后停机。
 //!
 //! **本章板侧不跑 Wi-Fi**：`adapter.linked_real_blob` 恒为 `false`，
-//! `adapter.callRealBlob()` 只会返回 `not_linked`。链路层在 ch17（仍未闭环），
+//! `adapter.callRealBlob()` 只会返回 `not_linked`。链路层在 ch17（已闭环；本章不接），
 //! 真实 blob 的链接与 `esp_wifi_init` 路径是本章明确留给后续的边界
 //! （判据见章节 25.12）。本章只交付“边界本身”：ABI 布局、版本拒绝、
 //! 注册表、事件队列、错误码映射、生命周期、泄漏检测。

@@ -237,11 +237,11 @@ flowchart TB
 
 | #   | 章节                                                               | 核心内容                                                                | 验收产物                                           |
 | --- | ------------------------------------------------------------------ | ----------------------------------------------------------------------- | -------------------------------------------------- |
-| 20  | [[ch20-tcp-state-machine-reliable-delivery\|TCP 状态机与可靠传输]] | 三次握手、seq/ack、RTO、重传、乱序、FIN/RST、TIME_WAIT                  | 状态机自检；抓包对照判据（待 ch17）                |
+| 20  | [[ch20-tcp-state-machine-reliable-delivery\|TCP 状态机与可靠传输]] | 三次握手、seq/ack、RTO、重传、乱序、FIN/RST、TIME_WAIT                  | 状态机自检；抓包对照判据（待 ch18 联调）           |
 | 21  | [[ch21-tcp-congestion-throughput\|TCP 拥塞控制与吞吐]]             | 慢启动、拥塞避免、快重传/快恢复、窗口缩放、Nagle/延迟 ACK               | 仿真吞吐曲线；与 lwIP 源码对照                     |
 | 22  | [[ch22-socket-api-event-loop\|Socket API、事件循环与测试]]         | 阻塞/非阻塞、poll、超时、连接池、主机侧回归测试                         | socket 层（注入路径）；主机测试全绿                |
-| 23  | [[ch23-tls-http\|TLS 记录层与 HTTP/1.1]]                           | `std.crypto` 原语、TLS 记录层、HKDF/X25519/AES-GCM、证书 DER、HTTP 解析 | KAT 自检；真实握手待 ch17 闭环                     |
-| 24  | [[ch24-mqtt-ota-application-protocols\|MQTT 与 OTA 应用协议]]      | MQTT 3.1.1、QoS、主题、OTA 镜像校验/回滚、应用分层                      | 字节级 KAT 自检；真实 broker/写 flash 待 ch17+ch09 |
+| 23  | [[ch23-tls-http\|TLS 记录层与 HTTP/1.1]]                           | `std.crypto` 原语、TLS 记录层、HKDF/X25519/AES-GCM、证书 DER、HTTP 解析 | KAT 自检；真实握手待 ch18 真实链路联调             |
+| 24  | [[ch24-mqtt-ota-application-protocols\|MQTT 与 OTA 应用协议]]      | MQTT 3.1.1、QoS、主题、OTA 镜像校验/回滚、应用分层                      | 字节级 KAT 自检；真实 broker/写 flash 待 ch18+ch09 |
 
 ### Part VI：Wi-Fi、多协议与产品化（ch25–ch28）
 
@@ -250,7 +250,7 @@ flowchart TB
 | #   | 章节                                                             | 核心内容                                                                                                            | 验收产物                                                 |
 | --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | 25  | [[ch25-wifi-blob-boundary\|Wi-Fi blob 边界与 ABI 垫片]]          | `libnet80211/libpp/libcore`（S31 Wi-Fi 7 份里的 3 份）、`esp_phy/libphy`、OSI 函数表、混合/垫片方案                 | 符号依赖清单（可复现）；ABI 垫片 demo；ADR               |
-| 26  | [[ch26-wifi-connection-wpa2-wpa3\|Wi-Fi 连接管理（WPA2/WPA3）]]  | scan/connect 状态机、重连退避、WPA2-PSK（PBKDF2/PTK/MIC）、SAE 可测子集、事件队列                                   | 握手向量与状态机自检；真实连接待 ch17+ch25               |
+| 26  | [[ch26-wifi-connection-wpa2-wpa3\|Wi-Fi 连接管理（WPA2/WPA3）]]  | scan/connect 状态机、重连退避、WPA2-PSK（PBKDF2/PTK/MIC）、SAE 可测子集、事件队列                                   | 握手向量与状态机自检；真实连接待 ch18+ch25               |
 | 27  | [[ch27-ble-802154-boundary\|BLE / 802.15.4 边界]]                | controller blob 符号面、HCI/ATT/GATT、802.15.4 FCF、6LoWPAN 无状态解压                                              | HCI/ATT/GATT 字节级 KAT；真实扫描/连接待 controller 链接 |
 | 28  | [[ch28-bootstrap-power-performance\|自举、功耗、性能与综合项目]] | 28A：otadata 选槽、A/B 回滚、light/deep sleep 预算、p50/p95 与频率折算；28B：Zig 二级 bootloader 迁移清单（未实现） | 离线 12 条判据；真机电流/频率/吞吐/回滚清单              |
 
@@ -387,4 +387,4 @@ flowchart TB
 
 ---
 
-第 1–28 章已完成。ch28 是 28A（选槽/回滚/功耗/性能的可离线模型与真机清单），form C 的 Zig 二级 bootloader 作为 28B 可选项明确未实现。真实的链路验收（TCP 握手、实测吞吐、HTTPS GET、MQTT broker、OTA 写 flash、Wi-Fi 连 AP、BLE 扫描与连接、802.15.4 收发）仍要等 ch17（以太网 DMA/MDIO）与 ch25/ch27（blob 边界）之后的实做；ch20–ch27 目前给的是可运行的控制律、事件循环、密码学原语、应用协议、ABI 垫片、WPA 握手/连接状态机与 BLE/802.15.4 字节路径，全部有板侧自检与主机测试，其中三章还带可复现的符号依赖清单。
+第 1–28 章已完成。ch28 是 28A（选槽/回滚/功耗/性能的可离线模型与真机清单），form C 的 Zig 二级 bootloader 作为 28B 可选项明确未实现。真实的链路验收（TCP 握手、实测吞吐、HTTPS GET、MQTT broker、OTA 写 flash、Wi-Fi 连 AP、BLE 扫描与连接、802.15.4 收发）仍要等 ch18（ARP/ICMP 联调）与 ch25/ch27（blob 边界）之后的实做；ch20–ch27 目前给的是可运行的控制律、事件循环、密码学原语、应用协议、ABI 垫片、WPA 握手/连接状态机与 BLE/802.15.4 字节路径，全部有板侧自检与主机测试，其中三章还带可复现的符号依赖清单。

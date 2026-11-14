@@ -14,7 +14,7 @@
 //!
 //! **所有段都是内存里的自造字节数组**：没有 MAC、没有 IP 收发、没有中断。
 //! 因此“TCP 在你的网络里能握手”**不是**本章的结论——那要 ch17（MAC/DMA）
-//! 与 ch18（IPv4/ARP）闭环之后才能验；本章只证明状态机与算术本身。
+//! 与 ch18（IPv4/ARP）联调之后才能验；本章只证明状态机与算术本身。
 //!
 //! 输出是判读行（`check: ... ok=1/0`），最后一行 `checks: passed=.. failed=..`。
 //! 这些值来自 2026-11-13 的真机串口
@@ -99,9 +99,7 @@ pub fn run() bool {
         @memcpy(&buf, &known);
         const c = checksum.fillTcp(src_ip, dst_ip, &buf);
         const verified = checksum.verifyTcp(src_ip, dst_ip, &buf);
-        check(c == 0xeca5 and verified,
-            "checksum syn_seg=0x{x} verify={d} known=0xeca5",
-            .{ c, @intFromBool(verified) });
+        check(c == 0xeca5 and verified, "checksum syn_seg=0x{x} verify={d} known=0xeca5", .{ c, @intFromBool(verified) });
     }
 
     // -----------------------------------------------------------------
@@ -111,9 +109,7 @@ pub fn run() bool {
         const lt = tcp.seqLt(0xFFFF_FFF0, 0x0000_0010);
         const gt = tcp.seqGt(0x0000_0010, 0xFFFF_FFF0);
         const d = tcp.seqDiff(0x0000_0010, 0xFFFF_FFF0);
-        check(lt and gt and d == 0x20,
-            "seq wrap 0xfffffff0<0x10={d} diff=0x{x}",
-            .{ @intFromBool(lt), d });
+        check(lt and gt and d == 0x20, "seq wrap 0xfffffff0<0x10={d} diff=0x{x}", .{ @intFromBool(lt), d });
     }
 
     // -----------------------------------------------------------------
@@ -211,9 +207,7 @@ pub fn run() bool {
         const late = reasm.insert(0x3000 + 100, payload[100..200], &g_out);
         const early = reasm.insert(0x3000, payload[0..100], &g_out);
         const identical = early == 200 and std.mem.eql(u8, payload[0..200], g_out[0..200]);
-        check(late == 0 and identical and reasm.pendingBytes() == 0,
-            "reasm out_of_order late={d} delivered={d} identical={d}",
-            .{ late, early, @intFromBool(identical) });
+        check(late == 0 and identical and reasm.pendingBytes() == 0, "reasm out_of_order late={d} delivered={d} identical={d}", .{ late, early, @intFromBool(identical) });
     }
 
     // -----------------------------------------------------------------
@@ -269,9 +263,7 @@ pub fn run() bool {
         _ = conn.tick(3_000 + tcp.TIME_WAIT_US);
         const closed = conn.state == .closed;
 
-        check(fw1 and fw2 and tw and still and closed,
-            "close active FIN_WAIT_1->2->TIME_WAIT 2msl={d}us closed={d}",
-            .{ tcp.TIME_WAIT_US, @intFromBool(closed) });
+        check(fw1 and fw2 and tw and still and closed, "close active FIN_WAIT_1->2->TIME_WAIT 2msl={d}us closed={d}", .{ tcp.TIME_WAIT_US, @intFromBool(closed) });
     }
 
     // -----------------------------------------------------------------
@@ -299,8 +291,7 @@ pub fn run() bool {
             trap.panic("selftest: passive lastack", .{});
         _ = conn.onSegment(tcp.parse(g_seg2[0..n]) catch trap.panic("selftest: passive parse4", .{}), 40);
 
-        check(est and cw and la and ack.send and conn.state == .closed,
-            "close passive CLOSE_WAIT->LAST_ACK->CLOSED rcv_nxt=0x{x}", .{conn.rcv_nxt});
+        check(est and cw and la and ack.send and conn.state == .closed, "close passive CLOSE_WAIT->LAST_ACK->CLOSED rcv_nxt=0x{x}", .{conn.rcv_nxt});
     }
 
     // -----------------------------------------------------------------

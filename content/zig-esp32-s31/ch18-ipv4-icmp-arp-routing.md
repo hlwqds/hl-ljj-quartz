@@ -51,7 +51,7 @@ ch17 把比特从差分对搬进了 SRAM，并且在描述符里证明了 `OWN` 
 >
 > **已上板（2026-11-13）**：板侧 13 条判据全部 PASS（`checks: passed=13 failed=0 total=13`），
 > 原始输出见 `../logs/ch18-boot.log`。**ping 通仍不在本章的已验收范围内**：它需要把
-> ch17 的收发包路径接上（ch17 目前卡在 DMA 描述符获取（link 已 up）），属于 18.11 说的跨工程联调。
+> ch17 的收发包路径接上（ch17 的 TX/RX 已于 2026-11-14 闭环（APM ctrl filter 根因，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），还差 ch18 的 ARP/ICMP 联调），属于 18.11 说的跨工程联调。
 
 ---
 

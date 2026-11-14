@@ -14,7 +14,7 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 被断言的那一层**：PBKDF2/PRF/MIC 的字节级结果、EAPOL 帧的编解码、</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 重放计数与顺序机的拒绝路径、SAE 的哈希派生、连接状态机与退避。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 真链路（扫描到 AP、4-way 成功、拿到 IP）依赖 ch17 闭环与 ch25 的真实</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 真链路（扫描到 AP、4-way 成功、拿到 IP）依赖 ch17（已闭环）+ ch18 联调与 ch25 的真实</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! blob 链接，判据写在章节 26.11；在这之前，任何「连上了」的说法都是假的。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> hw</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"hw.zig"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>

@@ -188,7 +188,7 @@ check: sae derive kck=047c1f688fc5fe70 pmkid=954a8877fbadc0e3 kdf=1/1/1/1 confir
 | 真实扫描                 | `esp_wifi_scan_start` 返回 0，`scan` 事件里的 AP 数与 `selectCandidates` 的输出一致；板侧日志出现真实 BSSID          |
 | 真实 4-way               | 打开 `CONFIG_ESP_WIFI_*` 的调试打印，msg1/2/3/4 四条 MIC 校验都过；`conn.Machine` 的 `fourway_ok` 来自回调           |
 | SAE 的椭圆曲线           | `src/sae.zig` 的 `unimplemented` 表逐条消掉：PWE 的 y、scalar-op、elem-op、恒定时间实现、H2E、组协商                 |
-| 拿到 IP                  | 依赖 ch17（以太网/链路）闭环；判据是 DHCP ACK 后 `conn.State.connected` 且 `ch19` 的地址分配成功                     |
+| 拿到 IP                  | 依赖 ch17（已闭环）+ ch18 联调（以太网/链路）；判据是 DHCP ACK 后 `conn.State.connected` 且 `ch19` 的地址分配成功    |
 | 中断上下文的真实事件来源 | `post()` 在 ISR 里投递不丢事件；判据是 `queue.dropped` 只在队列真满时增长                                            |
 | 浏览页深链               | 本文的 `/static/code/#/…` 链接要等 `npm run code-site` 重新生成后才可点开（主 agent 负责；本工程已被套件 glob 收录） |
 

@@ -55,7 +55,7 @@ tags: [zig, esp32-s31, riscv, udp, dhcp, dns, series]
 >
 > **已上板（2026-11-13）**：板侧 14 条判据全部 PASS（`checks: passed=14 failed=0 total=14`），
 > 原始输出见 `../logs/ch19-boot.log`。**「从路由器拿到 IP」仍需 ch17 + ch18 + 本章
-> 三件套联调**（ch17 的 DMA 描述符获取未通（link 已 up）），联调结果不在本章交付范围内——把联调结论写成
+> 三件套联调**（ch17 的 DMA 已闭环（APM ctrl filter 根因），仍待 ch18 的 ARP/ICMP 联调），联调结果不在本章交付范围内——把联调结论写成
 > 本章的结论，是这类章节最常见的过度承诺。
 
 ---
