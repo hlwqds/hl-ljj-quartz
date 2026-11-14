@@ -131,3 +131,5 @@ sh tools/flash.sh /dev/ttyUSB1
 - [x] 丢一个 SYN-ACK 后板侧打印
       `tcp: retransmit state=SYN_SENT seq=0x20261111`，1.00 s 后同序列号重传并进入
       `ESTABLISHED`
+- [x] 对端 RST → 板侧同毫秒 `tcp: state=CLOSED`（无重传、不进 `TIME_WAIT`）：
+      **不起监听器**让主机内核回 RST 即可，日志 `../logs/ch20-tcp-rst.log`

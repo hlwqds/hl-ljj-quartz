@@ -17,12 +17,30 @@ iptables `pkts` 计数），没有一条只靠主机单测。当前进度在 **R
 
 ## R2：传输与服务
 
-| 项   | 内容                                     | 前置        |
-| ---- | ---------------------------------------- | ----------- |
-| R2.1 | ch21 拥塞控制实测（cwnd 曲线、丢包恢复） | R1          |
-| R2.2 | ch22 socket/事件循环接真实链路           | R1          |
-| R2.3 | ch23 TLS 握手 + HTTPS GET                | R2.2        |
-| R2.4 | ch24 MQTT 连接 / OTA 下载写 flash        | R2.3 + ch09 |
+| 项    | 内容                                | 前置        |
+| ----- | ----------------------------------- | ----------- |
+| R2.1a | ch21 多段在途 + cwnd 曲线（无丢包） | R1          |
+| R2.1b | ch21 注入丢包 → 快重传 / cwnd 减半  | R2.1a       |
+| R2.2  | ch22 socket/事件循环接真实链路      | R1          |
+| R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        |
+| R2.4  | ch24 MQTT 连接 / OTA 下载写 flash   | R2.3 + ch09 |
+
+### R2.1a 的硬前置：`Conn` 现在是单段模型
+
+`tcp.Conn` 只有一个 `unacked_len` 和一个计时器，cwnd 想长过 1 MSS 就必须先有
+**多段在途**。落点固定为 **`s31-firmware/components/net-tcp/src/tcp.zig`**（生产唯一
+开发地），不是 lab 副本：
+
+1. `net-tcp` 加多段发送队列（有界 8 段）+ `inFlight()`，`sendData(len, window_cap)`
+   只接受调用方（`net-congestion` 的 `Cwnd`）放行的字节数；
+2. 部分 ACK 释放队首、洞的前一段可重传、RTO 只重传最老未确认段；
+3. 主机用例跟着涨（部分 ACK / 洞重传 / 逐段 RTO / 窗口为 0 时不发），同步
+   `tests/baselines.json` 的 `net-tcp` 计数（现 27）；
+4. lab `ch21-cwnd-emac-lab` 再从 `net-tcp` 拷快照（`diff` 只允许注释不同）。
+
+判据按 `ch21 §21.11.1` 的第 4/5/6 条：cwnd 逐 RTT 增长、RTT 与 `ping` 同量级、
+吞吐 ≈ `min(cwnd, rwnd) / RTT`。R2.1b 才加第 7 条（丢包），注入用已验证的
+主机 **OUTPUT** 链 DROP + `pkts` 计数确认命中。
 
 ## R3：无线边界
 

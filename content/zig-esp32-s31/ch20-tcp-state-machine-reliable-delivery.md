@@ -69,9 +69,9 @@ tags: [zig, esp32-s31, riscv, tcp, state-machine, reliable-delivery, series]
 >    （2026-11-15）：lab 直接调用 `tcp.Conn.activeOpen/onSegment/tick/appClose`，
 >    完成 SYN → SYN-ACK → ACK → FIN → TIME_WAIT → CLOSED，主机 `accept()` 到
 >    `10.42.0.240:40000` 并读到 FIN 的 EOF；丢一个 SYN-ACK 后 **1.00 s** 同序列号重传，
->    `TIME_WAIT` 实测 **60.12 s** 后转 `CLOSED`。日志
->    `logs/ch20-tcp-conn.log`、`logs/ch20-tcp-rto.log`。
->    仍缺的只有 RST 反例的真实链路验证，以及本章本来就没做的数据段/窗口/拥塞控制。
+>    `TIME_WAIT` 实测 **60.12 s** 后转 `CLOSED`，对端 RST 则**同毫秒**回 `CLOSED`。日志
+>    `logs/ch20-tcp-conn.log`、`logs/ch20-tcp-rto.log`、`logs/ch20-tcp-rst.log`。
+>    仍缺的只有本章本来就没做的数据段/窗口/SACK/拥塞控制（ch21 的范围）。
 
 ---
 
@@ -1007,7 +1007,7 @@ main: halting (wfi)
 | URG/ECE/CWR 的行为                       | 只编码/解析，不实现语义                    | ch21（ECN）/不实现      |
 | 真实链路的数据段收发                     | 真链路上只验过 SYN/FIN；数据段仍靠注入路径 | ch21（与窗口/流控一起） |
 
-### 20.12.2 真实链路的验收路径（握手 / 重传 / TIME_WAIT 已落地）
+### 20.12.2 真实链路的验收路径（握手 / 重传 / TIME_WAIT / RST 已落地）
 
 **已落地（2026-11-15）**：`practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab` 把本章的
 `tcp.Conn` 直接接到真实 EMAC 链路上——不是另写一套握手，而是
@@ -1020,7 +1020,7 @@ main: halting (wfi)
 | 2   | 板侧 `SYN-ACK → ESTABLISHED`，主机 `accept()` | 通过：`state=SYN_SENT → ESTABLISHED`，host accepted `:40000`  | `logs/ch20-tcp-conn.log` + `ch20-tcp-conn-host.log` |
 | 3   | 丢一个 SYN-ACK，约 1 s 后同序列号重传         | 通过：`retransmit state=SYN_SENT seq=0x20261111`，Δt = 1.00 s | `logs/ch20-tcp-rto.log` + `ch20-tcp-rto-host.log`   |
 | 4   | 主动 FIN → 双方 FIN → TIME_WAIT 60 s          | 通过：`TIME_WAIT entered` → `expired -> CLOSED`，Δt = 60.12 s | `logs/ch20-tcp-conn.log`                            |
-| 5   | 对端 RST → 板侧立刻 CLOSED                    | **只有主机单测**（`check: rst state=CLOSED`），真实链路未做   | `logs/ch20-boot.log`                                |
+| 5   | 对端 RST → 板侧立刻 CLOSED                    | 通过：`SYN_SENT → CLOSED` 同毫秒，无重传、不进 TIME_WAIT      | `logs/ch20-tcp-rst.log`                             |
 
 > [!tip] 实验工程
 > 看实现：[main.zig](/static/code/#/zig-esp32-s31/ch20-tcp-handshake-emac-lab/src/main.zig)
@@ -1041,8 +1041,12 @@ ESTABLISHED），所以“主机 accept 成功”就是交叉证据，不依赖�
 - **丢包不是判据，重传才是。**判据始终是“板侧出现同序列号重传日志 + 随后
   ESTABLISHED”；如果主机侧因为 `SND.UNA` 不对而不再重发 SYN-ACK，这条不算通过。
 
-第 5 步（RST 反例）与数据段/窗口/SACK/拥塞控制仍是空白：前者只有主机单测，
-后者是 ch21 的范围。
+第 5 步用的是最省事的 RST 注入：**不起监听器**。板子的 SYN 打进主机后由内核回 RST
+（`tcp/9000` 的 ACCEPT 规则让它进得来），板侧 `onSegment` 里 RST 是第一道判断、在任何
+状态下都直接转 `closed`，于是 `SYN_SENT → CLOSED` 落在同一个读窗口内，既没有 1 s 重传，
+也不会去 TIME_WAIT（`logs/ch20-tcp-rst.log`）。
+
+仍然空白的是数据段/窗口/SACK/拥塞控制——那是 ch21 的范围（`§21.11.1` 已列好真链路判据）。
 
 ### 20.12.3 为什么把拥塞控制单独成章
 
@@ -1133,7 +1137,8 @@ ESTABLISHED），所以“主机 accept 成功”就是交叉证据，不依赖�
       ESTABLISHED（`iptables` **OUTPUT** DROP，`logs/ch20-tcp-rto.log`）
 - [x] 联调：主动关闭后板侧 `TIME_WAIT entered` → 60.12 s → `CLOSED`
       （`logs/ch20-tcp-conn.log`）
-- [ ] 联调：对端 RST → 板侧立刻 CLOSED（仅主机单测覆盖，真实链路未做）
+- [x] 联调：对端 RST → 板侧同毫秒 `SYN_SENT → CLOSED`，无重传、不进 TIME_WAIT
+      （不起监听器让内核回 RST，`logs/ch20-tcp-rst.log`）
 
 失败时的第一反应（按顺序排查，不要跳步）：
 
@@ -1151,10 +1156,10 @@ ESTABLISHED），所以“主机 accept 成功”就是交叉证据，不依赖�
 
 本章交付的是“可负责”：每一行串口输出都对应一个字段、一条不变量或一次
 状态迁移；尚未验证的部分都写明了是“注入路径”还是“真实链路”——握手、RTO
-重传、TIME_WAIT 三项已有真链路日志（§20.12.2），数据段/窗口/SACK/拥塞控制
-明确留给 ch21。TCP 真正的难点不在 20 字节首部，而在于**在丢包、乱序与内存压力
-同时存在时仍然收敛**。下一章站在这台状态机上，去调那个更“暴力”的旋钮：
-一秒能发多少。
+重传、TIME_WAIT、对端 RST 四项已有真链路日志（§20.12.2），数据段/窗口/SACK/
+拥塞控制明确留给 ch21。TCP 真正的难点不在 20 字节首部，而在于**在丢包、乱序
+与内存压力同时存在时仍然收敛**。下一章站在这台状态机上，去调那个更“暴力”的
+旋钮：一秒能发多少。
 
 系列导航：[[ch19-udp-dhcp-dns|上一章：UDP、DHCP 与 DNS]] ·
 [[ch21-tcp-congestion-throughput|下一章：TCP 拥塞控制与吞吐]] ·
