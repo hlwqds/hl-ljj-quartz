@@ -943,9 +943,12 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 | 8    | `tx:`   | `te=1 re=1`（TE→ST→SR→RE 生效）、`own` 被清、`err=0` | TXC 没出来、PHY 没 link |
 | 9    | `rx:`   | 有帧且 `err=0`                                       | RXC、RX_CTL、过滤位     |
 
-第六轮的进度是：**1–9 全部对上**。前五轮 8/9 卡在 APM 控制过滤器（17.7），
-补上 `emac.enableApmForDma()` 后 `own` 约 15 µs 内被清、RX 环进帧。这张表的价值
-就在这里——它把“以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
+第七轮的进度是：**1–9 全部对上**，且第 8 项还要再看**主机 `rx_packets` 增量**
+（本工程在 `tx:` 前留 1 s 稳定窗口，属于**取证用的去竞争等待**，不是协议要求）。
+前五轮 8/9 卡在 APM（17.7），第六轮补上后 `own` 约 15 µs 内被清、RX 进帧；
+第七轮补 YT8531 延迟后才真正上线：无延迟/200 ms 窗口时 8 次复位只有 6 次
+主机计数 +1，改成 1 s 后连续 5 次复位 5/5 收到。这张表的价值就在这里——
+它把“以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
 
 `snps=0x37` 这条判据值得单独说：它是**复位是否真的生效**的证据。
 如果读到 `0x00` 或 `0xFFFFFFFF`，那说明要么门控没开（读回 0），
@@ -1060,6 +1063,8 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 | 30  | IDF S31 Ethernet 示例的默认引脚与 CI 状态                                                                    | `examples/ethernet/basic/main/Kconfig.projbuild`（MDC=5/MDIO=6/RST=7）；`examples/ethernet/.build-test-rules.yml`（S31 `disable_test`，CI 不跑硬件）                                                                                                                                                                                                                                                                                  |
 | 31  | CNNT 域 GPIO13–19 的专用 GMAC pad 控制                                                                       | `components/soc/esp32s31/register/soc/cnnt_io_mux_struct.h:1106-1170`（`gmac_pad_pin_ctrl_ded_sel`、`fun_ie`）                                                                                                                                                                                                                                                                                                                        |
 | 32  | APM 控制过滤器：IDF app 关闭、二级 bootloader 跳过                                                           | `components/esp_system/port/cpu_start.c:259`（`bootloader_init_mem()`）；地址见 `components/soc/esp32s31/register/soc/reg_base.h:55-57,91` + `hp_apm_reg.h:1950`/`hp_mem_apm_reg.h:1214`/`lp_apm_reg.h:990`（FUNC_CTRL 偏移 `+0xc4/+0xc4/+0xbc`）；`components/esp_hal_security/include/hal/apm_hal.h:499-506`（写 0 的三个 `FUNC_CTRL`）；`components/bootloader_support/src/bootloader_mem.c:22-43`（`#if !BOOTLOADER_BUILD` 跳过） |
+| 33  | YT8531 RGMII TX/RX delay：EXT `0xA001` bit8、EXT `0xA003` 低字节 `0xDD`                                      | `examples/ethernet/basic/main/ethernet_example_main.c` 的 `eth_phy_yt8531_specific_init`（`rxc_dly_en`、`tx_delay_sel=13`/`tx_delay_sel_fe=13`）                                                                                                                                                                                                                                                                                      |
+| 34  | MDIO 事务顺序：先写 GMIIDATA，再一次写 GMIIADDR{dev,reg,write,busy=1}                                        | `components/esp_eth/src/mac/esp_eth_mac_esp.c` 的 `emac_esp32_write_phy_reg`/`emac_esp32_read_phy_reg`；`components/esp_hal_emac/emac_hal.c` 的 `emac_hal_set_phy_cmd`                                                                                                                                                                                                                                                                |
 
 ---
 
