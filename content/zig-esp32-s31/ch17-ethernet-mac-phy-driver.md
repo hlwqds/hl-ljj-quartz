@@ -42,7 +42,7 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > 静态部分全部验证过：交叉编译退出 0、`elf2image` 两个 flash 段、`zig build test`
 > 的 21 个主机侧用例全绿、`bash -n tools/flash.sh` 退出 0。
 >
-> **已上板五轮（2026-11-13，CoreBoard-1）**。前四轮卡在两个自己造成的误判上：
+> **已上板六轮（2026-11-13/14，CoreBoard-1）**。前五轮卡在两个自己造成的误判上：
 > MDC/MDIO 用了 IDF 表里的占位脚 GPIO20/21（本板实际是 GPIO5/6），以及
 > “MPLL 一定按 500 MHz 运行”的假设（实测 `CAL_END` 恒 0）。第五轮把两者都纠正：
 >
@@ -57,27 +57,31 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > pad: gpio13_toggles=10001 gpio14_toggles=5004 (20k 次采样)
 > ```
 >
-> **本轮打通**：PHY 引脚/复位时序、MAC MDIO 读 PHY ID、APLL 125 MHz ref clock、
-> CNNT pad 控制、DMA 软复位自清、TX/RX 时钟放行，以及 GPIO13/14 上真的出现 125 MHz。
+> 这一轮打通了 PHY 引脚/复位时序、MAC MDIO 读 PHY ID、APLL 125 MHz ref clock、
+> CNNT pad 控制、DMA 软复位自清、TX/RX 时钟放行，以及 GPIO13/14 上真的出现 125 MHz；
+> link 也在 restart autoneg 后建立（`bmsr=0x796d`、`anlpar=0xcde1`、1000M/full）。
 >
-> **仍未通过**（本章不把它们写成结论）：
+> **根因与收口（第六轮，2026-11-14）**：前五轮“描述符不被 DMA 取走”不是 GMAC 配置，
+> 而是 **APM 控制过滤器**。本工程由 IDF 的二级 bootloader 加载，而
+> `bootloader_support/src/bootloader_mem.c` 里关闭 APM 的代码被
+> `#if !BOOTLOADER_BUILD` 排除；默认 `FUNC_CTRL`（HP=0x7f / MEM=0x3f / LP=0x0f）
+> 只允许 TEE master，GMAC 的 AXI master 属 REE，DIRAM 描述符读被**静默拒绝**
+> （返回 0、无 bus error）。IDF app 在 `bootloader_init_mem()` 里把这三个寄存器写 0，
+> 所以 A/B 里 IDF 能跑、裸机不能。驱动里补上 `emac.enableApmForDma()` 后：
 >
-> 1. **TX 描述符不被 DMA 取走**：`cur_desc` 指向我们填的描述符、CPU 读到
->    `TDES0=0xf0100000`（OWN=1），DMA status 恒 `0x00680084`（TBU bit2 置位、
->    `trans_proc_state=6`，按 S31 头文件这是 TIME_STAMP write state；fatal bus
->    error=0），但 CPU 侧 OWN 一直不被清。增强/普通描述符、
->    PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、
->    关闭 D-cache、PMU GMAC 功能时钟门控都试过，均无变化。
-> 2. **link 已建立，但收包仍被 DMA 阻塞**：硬件复位释放后 `BMCR.restart_autoneg`
->    从未置位，`BMSR` 一直是 `0x7949`（link=0、an_done=0）、`ANLPAR=0x0000`。
->    显式 restart 后 2.7 s 内读到 `bmsr=0x796d`（link=1、an_done=1）、
->    `anlpar=0xcde1`、YT8531 SSR `0xbc00/0xbc40`（link=1、1000M、full）。
->    （主机侧 USB 网卡 `enp0s13f0u1u1u1` 仍 `NO-CARRIER`，说明对端不是这块 USB 网卡，
->    板子接在另一端口/交换机上。）真正挡住收包与 ping 的是 DMA 描述符取指。
+> ```text
+> apmctl: before hp=0x0000007f mem=0x0000003f lp=0x0000000f
+> apmctl: after  hp=0x00000000 mem=0x00000000 lp=0x00000000
+> tx: done in 14us des0=0x70100000 err=0x00000000 status=0x00660405
+> rx: frame#1 len=94 dst=33:33:00:00:00:16 src=c8:53:09:d0:6d:85 type=0x86dd
+> rx: frames=2 errs=0
+> ```
 >
-> 原始输出见 `../logs/ch17e-boot.log`（时钟/MDIO）与 `../logs/ch17s-linkup.log`（link），五轮排查链见
-> `../BRINGUP-2026-11-12.md`（第十一轮是本节的数据来源）。
-> 凡是没被这五行读数覆盖的地方，本章给的是**判据**，不是结论。
+> TX 与 RX 均通；ARP/ICMP 与 ping 留到第 18 章。
+>
+> 原始输出见 `../logs/ch17e-boot.log`（时钟/MDIO）、`../logs/ch17s-linkup.log`（link）、
+> `../logs/ch17t-apm.log`（本轮），六轮排查链见 `../BRINGUP-2026-11-12.md`。
+> 凡是没被这些读数覆盖的地方，本章给的是**判据**，不是结论。
 
 ---
 
@@ -647,23 +651,24 @@ CPU 侧读 `TDES0` 仍是 `0xf0100000`；即使做全局 `Cache_WriteBack_All` +
 
 这一现象已排除的变量（每一条都是一次独立上板）：
 
-| 假设                 | 试验                                                           | 结果                          |
-| -------------------- | -------------------------------------------------------------- | ----------------------------- |
-| 增强描述符格式不支持 | ATDS=0 + 16 字节普通描述符                                     | 仍超时                        |
-| AXI 突发/对齐要求    | PBL 1/16、AAL 开关、AXI `BLEN16`                               | 无变化                        |
-| TX FIFO 残留状态     | IDF 的 `FTF` flush                                             | 无变化                        |
-| 轮询没有唤醒 DMA     | ST 关→开 + 每 1 ms 重写 `TXPOLLDEMAND`                         | TX state 变 1，仍不取描述符   |
-| 描述符在 cache 里    | 交权前 `WriteBack_All` + `Invalidate_All`；读 OWN 前再全局同步 | 无变化                        |
-| D-cache 本身         | `Cache_Disable_L1_DCache()`                                    | 立刻 `CPU_LOCKUP_RESET`       |
-| GMAC 功能时钟被门控  | PMU `ICG_FUNC` bit8                                            | 读回 `0xffffffff`，本来就是开 |
-| 唤醒时序             | 先置 OWN 再开 ST（第一次取指就看到 OWN=1）                     | 无变化                        |
-| 访问权限（APM）      | 给 DIRAM region 打开 REE 读写、关闭 region filter              | 无变化                        |
-| CNNT 电源域          | 强制 PU/NO_RESET/NO_ISO                                        | `mem_prdyn` 仍 0、无变化      |
+| 假设                   | 试验                                                           | 结果                           |
+| ---------------------- | -------------------------------------------------------------- | ------------------------------ |
+| 增强描述符格式不支持   | ATDS=0 + 16 字节普通描述符                                     | 仍超时                         |
+| AXI 突发/对齐要求      | PBL 1/16、AAL 开关、AXI `BLEN16`                               | 无变化                         |
+| TX FIFO 残留状态       | IDF 的 `FTF` flush                                             | 无变化                         |
+| 轮询没有唤醒 DMA       | ST 关→开 + 每 1 ms 重写 `TXPOLLDEMAND`                         | TX state 变 1，仍不取描述符    |
+| 描述符在 cache 里      | 交权前 `WriteBack_All` + `Invalidate_All`；读 OWN 前再全局同步 | 无变化                         |
+| D-cache 本身           | `Cache_Disable_L1_DCache()`                                    | 立刻 `CPU_LOCKUP_RESET`        |
+| GMAC 功能时钟被门控    | PMU `ICG_FUNC` bit8                                            | 读回 `0xffffffff`，本来就是开  |
+| 唤醒时序               | 先置 OWN 再开 ST（第一次取指就看到 OWN=1）                     | 无变化                         |
+| 访问权限（APM region） | 给 DIRAM region 打开 REE 读写、关闭 region filter              | 无变化（region 层，不是根因）  |
+| 访问权限（APM ctrl）   | 关闭 HP/MEM/LP 的 `FUNC_CTRL` 控制过滤器                       | **根因：写 0 后 TX/RX 立刻通** |
+| CNNT 电源域            | 强制 PU/NO_RESET/NO_ISO                                        | `mem_prdyn` 仍 0、无变化       |
 
 补充观测：link up 后轮询 MAC `DEBUGREGISTER`（MAC+0x24）15 s，
 `TXFSTS`(bit24)=0、`TFCSTS[18:17]=0`、`RXFSTS[9:8]=0`、`RWCSTS`=0——
 MAC 的 TX FIFO 从未收到帧；RX FIFO 也一直为空。期间从主机发过 UDP 广播，
-但无法确认是否与板子同一 L2/VLAN，所以 **RX 路径是否正常仍无法判定**。
+但无法确认是否与板子同一 L2/VLAN，所以当时 **RX 路径是否正常仍无法判定**（第六轮已判定：RX 正常）。
 
 两条更硬的证据：
 
@@ -674,9 +679,45 @@ MAC 的 TX FIFO 从未收到帧；RX FIFO 也一直为空。期间从主机发�
 2. link 已在 restart autoneg 后建立（`bmsr=0x796d`、`anlpar=0xcde1`、1000M/full），
    RX 环在 50 ms 窗口内零帧、RX 描述符 OWN 不被清零。
 
-所以这一节现在的写法是：**描述符格式、OWN 时序、cache 维护、APM 与电源开关
-都不是原因；问题在 GMAC AXI master 读 DIRAM 的路径/地址视图**。
-下一步应拿 IDF/esp-hal 的 S31 GMAC 驱动做寄存器级对照，而不是继续改描述符内容。
+**IDF A/B（2026-11-14，决定性）**：用 IDF v6.1 的 `esp_eth` 在同一块板上跑最小
+MAC/DMA 探针（跳过 PHY/link，直接 `mac->init` + `mac->start`），再把它 DMA 的
+`TXDESC_LIST` 指到我们驱动的描述符地址 `0x2f0018a0`：
+
+```text
+IDF:  BUSMODE=0x02021080 OPMODE=0x00002006 AXIBUS=0x00111001 INTR=0x00010040
+      DESC before d0=0x00100000 d1=0x00000200 d2=0x2f07e210 d3=0x2f07b6f8
+      LOWADDR：写入 d0=0xb0100000 → 读回 d0=0x30100000
+      CURTX: 0x2f0018a0 → 0x2f0018c0，DMASR=0x00660406
+```
+
+IDF 的 DMA **消费了我们地址上的描述符**（OWN 被清、CURTX 前进），说明
+地址、DIRAM、描述符格式和 OWN 时序都正确，问题在**我们驱动的寄存器/系统状态**。
+逐项对照后，下面这些值已与 IDF 完全一致，但当时我们的 DMA 仍不取描述符：
+
+- BUSMODE `0x02021080`、OPMODE `0x00002006`、AXIBUS `0x00111001`、
+  INTRENABLE `0x00010040`、MAC 配置 `0xcc0c`（100M 对照）、FF=0；
+- 描述符列表/OWN/TCH 布局一致；IDF 也用 32B 增强描述符。
+
+进一步把 PMU/时钟/缓存也对齐：
+
+```text
+PMU+0x01c: IDF 0x19c00000（CPLL/BBPLL 及其 I2C 上电）→ 补成同值后 TX 仍失败
+PMU+0x130 : IDF 0，已对齐
+PMU+0x1c8 : 只差 modem 域 bit20–22（与 GMAC 无关）
+HP_ALIVE(0x20589000): 两边都是 0x7ffe0000
+CACHE_L2_CACHE_CTRL(0x2c000274): 本板 0x0（bit4=0，DMA 未被 L2 拦截）
+Cache_Invalidate_Addr(0x10, ring, 64): rc=1，OWN 仍为 0xb0100000
+    → 描述符写入已在内存，不是 CPU 脏 cache
+```
+
+**根因**：不是 GMAC/DMA 寄存器，也不是 PMU/HP_ALIVE/L2，而是 IDF app 与二级
+bootloader 的差异——**APM 控制过滤器（`FUNC_CTRL`）**。默认值只放行 TEE master，
+GMAC 的 AXI master 在 REE 侧，读 DIRAM 描述符被拒绝却不报错：
+CPU 看到 `OWN=1`，DMA 侧读到的是 0，于是永远“不取描述符”。
+把 `0x205044c4` / `0x205048c4` / `0x20706cbc` 写 0 后，同一份驱动立刻
+`tx: done in 14us` 并收到 IPv6 组播帧。IDF 的 `bootloader_init_mem()` 在 app
+上下文做这件事；二级 bootloader 的 `bootloader_mem.c` 里这段被
+`#if !BOOTLOADER_BUILD` 排除，所以裸机必须自己关。这与 IDF 非 TEE 应用的默认做法一致（TEE 构建才需要保留过滤器）。
 
 `fence rw, rw` 在 Zig 0.17 里没有内建指令（`@fence` 已删除），只能内联汇编
 （`src/hw.zig`）：
@@ -866,9 +907,9 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 | 8    | `tx:`   | `te=1 re=1`（TE→ST→SR→RE 生效）、`own` 被清、`err=0` | TXC 没出来、PHY 没 link |
 | 9    | `rx:`   | 有帧且 `err=0`                                       | RXC、RX_CTL、过滤位     |
 
-第五轮的真实进度是：1–7 全部对上，**8 卡在 `own` 不被清**（17.7），
-9 因为 DMA 阻塞还没有机会跑。这张表的价值就在这里——它把
-“以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
+第六轮的进度是：**1–9 全部对上**。前五轮 8/9 卡在 APM 控制过滤器（17.7），
+补上 `emac.enableApmForDma()` 后 `own` 约 15 µs 内被清、RX 环进帧。这张表的价值
+就在这里——它把“以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
 
 `snps=0x37` 这条判据值得单独说：它是**复位是否真的生效**的证据。
 如果读到 `0x00` 或 `0xFFFFFFFF`，那说明要么门控没开（读回 0），
@@ -876,16 +917,16 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 ---
 
-## 17.11 已完成、未闭环与下一章
+## 17.11 已完成与下一章
 
-本章交付的是“能证明硬件活着”的最小闭环。第五轮结束时，这个闭环**只完成了一半**：
+本章交付的是“能证明硬件活着”的最小闭环。第六轮结束时，这个闭环已经闭合：
 
 - ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
 - ✅ 自协商可跑通（restart 后 link=1、an_done=1、ANLPAR=0xcde1、SSR=0xbc00/0xbc40）
 - ✅ APLL 按 125 MHz 配置（`cal_end=1`）、TXC/RXC pad 上有高速时钟、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
-- ❌ **发一帧**：描述符 OWN 不被 DMA 消费（17.7），所以这一条不成立
-- ❌ **收一帧**：link 已 up，但 RX 描述符同样不被 DMA 取走，RX 环从未收到帧
+- ✅ **发一帧**：`tx: done in 14us`、`des0=0x70100000`、`err=0`
+- ✅ **收一帧**：RX 环收到 2 帧 IPv6 组播（94 B，`err=0`）
 - ❌ **不做 ARP/ICMP**：所以**不能 ping**
 - ❌ 不做多播/哈希过滤表（`MACFF` 现在全通）
 - ❌ 不做流控（pause 帧）
@@ -896,9 +937,8 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章的
 “重挂 OWN 前要不要拷贝”就是那个抽象的第一个决策点。
 
-**验收口径要说清楚**：本章的验收是「PHY ID 读通 + 一帧能发 + 一帧能收」；
-「ping 通」是 18 章的验收。截至第五轮，第一条已成立，后两条仍被
-“DMA 不取描述符”挡着（link 已在 restart autoneg 后建立）——本章不把这两条写成已完成。
+**验收口径要说清楚**：本章的验收是「PHY ID 读通 + 一帧能发 + 一帧能收」，
+三条均已成立；「ping 通」是 18 章的验收，不在本章范围内。
 
 ---
 
@@ -907,22 +947,23 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 写硬件章节最容易犯的错，是把“应该”写成“实测”。本章把结论明确分成两档。
 **有板侧读数支撑的**：
 
-| 结论                                 | 证据（`logs/ch17e-boot.log` / `ch17s-linkup.log`） |
-| ------------------------------------ | -------------------------------------------------- |
-| MDC=GPIO5、MDIO=GPIO6、复位=GPIO7    | 按此脚号扫到 PHY；改回 GPIO20/21 则全 `0xFFFF`     |
-| PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                 |
-| 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                  |
-| 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转  |
-| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5004 次                       |
-| SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`              |
+| 结论                                 | 证据（`logs/ch17e-boot.log` / `ch17s-linkup.log` / `ch17t-apm.log`） |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| MDC=GPIO5、MDIO=GPIO6、复位=GPIO7    | 按此脚号扫到 PHY；改回 GPIO20/21 则全 `0xFFFF`                       |
+| PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                                   |
+| 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                                    |
+| 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转                    |
+| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5004 次                                         |
+| SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`                                |
+| APM ctrl filter 是 DMA 阻塞根因      | 写 0 前 TX 超时；写 0 后约 15 µs 完成、RX 进 2 帧                    |
+| TX 一帧、RX 一帧                     | `ch17t-apm.log`：`tx: done`、`rx: frames=2 errs=0`                   |
 
 **仍不能写结论的**（只给判据）：
 
-| 未验证项             | 为什么不能写结论         | 判据                                       |
-| -------------------- | ------------------------ | ------------------------------------------ |
-| 描述符环是否真跑起来 | DMA 不消费 OWN（17.7）   | `tx:` 的 `own` 被清、`err=0`；`rx:` 能进帧 |
-| 收包 / ping          | 依赖上一条 + 18 章       | RX 环进帧，PC `ping` 通                    |
-| TXC 占空比 / 眼图    | 只有翻转计数，没有示波器 | 示波器：GPIO13 125 MHz、占空比 ≈50%        |
+| 未验证项          | 为什么不能写结论         | 判据                                |
+| ----------------- | ------------------------ | ----------------------------------- |
+| ping / ARP / ICMP | 在本章范围外，18 章验证  | PC `ping` 通                        |
+| TXC 占空比 / 眼图 | 只有翻转计数，没有示波器 | 示波器：GPIO13 125 MHz、占空比 ≈50% |
 
 反过来，本章**可以**写下结论的部分都来自可查的源码与可算的算术：
 
@@ -944,39 +985,40 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 本章所有寄存器地址、位号与初始化顺序都来自本地 ESP-IDF v6.1 的 esp32s31 源码，
 下表逐条给出路径（相对 `~/esp/esp-idf/`）：
 
-| #   | 事实                                                                                                         | 路径与位置                                                                                                                                                      |
-| --- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | GMAC 基址 `0x20350000`                                                                                       | `components/soc/esp32s31/register/soc/reg_base.h:16`                                                                                                            |
-| 2   | MAC 块偏移（`MACCONFIG +0x0` … `MACADDRESS0LOW +0x44`）                                                      | `components/soc/esp32s31/register/soc/gmac_reg.h:16/337/533/609/623/1161/1287/1349/1370`                                                                        |
-| 3   | DMA 块偏移（`BUSMODE +0x1000` … `HWFEATURE +0x1058`）                                                        | `components/soc/esp32s31/register/soc/gmac_reg.h:3351/3591/3606/3622/3886/4152/4535/4547/4583`                                                                  |
-| 4   | MACCR 位号（`RE bit2`、`TE bit3`、`DM bit11`、`FES bit14`、`PS bit15`、`APCS bit7`、`JD bit22`、`WD bit23`） | `components/soc/esp32s31/register/soc/gmac_reg.h`（0x0 寄存器段的 `GMAC_xx` 宏）与 `emac_mac_struct.h` 的 `gmacconfig` 位域                                     |
-| 5   | MACFF 位号（`PROMISCUOUS bit0`、`DBF bit5`、`RA bit31`）                                                     | `components/soc/esp32s31/register/soc/gmac_reg.h:337-505`                                                                                                       |
-| 6   | GMII 地址寄存器位域（busy0/write1/csr[5:2]/reg[10:6]/dev[15:11]）                                            | `components/soc/esp32s31/register/soc/emac_mac_struct.h:81-93`                                                                                                  |
-| 7   | DMA 操作模式位号（`SR bit1`、`ST bit13`、`FTF bit20`、`RSF bit25`）                                          | `components/soc/esp32s31/register/soc/gmac_reg.h:3886-4150`                                                                                                     |
-| 8   | DMA 总线模式位号（`SWR bit0`、`DSL[6:2]`、`ATDS bit7`、`PBL[13:8]`、`AAL bit25`、`MB bit26`）                | `components/soc/esp32s31/register/soc/gmac_reg.h:3351-3560`                                                                                                     |
-| 9   | 描述符 32 字节、TDES0/RDES0 位定义                                                                           | `components/esp_hal_emac/include/hal/emac_hal.h:33`（`EMAC_HAL_DMA_DESC_SIZE`）、`:56-109`（TX 描述符）、`:116-187`（RX 描述符），含 `ASSERT_TYPE_SIZE`         |
-| 10  | 描述符最小对齐 8、PBL 不能取 32                                                                              | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:95`（`EMAC_LL_DMA_MEM_ALIGNMENT`）与同文件 `:86` 的 "burst length 32 is intentionally NOT defined" 注释 |
-| 11  | RGMII 时钟/接口选择（`PHY_INTF_SEL=1`、`180_CLK_EN`）                                                        | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:1030-1059`（`emac_ll_clock_enable_rgmii`）                                                              |
-| 12  | 总线时钟与寄存器复位                                                                                         | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:867-905`；`emac_clk` 用 `HP_SYS_CLKRST.EMAC_CTRL0`（`hp_sys_clkrst_reg.h:2194-2201`，偏移 `+0xc8`）     |
-| 13  | CNNT 域寄存器偏移与字段                                                                                      | `components/soc/esp32s31/register/soc/cnnt_sys_reg.h:138/338/364/397/416/449/482/558`（注意文件里的 `DR_REG_CNNT_BASE` 未定义，实际基址见 `reg_base.h:21`）     |
-| 14  | MDC 分频表 `{42,62,16,26,102,124}` 与 MDC 判据                                                               | `components/esp_hal_emac/emac_hal.c:17-24`（`emac_crs_div_table`）、同文件 `79-110`（`find_set_closest_csr_clock_range` / `set_csr_clock_range`）               |
-| 15  | MAC/DMA 默认配置的逐条顺序                                                                                   | `components/esp_hal_emac/emac_hal.c:111-238`（`init_mac_default` / `init_dma_default`）                                                                         |
-| 16  | 初始化顺序（先开时钟、再复位、后 HAL）与 RGMII 启动序列                                                      | `components/esp_eth/src/mac/esp_eth_mac_esp.c:1186-1188`、同文件 `1000-1045`                                                                                    |
-| 17  | ref clock 分频算法（`div = src/out - 1`）与 125 MHz                                                          | `components/esp_eth/src/mac/esp_eth_mac_esp.c:49`、`255-270`                                                                                                    |
-| 18  | RGMII 引脚表（GPIO8-19 / 36-47）与功能号                                                                     | `components/esp_hal_emac/esp32s31/emac_periph.c:200-360`；`components/soc/esp32s31/register/soc/io_mux_reg.h:188-264`                                           |
-| 19  | IO_MUX 字段（`MCU_SEL[14:12]`、`FUN_IE bit9`、`FUN_DRV[11:10]`）                                             | `components/soc/esp32s31/register/soc/io_mux_reg.h:40-70`                                                                                                       |
-| 20  | GPIO 矩阵字段（输出按脚索引 / 输入按信号索引）                                                               | `components/soc/esp32s31/register/soc/gpio_struct.h:972-1022`；`gpio_reg.h` 的 `GPIO_FUNC0_OUT_SEL_CFG_REG +0xaf4` / `GPIO_FUNC0_IN_SEL_CFG_REG +0x2f4`         |
-| 21  | EMAC 信号号（MDI 107 / MDC 108 / MDO 109）                                                                   | `components/soc/esp32s31/include/soc/gpio_sig_map.h:226-231`                                                                                                    |
-| 22  | EMAC 能力（千兆、多 IO_MUX、GPIO 矩阵）；CACHE CAPS 段未声明内部 SRAM 经 L1 D-cache（本章未验证其缓存属性）  | `components/soc/esp32s31/include/soc/soc_caps.h:113-122` 与 `170-172`（CACHE CAPS 段无 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`）                                   |
-| 23  | EMAC 中断源 = 98（`ETS_SBD_INTR_SOURCE`）、别名 `ETS_ETH_MAC_INTR_SOURCE`                                    | `components/soc/esp32s31/include/soc/interrupts.h:117`、`:196-197`                                                                                              |
-| 24  | 中断矩阵寄存器 `SBD_INTR_MAP = base + 0x188`，`MAP[5:0]`                                                     | `components/soc/esp32s31/register/soc/interrupt_core0_reg.h:2071-2080`                                                                                          |
-| 25  | EMAC 时钟源可选 MPLL/CPLL/APLL、PTP 源                                                                       | `components/soc/esp32s31/include/soc/clk_tree_defs.h:762-795`                                                                                                   |
-| 26  | IEEE 802.3 第 22 条：MDC ≤ 2.5 MHz、BMCR/BMSR/PHYID/ANAR/ANLPAR 的位定义                                     | IEEE Std 802.3-2018 Clause 22（公开规范）                                                                                                                       |
-| 27  | MPLL/APLL 的使能、FB_DIV/SDM 配置与 `CAL_END` 判定                                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:131-160/437-481`；`components/esp_hw_support/port/esp32s31/rtc_clk.c:598-665`                      |
-| 28  | APLL 输出公式（`xtal·(4+sdm2+sdm1/256+sdm0/65536)/((o_div+2)·2)`）                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:51-57`；系数计算 `rtc_clk.c:554-597`                                                               |
-| 29  | YT8531 的 PHY ID/厂商与状态寄存器                                                                            | Linux `drivers/net/phy/motorcomm.c`：`PHY_ID_YT8531 = 0x4f51e91b`；SSR 寄存器 0x11（LINK/SPEED/DUPLEX）                                                         |
-| 30  | IDF S31 Ethernet 示例的默认引脚与 CI 状态                                                                    | `examples/ethernet/basic/main/Kconfig.projbuild`（MDC=5/MDIO=6/RST=7）；`examples/ethernet/.build-test-rules.yml`（S31 `disable_test`，CI 不跑硬件）            |
-| 31  | CNNT 域 GPIO13–19 的专用 GMAC pad 控制                                                                       | `components/soc/esp32s31/register/soc/cnnt_io_mux_struct.h:1106-1170`（`gmac_pad_pin_ctrl_ded_sel`、`fun_ie`）                                                  |
+| #   | 事实                                                                                                         | 路径与位置                                                                                                                                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | GMAC 基址 `0x20350000`                                                                                       | `components/soc/esp32s31/register/soc/reg_base.h:16`                                                                                                                                                                                                        |
+| 2   | MAC 块偏移（`MACCONFIG +0x0` … `MACADDRESS0LOW +0x44`）                                                      | `components/soc/esp32s31/register/soc/gmac_reg.h:16/337/533/609/623/1161/1287/1349/1370`                                                                                                                                                                    |
+| 3   | DMA 块偏移（`BUSMODE +0x1000` … `HWFEATURE +0x1058`）                                                        | `components/soc/esp32s31/register/soc/gmac_reg.h:3351/3591/3606/3622/3886/4152/4535/4547/4583`                                                                                                                                                              |
+| 4   | MACCR 位号（`RE bit2`、`TE bit3`、`DM bit11`、`FES bit14`、`PS bit15`、`APCS bit7`、`JD bit22`、`WD bit23`） | `components/soc/esp32s31/register/soc/gmac_reg.h`（0x0 寄存器段的 `GMAC_xx` 宏）与 `emac_mac_struct.h` 的 `gmacconfig` 位域                                                                                                                                 |
+| 5   | MACFF 位号（`PROMISCUOUS bit0`、`DBF bit5`、`RA bit31`）                                                     | `components/soc/esp32s31/register/soc/gmac_reg.h:337-505`                                                                                                                                                                                                   |
+| 6   | GMII 地址寄存器位域（busy0/write1/csr[5:2]/reg[10:6]/dev[15:11]）                                            | `components/soc/esp32s31/register/soc/emac_mac_struct.h:81-93`                                                                                                                                                                                              |
+| 7   | DMA 操作模式位号（`SR bit1`、`ST bit13`、`FTF bit20`、`RSF bit25`）                                          | `components/soc/esp32s31/register/soc/gmac_reg.h:3886-4150`                                                                                                                                                                                                 |
+| 8   | DMA 总线模式位号（`SWR bit0`、`DSL[6:2]`、`ATDS bit7`、`PBL[13:8]`、`AAL bit25`、`MB bit26`）                | `components/soc/esp32s31/register/soc/gmac_reg.h:3351-3560`                                                                                                                                                                                                 |
+| 9   | 描述符 32 字节、TDES0/RDES0 位定义                                                                           | `components/esp_hal_emac/include/hal/emac_hal.h:33`（`EMAC_HAL_DMA_DESC_SIZE`）、`:56-109`（TX 描述符）、`:116-187`（RX 描述符），含 `ASSERT_TYPE_SIZE`                                                                                                     |
+| 10  | 描述符最小对齐 8、PBL 不能取 32                                                                              | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:95`（`EMAC_LL_DMA_MEM_ALIGNMENT`）与同文件 `:86` 的 "burst length 32 is intentionally NOT defined" 注释                                                                                             |
+| 11  | RGMII 时钟/接口选择（`PHY_INTF_SEL=1`、`180_CLK_EN`）                                                        | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:1030-1059`（`emac_ll_clock_enable_rgmii`）                                                                                                                                                          |
+| 12  | 总线时钟与寄存器复位                                                                                         | `components/esp_hal_emac/esp32s31/include/hal/emac_ll.h:867-905`；`emac_clk` 用 `HP_SYS_CLKRST.EMAC_CTRL0`（`hp_sys_clkrst_reg.h:2194-2201`，偏移 `+0xc8`）                                                                                                 |
+| 13  | CNNT 域寄存器偏移与字段                                                                                      | `components/soc/esp32s31/register/soc/cnnt_sys_reg.h:138/338/364/397/416/449/482/558`（注意文件里的 `DR_REG_CNNT_BASE` 未定义，实际基址见 `reg_base.h:21`）                                                                                                 |
+| 14  | MDC 分频表 `{42,62,16,26,102,124}` 与 MDC 判据                                                               | `components/esp_hal_emac/emac_hal.c:17-24`（`emac_crs_div_table`）、同文件 `79-110`（`find_set_closest_csr_clock_range` / `set_csr_clock_range`）                                                                                                           |
+| 15  | MAC/DMA 默认配置的逐条顺序                                                                                   | `components/esp_hal_emac/emac_hal.c:111-238`（`init_mac_default` / `init_dma_default`）                                                                                                                                                                     |
+| 16  | 初始化顺序（先开时钟、再复位、后 HAL）与 RGMII 启动序列                                                      | `components/esp_eth/src/mac/esp_eth_mac_esp.c:1186-1188`、同文件 `1000-1045`                                                                                                                                                                                |
+| 17  | ref clock 分频算法（`div = src/out - 1`）与 125 MHz                                                          | `components/esp_eth/src/mac/esp_eth_mac_esp.c:49`、`255-270`                                                                                                                                                                                                |
+| 18  | RGMII 引脚表（GPIO8-19 / 36-47）与功能号                                                                     | `components/esp_hal_emac/esp32s31/emac_periph.c:200-360`；`components/soc/esp32s31/register/soc/io_mux_reg.h:188-264`                                                                                                                                       |
+| 19  | IO_MUX 字段（`MCU_SEL[14:12]`、`FUN_IE bit9`、`FUN_DRV[11:10]`）                                             | `components/soc/esp32s31/register/soc/io_mux_reg.h:40-70`                                                                                                                                                                                                   |
+| 20  | GPIO 矩阵字段（输出按脚索引 / 输入按信号索引）                                                               | `components/soc/esp32s31/register/soc/gpio_struct.h:972-1022`；`gpio_reg.h` 的 `GPIO_FUNC0_OUT_SEL_CFG_REG +0xaf4` / `GPIO_FUNC0_IN_SEL_CFG_REG +0x2f4`                                                                                                     |
+| 21  | EMAC 信号号（MDI 107 / MDC 108 / MDO 109）                                                                   | `components/soc/esp32s31/include/soc/gpio_sig_map.h:226-231`                                                                                                                                                                                                |
+| 22  | EMAC 能力（千兆、多 IO_MUX、GPIO 矩阵）；CACHE CAPS 段未声明内部 SRAM 经 L1 D-cache（本章未验证其缓存属性）  | `components/soc/esp32s31/include/soc/soc_caps.h:113-122` 与 `170-172`（CACHE CAPS 段无 `SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE`）                                                                                                                               |
+| 23  | EMAC 中断源 = 98（`ETS_SBD_INTR_SOURCE`）、别名 `ETS_ETH_MAC_INTR_SOURCE`                                    | `components/soc/esp32s31/include/soc/interrupts.h:117`、`:196-197`                                                                                                                                                                                          |
+| 24  | 中断矩阵寄存器 `SBD_INTR_MAP = base + 0x188`，`MAP[5:0]`                                                     | `components/soc/esp32s31/register/soc/interrupt_core0_reg.h:2071-2080`                                                                                                                                                                                      |
+| 25  | EMAC 时钟源可选 MPLL/CPLL/APLL、PTP 源                                                                       | `components/soc/esp32s31/include/soc/clk_tree_defs.h:762-795`                                                                                                                                                                                               |
+| 26  | IEEE 802.3 第 22 条：MDC ≤ 2.5 MHz、BMCR/BMSR/PHYID/ANAR/ANLPAR 的位定义                                     | IEEE Std 802.3-2018 Clause 22（公开规范）                                                                                                                                                                                                                   |
+| 27  | MPLL/APLL 的使能、FB_DIV/SDM 配置与 `CAL_END` 判定                                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:131-160/437-481`；`components/esp_hw_support/port/esp32s31/rtc_clk.c:598-665`                                                                                                                  |
+| 28  | APLL 输出公式（`xtal·(4+sdm2+sdm1/256+sdm0/65536)/((o_div+2)·2)`）                                           | `components/esp_hal_clock/esp32s31/include/hal/clk_tree_ll.h:51-57`；系数计算 `rtc_clk.c:554-597`                                                                                                                                                           |
+| 29  | YT8531 的 PHY ID/厂商与状态寄存器                                                                            | Linux `drivers/net/phy/motorcomm.c`：`PHY_ID_YT8531 = 0x4f51e91b`；SSR 寄存器 0x11（LINK/SPEED/DUPLEX）                                                                                                                                                     |
+| 30  | IDF S31 Ethernet 示例的默认引脚与 CI 状态                                                                    | `examples/ethernet/basic/main/Kconfig.projbuild`（MDC=5/MDIO=6/RST=7）；`examples/ethernet/.build-test-rules.yml`（S31 `disable_test`，CI 不跑硬件）                                                                                                        |
+| 31  | CNNT 域 GPIO13–19 的专用 GMAC pad 控制                                                                       | `components/soc/esp32s31/register/soc/cnnt_io_mux_struct.h:1106-1170`（`gmac_pad_pin_ctrl_ded_sel`、`fun_ie`）                                                                                                                                              |
+| 32  | APM 控制过滤器：IDF app 关闭、二级 bootloader 跳过                                                           | `components/esp_system/port/cpu_start.c:258`（`bootloader_init_mem()`）；`components/esp_hal_security/include/hal/apm_hal.h:499-506`（写 0 的三个 `FUNC_CTRL`）；`components/bootloader_support/src/bootloader_mem.c:22-43`（`#if !BOOTLOADER_BUILD` 跳过） |
 
 ---
 

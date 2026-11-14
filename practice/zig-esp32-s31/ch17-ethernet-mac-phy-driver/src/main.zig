@@ -338,15 +338,15 @@ fn stageTx() void {
     log.line("tx: done in {d}us des0=0x{x:0>8} err=0x{x:0>8} status=0x{x:0>8}", .{
         hw.elapsedUs(t0), des0, descs.txErrorMask(des0), emac.dmaStatus(),
     });
-    log.raw("tx: 判据：TDES0.own 被 DMA 清掉且 err=0；当前未通过（见 BRINGUP 第五轮）\n");
+    log.raw("tx: 判据：TDES0.own 被 DMA 清掉且 err=0\n");
 }
 
 fn stageRx() void {
-    log.raw("-- 8) rx: poll ring once (50ms budget)\n");
+    log.raw("-- 8) rx: poll ring (5s window)\n");
     const t0 = hw.nowUs();
     var got: u32 = 0;
-    while (hw.elapsedUs(t0) < rx_timeout_us) {
-        const frame = emac.rxPoll(rx_timeout_us) catch |e| {
+    while (hw.elapsedUs(t0) < 5_000_000) {
+        const frame = emac.rxPoll(500_000) catch |e| {
             if (e == error.RxError) {
                 log.line("rx: error frame des0=0x{x:0>8} err=0x{x:0>8}", .{
                     emac.last_rx_err_des0, descs.rxErrorMask(emac.last_rx_err_des0),
@@ -367,10 +367,10 @@ fn stageRx() void {
                 (@as(u16, f.head[12]) << 8) | f.head[13],
             });
             if (got >= 4) break;
-        } else break;
+        }
     }
     if (got == 0) {
-        log.raw("rx: no frame in this window (link is up; RX DMA descriptor fetch is blocked)\n");
+        log.raw("rx: no frame in 5s window (link up; ARP/LLDP quiet or RX path)\n");
     }
     log.line("rx: frames={d} errs={d} timeouts={d} status=0x{x:0>8}", .{
         emac.stats.rx_frames, emac.stats.rx_err, emac.stats.rx_timeouts, emac.dmaStatus(),
@@ -419,13 +419,20 @@ fn stageSummary() void {
         prev14 = b14;
     }
     log.line("sum: gpio13_toggles={d} gpio14_toggles={d} (20k samples; TXC/RXC 高速翻转，精确频率需示波器)", .{ hi13, hi14 });
-    log.raw("sum: 已验证: MDIO/PHY ID、APLL 配置 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 高速翻转\n");
-    log.raw("sum: link: up（restart autoneg 后 bmsr.link=1）；未通过: TX/RX 描述符不被 DMA 取走\n");
-    log.raw("sum: ping 验收需先打通 DMA 描述符路径，再接 18 章 ARP/ICMP\n");
+    log.raw("sum: 已验证: MDIO/PHY ID、APLL、SWR、TX/RX 时钟、TXC/RXC、link、TX 一帧、RX 收帧\n");
+    log.raw("sum: APM ctrl filter（FUNC_CTRL）是根因；关掉后 TX 15us 内完成\n");
+    log.raw("sum: ping 验收留给第 18 章（ARP/ICMP）\n");
 }
 
 pub export fn main() noreturn {
     hw.initTimer();
+    log.line("apmctl: before hp=0x{x:0>8} mem=0x{x:0>8} lp=0x{x:0>8}", .{
+        hw.readReg(0x2050_44c4), hw.readReg(0x2050_48c4), hw.readReg(0x2070_6cbc),
+    });
+    emac.enableApmForDma();
+    log.line("apmctl: after hp=0x{x:0>8} mem=0x{x:0>8} lp=0x{x:0>8}", .{
+        hw.readReg(0x2050_44c4), hw.readReg(0x2050_48c4), hw.readReg(0x2070_6cbc),
+    });
     const boot_us = hw.nowUs();
 
     log.raw("ch17-ethernet-mac-phy-driver | form B (Zig ELF + IDF 2nd-stage bootloader)\n");

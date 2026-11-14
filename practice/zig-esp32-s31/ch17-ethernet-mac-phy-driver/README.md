@@ -2,40 +2,34 @@
 
 > 所属章节：[[ch17-ethernet-mac-phy-driver|第十七章：以太网 MAC/PHY 驱动]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!warning] 验证状态：**已上板五轮（2026-11-13/14）**。第五轮把前四轮的两个误判纠正过来，
-> 打通了「PHY 应答」「125 MHz ref clock」与「link 建立」，**TX/RX 描述符仍未被 DMA 取走**（未闭环）。
-> 原始输出：`../logs/ch17s-linkup.log`（链路）。初始轮次见 `ch17e-boot.log`；
-> 完整排查链：`../BRINGUP-2026-11-12.md` 第十一轮。
+> [!success] 验证状态：**已上板六轮（2026-11-14）**，TX/RX 闭环。
+> 第五轮纠正了引脚与时钟（PHY 应答、125 MHz ref clock、link 建立）；
+> 第六轮找到 DMA 不取描述符的根因——**APM 控制过滤器**（`FUNC_CTRL`）。
+> 原始输出：`../logs/ch17e-boot.log`（时钟/MDIO）、`../logs/ch17s-linkup.log`（link）、
+> `../logs/ch17t-apm.log`（本轮）。
 >
-> **本轮通过（板侧读回）**：
+> **根因**：本工程由 IDF 二级 bootloader 加载，而
+> `bootloader_support/src/bootloader_mem.c` 里关闭 APM 的代码被
+> `#if !BOOTLOADER_BUILD` 排除；默认 `FUNC_CTRL`（HP=0x7f / MEM=0x3f / LP=0x0f）
+> 只允许 TEE master，GMAC 的 AXI master 属 REE，DIRAM 描述符读被静默拒绝。
+> IDF app 在 `bootloader_init_mem()` 里把三个寄存器写 0。驱动补
+> `emac.enableApmForDma()`（`0x205044c4` / `0x205048c4` / `0x20706cbc`）后：
 >
-> - 引脚按原理图改正：`MDC=GPIO5`、`MDIO=GPIO6`、`PHY_RST=GPIO7`（第四轮的 GPIO20/21 是占位值）；
->   复位释放后等 **200 ms** 才扫 PHY，`ident=0x4f51e91b`（Motorcomm YT8531，addr 0）。
-> - `MPLL` 的 `CAL_END` 恒 0（`CAL_STOP` 写回正常、XPD/ICG/500M 门都已置位）→ 改用 **APLL**：
->   `cal_end=1`，500 MHz 倍频 / o_div=0 → 125 MHz，`ref sel=2 div=0`。
-> - `rst_clk_tx_n=1`、`rst_clk_rx_n=1`，`SWR` 自清（`busmode=0x00020100`）；
->   GPIO13/GPIO14 各 20 k 次采样分别翻转 10001 / 5004 次——TXC/RXC pad 上都有高速时钟
->   （配置目标是 125 MHz，精确频率与占空比需示波器）。
+> ```text
+> apmctl: before hp=0x0000007f mem=0x0000003f lp=0x0000000f
+> apmctl: after  hp=0x00000000 mem=0x00000000 lp=0x00000000
+> tx: done in 14us des0=0x70100000 err=0x00000000 status=0x00660405
+> rx: frame#1 len=94 dst=33:33:00:00:00:16 src=c8:53:09:d0:6d:85 type=0x86dd
+> rx: frames=2 errs=0
+> ```
 >
-> **链路（本轮新增）**：硬件复位释放后 `BMCR=0x1140` 虽已使能自协商，但
-> `restart`(bit9) 为 0，BMSR 一直 `0x7949`（link=0、an_done=0）、ANLPAR=0。
-> 显式置 `BMCR.restart_autoneg` 后 2.7 s 内读到 `bmsr=0x796d`（link=1、an_done=1）、
-> `anlpar=0xcde1`、YT8531 SSR `0xbc00/0xbc40`（link=1、1000M、full）。
-> 主机 USB 网卡 `enp0s13f0u1u1u1` 仍 `NO-CARRIER`，说明对端不是这块 USB 网卡
-> （板子接在另一端口/交换机上）。
->
-> **本轮未通过**：
->
-> - TX 一帧后 `TDES0.own` 不被清（`0xf0100000` 保持，DMA status `0x00680084`、
->   `cur_buf=0`）；RX 描述符 OWN 也不被 DMA 清零，link=1 后 50 ms 窗口内没有收到任何帧。
->   增强/普通描述符、PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、
->   预置 OWN 再开 ST、cache 写回/失效、APM 放行、CNNT 电源强制、PMU GMAC ICG
->   都已试过，均无变化。
+> **本轮通过**：TX 一帧（OWN 约 15 µs 内被清、err=0）、RX 两帧（94 B IPv6 组播、err=0）。
+> 前几轮的 MDIO/PHY ID、APLL 125 MHz、SWR 自清、TXC/RXC 翻转、link（1000M/full）保持通过。
 >
 > 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 21/21、
 > `sh -n tools/flash.sh` 退出 0。
 
-## 验证清单（2026-11-13 第五轮）
+## 验证清单（2026-11-14 第六轮）
 
 | #   | 项目         | 判据                                                 | 状态                                                                        |
 | --- | ------------ | ---------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -45,9 +39,9 @@
 | 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7                            |
 | 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **部分通过**：20 k 采样翻转 10001 次（高速时钟；精确频率/占空比需示波器）   |
 | 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **通过**：restart 后 link=1、ANLPAR=0xcde1、SSR=0xbc00/0xbc40（1000M/full） |
-| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                                            |
-| 8   | 收包         | 插网线后 RX 至少进一包                               | **未通过**：link=1 但 RX 描述符不被 DMA 取走，50 ms 窗口 0 帧               |
-| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 7/8）                                                      |
+| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **通过**：`tx: done in 14us`、`err=0`                                       |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **通过**：2 帧 94 B IPv6 组播，`errs=0`                                     |
+| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（18 章范围）                                                     |
 
 ## 目的
 
@@ -84,8 +78,8 @@ DMA 中断使能全 0，收发全靠轮询。
 
 ### 工程不做的事
 
-- **不实现 ARP/ICMP**：本章当前保证“能读 PHY、能建立 link”；
-  帧收发仍被 DMA 描述符取指问题阻塞（见上），`ping` 属于 18 章。
+- **不实现 ARP/ICMP**：本章保证“能读 PHY、能建立 link、能发一帧、能收一帧”；
+  `ping` 属于 18 章（本章的 TX/RX 已闭环，ARP/ICMP 只是上层）。
 - **ref clock 用 APLL**：MPLL 的 `CAL_END` 在本板裸机下恒 0；改由 APLL
   500 MHz 倍频 / o_div=0 出 125 MHz，ref 选 2、分频 0。GPIO13/14 的翻转
   计数证明 pad 上有高速时钟（精确频率与占空比需示波器）。
@@ -216,4 +210,4 @@ idf.py build
    （OWN = 1）。
 6. `tx:` —— `own` 被清、`err=0`；`status` 里的 `TI(bit0)` 应该被置起来。
 7. `rx:` —— link 已 up 时没有帧说明 RX DMA 描述符没被取走（不是“正常”）；有帧时先看 `err=0x0` 与 `type`。
-8. `sum:` —— 验证清单（已验证/未通过），逐条核对才算本章收尾。
+8. `sum:` —— 验证清单（已验证/待验证），逐条核对才算本章收尾。
