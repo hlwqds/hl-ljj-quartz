@@ -60,6 +60,9 @@ const Stats = struct {
     poll_idle: u32 = 0, // rxPollCopy 返回 null 的次数（= 空转等 ACK）
     fill_us: u64 = 0, // sender.fill：按 offset 现算图案
     cksum_us: u64 = 0, // checksum.fillTcp：伪首部 + 段校验和
+    action_us: u64 = 0, // 整个 sendAction（含组帧、拷贝、检测和、TX）
+    handle_us: u64 = 0, // 整个 handleFrame（RX 校验 + 状态机 + 回包）
+    loop_us: u64 = 0, // 主循环体（除 rxPollCopy）
     loops: u32 = 0,
 };
 var stats: Stats = .{};
@@ -87,6 +90,12 @@ fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
 /// 现算图案；重复段、快重传与 RTO 都走这里，所以“重传的字节”与首发逐字节相同。
 fn sendAction(a: tcp.Action) void {
     if (!a.send) return;
+    const w0 = hw.nowUs();
+    sendActionInner(a);
+    stats.action_us += hw.nowUs() - w0;
+}
+
+fn sendActionInner(a: tcp.Action) void {
     var tseg: [tcp.MAX_HEADER + 1460]u8 = undefined;
     const hdr = tcp.Header{
         .src_port = local_port,
@@ -287,6 +296,12 @@ fn handleIpv4(src_mac: [6]u8, payload: []const u8, now_us: u64) void {
 }
 
 fn handleFrame(frame: []const u8, now_us: u64) void {
+    const w0 = hw.nowUs();
+    handleFrameInner(frame, now_us);
+    stats.handle_us += hw.nowUs() - w0;
+}
+
+fn handleFrameInner(frame: []const u8, now_us: u64) void {
     if (frame.len < 14) return;
     const dst = frame[0..6].*;
     if (!std.mem.eql(u8, dst[0..], local_mac[0..]) and !arp.isBroadcastMac(dst)) return;
@@ -409,8 +424,8 @@ pub export fn main() noreturn {
                     cwnd.fast_retx,
                     cwnd.timeouts,
                 });
-                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d}", .{
-                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us,
+                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} action_us={d} handle_us={d}", .{
+                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us, stats.action_us, stats.handle_us,
                 });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));
@@ -433,6 +448,8 @@ pub export fn main() noreturn {
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
         stats.loops += 1;
+        const loop_end_marker = hw.nowUs();
+        _ = loop_end_marker;
         const p0 = hw.nowUs();
         const r = emac.rxPollCopy(200, &frame) catch |e| {
             stats.poll_us += hw.nowUs() - p0;
