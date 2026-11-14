@@ -65,14 +65,20 @@ def main() -> int:
                 t0 = time.monotonic()
             t_last = time.monotonic()
             base = len(got)
-            for i, b in enumerate(chunk):
-                off = base + i
-                if off < EXPECT_BYTES:
-                    if b != expect[off]:
+            # 快路径：整块切片比较（C 速度）。逐字节 Python 循环要几千万条
+            # 指令，会把接收端自己的 recv 卡住 ~30 ms，测出来的“吞吐”其实是
+            # Python 的速度，不是链路/板子的速度。
+            if chunk == expect[base : base + len(chunk)]:
+                pass
+            else:
+                # 慢路径：只在不等时定位第一个坏字节（错位/重复/漏发）。
+                for i, b in enumerate(chunk):
+                    off = base + i
+                    if off < EXPECT_BYTES and b != expect[off]:
                         mismatches += 1
                         if first_bad is None:
                             first_bad = off
-                sum8 = (sum8 + b) & 0xFFFFFFFF
+            sum8 = (sum8 + sum(chunk)) & 0xFFFFFFFF
             got.extend(chunk)
             if len(got) % (16 * 1024) < len(chunk):
                 print("progress bytes=%d" % len(got), flush=True)
