@@ -65,11 +65,13 @@ tags: [zig, esp32-s31, riscv, tcp, state-machine, reliable-delivery, series]
 > **上板证据分两部分**：
 >
 > 1. **状态机**由注入路径验证（11 条板侧判据，不经过 MAC/IPv4/网卡）；
-> 2. **报文路径**由 `ch20-tcp-handshake-emac-lab` 在真实链路验证（2026-11-15）：
->    SYN → SYN-ACK → ACK、主机 `accept()` 到 `10.42.0.240:40000`、RST 关闭。
->    但该 lab 是**手写握手**，只用了 `tcp.encode/parse/seq` 与 `checksum.fillTcp`，
->    **没有驱动 `tcp.Conn`**；因此状态机驱动的 RTO 重传、FIN→TIME_WAIT 仍待验证，
->    不能把“报文通了”写成“状态机在真链路上跑通了”。
+> 2. **报文路径 + 状态机驱动**由 `ch20-tcp-handshake-emac-lab` 在真实链路验证
+>    （2026-11-15）：lab 直接调用 `tcp.Conn.activeOpen/onSegment/tick/appClose`，
+>    完成 SYN → SYN-ACK → ACK → FIN → TIME_WAIT → CLOSED，主机 `accept()` 到
+>    `10.42.0.240:40000` 并读到 FIN 的 EOF；丢一个 SYN-ACK 后 **1.00 s** 同序列号重传，
+>    `TIME_WAIT` 实测 **60.12 s** 后转 `CLOSED`。日志
+>    `logs/ch20-tcp-conn.log`、`logs/ch20-tcp-rto.log`。
+>    仍缺的只有 RST 反例的真实链路验证，以及本章本来就没做的数据段/窗口/拥塞控制。
 
 ---
 
@@ -915,8 +917,9 @@ main: verdict=pass, skeleton idle (real link 待真机验证)
 main: halting (wfi)
 ```
 
-> 注：日志里的「待 ch17 闭环」是 2026-11-13 的原始记录；ch17 已于
-> 2026-11-14 闭环（APM ctrl filter），当前缺口是 ch18 的 ARP/ICMP 联调。
+> 注：日志里的「待 ch17 闭环」是 2026-11-13 的原始记录。之后的进度：ch17
+> （2026-11-14，APM ctrl filter）、ch18 ARP/ICMP、ch19 DHCP/DNS、ch20 握手 +
+> 重传 + TIME_WAIT 均已闭环，逐条证据见 §20.12.2。
 
 ### 20.10.3 这些行分别在证什么
 
@@ -935,15 +938,17 @@ main: halting (wfi)
 
 ### 20.10.4 没有证什么
 
-必须说清楚，否则这一节会变成过度承诺：
+必须说清楚，否则这一节会变成过度承诺。下面四条都针对**本节这组注入日志**：
 
 - 没有证“板上能真实握手”：段从未离开内存；
 - 没有证“重传在真实丢包下工作”：丢包是脚本里的 `tick` 调用；
 - 没有证“窗口/WS/SACK”：这些选项只解析；
 - 没有证“吞吐”：单段模型的吞吐上限是 `MSS/RTT`，不在本章验收范围。
 
-真实链路联调的前置条件（ch17 DMA、ch18 ARP/ICMP）已满足，握手已由联调工程验证；RTO 重传与 TIME_WAIT 仍未执行。在此之前，
-本章的结论止步于“状态机与算术正确”。
+所以本节这组注入日志只证一件事：**状态机与算术正确**。真实链路的握手、RTO
+重传与 TIME_WAIT 已由 §20.12.2 的 `ch20-tcp-handshake-emac-lab` 验证
+（`logs/ch20-tcp-conn.log`、`logs/ch20-tcp-rto.log`）；数据段、窗口、SACK、
+拥塞控制仍然没有真链路证据，归 ch21。
 
 ---
 
@@ -991,39 +996,53 @@ main: halting (wfi)
 
 ### 20.12.1 本章明确没做
 
-| 没有的东西                               | 影响                                     | 归谁                    |
-| ---------------------------------------- | ---------------------------------------- | ----------------------- |
-| 拥塞控制（cwnd/ssthresh/慢启动/AIMD）    | 单段模型的吞吐是 `MSS/RTT`，无法应对拥塞 | ch21                    |
-| 发送窗口与接收窗口管理                   | `snd_wnd` 只记录；不能多段在途           | ch21                    |
-| 窗口缩放（WS）的应用                     | 大带宽时延积下窗口不足                   | ch21                    |
-| SACK 与选择性重传                        | 一个段丢失会导致重复发送后续段           | ch21                    |
-| 半关闭（FIN_WAIT_2 里继续收数据）        | 主动关闭后不再接收数据                   | 后续扩展                |
-| 同时打开（SYN_SENT 收裸 SYN → SYN_RCVD） | 裸 SYN 被忽略；两端必须按常规握手发起    | 本章范围外（见 20.4.3） |
-| URG/ECE/CWR 的行为                       | 只编码/解析，不实现语义                  | ch21（ECN）/不实现      |
-| 真实链路收发                             | 需要 MAC/DMA + IPv4/ARP                  | ch17 + ch18 联调        |
+| 没有的东西                               | 影响                                       | 归谁                    |
+| ---------------------------------------- | ------------------------------------------ | ----------------------- |
+| 拥塞控制（cwnd/ssthresh/慢启动/AIMD）    | 单段模型的吞吐是 `MSS/RTT`，无法应对拥塞   | ch21                    |
+| 发送窗口与接收窗口管理                   | `snd_wnd` 只记录；不能多段在途             | ch21                    |
+| 窗口缩放（WS）的应用                     | 大带宽时延积下窗口不足                     | ch21                    |
+| SACK 与选择性重传                        | 一个段丢失会导致重复发送后续段             | ch21                    |
+| 半关闭（FIN_WAIT_2 里继续收数据）        | 主动关闭后不再接收数据                     | 后续扩展                |
+| 同时打开（SYN_SENT 收裸 SYN → SYN_RCVD） | 裸 SYN 被忽略；两端必须按常规握手发起      | 本章范围外（见 20.4.3） |
+| URG/ECE/CWR 的行为                       | 只编码/解析，不实现语义                    | ch21（ECN）/不实现      |
+| 真实链路的数据段收发                     | 真链路上只验过 SYN/FIN；数据段仍靠注入路径 | ch21（与窗口/流控一起） |
 
-### 20.12.2 真实链路的验收路径（主动打开已落地）
+### 20.12.2 真实链路的验收路径（握手 / 重传 / TIME_WAIT 已落地）
 
-**已落地（2026-11-15）**：`practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab`
-在同一块板上完成真实 SYN → SYN-ACK → ACK，主机监听器 `accept()` 到
-`10.42.0.240:40000`，随后 RST 关闭；日志 `logs/ch20-tcp.log` 与
-`logs/ch20-tcp-host.log`。以下第 3/4 步（丢包重传、FIN/TIME_WAIT）仍未执行，
-写成判据而不是结论：
+**已落地（2026-11-15）**：`practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab` 把本章的
+`tcp.Conn` 直接接到真实 EMAC 链路上——不是另写一套握手，而是
+`activeOpen` / `onSegment` / `tick` / `appClose` 四个入口全部走 `tcp.zig`。
+五步判据的前四步都有板侧日志 + 对端证据：
 
-1. **前置**：ch17 的 EMAC DMA 能收能发（2026-11-14 已闭环：TX 一帧、RX 两帧，
-   见 `practice/zig-esp32-s31/logs/ch17t-apm.log`）；ch18 的 ARP/ICMP 能 `ping` 通网关。
-2. **主动打开**：板子向主机的监听端口发 SYN，判据是板侧串口
-   `SYN-ACK → ESTABLISHED`，且主机监听器 `accept()` 到板子的 `IP:port`；
-   `seq/ack` 相差 1 由板侧解析时校验（本次证据即主机 socket 日志 + 板侧日志，
-   不依赖抓包权限）。
-3. **重传**：在主机侧用 `iptables`/`tc netem` 丢弃 SYN-ACK 一次，
-   判据是“约 1 秒后出现第二个 SYN，序列号与第一个相同”。
-4. **关闭**：主动 `close()`，判据是“FIN → ACK → FIN → ACK”，
-   且板侧在 60 秒内保持 `TIME_WAIT`（串口打印状态名）。
-5. **反例**：对端发 RST，判据是“板侧立刻回 CLOSED，串口不再有该连接”。
+| #   | 判据                                          | 结果                                                          | 日志                                                |
+| --- | --------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------- |
+| 1   | ch17 DMA 能收能发、ch18 ARP/ICMP `ping` 通    | 2026-11-14 已闭环                                             | `logs/ch17t-apm.log`、`logs/ch18-ping.log`          |
+| 2   | 板侧 `SYN-ACK → ESTABLISHED`，主机 `accept()` | 通过：`state=SYN_SENT → ESTABLISHED`，host accepted `:40000`  | `logs/ch20-tcp-conn.log` + `ch20-tcp-conn-host.log` |
+| 3   | 丢一个 SYN-ACK，约 1 s 后同序列号重传         | 通过：`retransmit state=SYN_SENT seq=0x20261111`，Δt = 1.00 s | `logs/ch20-tcp-rto.log` + `ch20-tcp-rto-host.log`   |
+| 4   | 主动 FIN → 双方 FIN → TIME_WAIT 60 s          | 通过：`TIME_WAIT entered` → `expired -> CLOSED`，Δt = 60.12 s | `logs/ch20-tcp-conn.log`                            |
+| 5   | 对端 RST → 板侧立刻 CLOSED                    | **只有主机单测**（`check: rst state=CLOSED`），真实链路未做   | `logs/ch20-boot.log`                                |
 
-在这些步骤完成之前，任何“板上 TCP 通了”的表述都是把
-“纯逻辑自检通过”偷换成“链路可用”。
+> [!tip] 实验工程
+> 看实现：[main.zig](/static/code/#/zig-esp32-s31/ch20-tcp-handshake-emac-lab/src/main.zig)
+> （只做 Action → 以太网帧）、
+> [tcp.zig](/static/code/#/zig-esp32-s31/ch20-tcp-handshake-emac-lab/src/tcp.zig)
+> （状态机/RTO/重组）、
+> [完整工程](/static/code/#/zig-esp32-s31/ch20-tcp-handshake-emac-lab/)。
+
+第 2 步的 `seq/ack` 相差 1 由板侧 `onSegment` 校验（`h.ack == snd_max` 才进
+ESTABLISHED），所以“主机 accept 成功”就是交叉证据，不依赖抓包权限。
+
+两个踩过的坑，写下来避免复现：
+
+- **丢 SYN-ACK 的规则在 `OUTPUT` 链，不在 `INPUT`。**SYN-ACK 是主机**发出**的包；
+  `INPUT` 链只看得到板子发来的 SYN，`--sport 9000` 在 `INPUT` 上永远 0 命中
+  （本轮实测 `iptables -vnL INPUT` 的 `pkts` 一直是 0）。规则放错时板子会“直连成功”，
+  看起来像 RTO 通过，其实是根本没有丢包——必须先用 `pkts` 计数证明规则命中。
+- **丢包不是判据，重传才是。**判据始终是“板侧出现同序列号重传日志 + 随后
+  ESTABLISHED”；如果主机侧因为 `SND.UNA` 不对而不再重发 SYN-ACK，这条不算通过。
+
+第 5 步（RST 反例）与数据段/窗口/SACK/拥塞控制仍是空白：前者只有主机单测，
+后者是 ch21 的范围。
 
 ### 20.12.3 为什么把拥塞控制单独成章
 
@@ -1108,9 +1127,13 @@ main: halting (wfi)
 - [x] `check: rst state=CLOSED replied=0 timer=off ok=1`
 - [x] `checks: passed=11 failed=0 total=11`
 - [x] `main: verdict=pass` 之后停在 `wfi`，复位可重复
-- [x] 联调：真实 SYN/SYN-ACK/ACK（`ch20-tcp-handshake-emac-lab`，主机 accept 已确认）
-- [ ] 联调：netem 丢一个 SYN-ACK，约 1 s 后同序列号重传
-- [ ] 联调：主动关闭后板侧在 60 s 内保持 `TIME_WAIT`
+- [x] 联调：`tcp.Conn` 驱动真实 SYN/SYN-ACK/ACK（`ch20-tcp-handshake-emac-lab`，
+      主机 accept 到 `10.42.0.240:40000`，`logs/ch20-tcp-conn.log`）
+- [x] 联调：丢一个 SYN-ACK，1.00 s 后同序列号重传 `seq=0x20261111` 并进入
+      ESTABLISHED（`iptables` **OUTPUT** DROP，`logs/ch20-tcp-rto.log`）
+- [x] 联调：主动关闭后板侧 `TIME_WAIT entered` → 60.12 s → `CLOSED`
+      （`logs/ch20-tcp-conn.log`）
+- [ ] 联调：对端 RST → 板侧立刻 CLOSED（仅主机单测覆盖，真实链路未做）
 
 失败时的第一反应（按顺序排查，不要跳步）：
 
@@ -1127,9 +1150,11 @@ main: halting (wfi)
 ---
 
 本章交付的是“可负责”：每一行串口输出都对应一个字段、一条不变量或一次
-状态迁移；每一个尚未验证的结论都标了「待 ch17+ch18 真实链路联调」。TCP 真正的难点
-不在 20 字节首部，而在于**在丢包、乱序与内存压力同时存在时仍然收敛**。
-下一章站在这台状态机上，去调那个更“暴力”的旋钮：一秒能发多少。
+状态迁移；尚未验证的部分都写明了是“注入路径”还是“真实链路”——握手、RTO
+重传、TIME_WAIT 三项已有真链路日志（§20.12.2），数据段/窗口/SACK/拥塞控制
+明确留给 ch21。TCP 真正的难点不在 20 字节首部，而在于**在丢包、乱序与内存压力
+同时存在时仍然收敛**。下一章站在这台状态机上，去调那个更“暴力”的旋钮：
+一秒能发多少。
 
 系列导航：[[ch19-udp-dhcp-dns|上一章：UDP、DHCP 与 DNS]] ·
 [[ch21-tcp-congestion-throughput|下一章：TCP 拥塞控制与吞吐]] ·
