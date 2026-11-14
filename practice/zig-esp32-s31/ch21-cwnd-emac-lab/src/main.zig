@@ -389,6 +389,9 @@ pub export fn main() noreturn {
     log.raw("ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)\n");
     bringup();
     cwnd = cong.Cwnd.init(tcp.MSS_ETHERNET, initial_ssthresh);
+    // RFC 6928：MSS ≥ 1460 时初始窗口取 10 个 SMSS（而不是 RFC 5681 的 1～2 个）。
+    // 慢启动按 RTT 翻倍，45 段从 1 MSS 起步要 6~10 轮才铺满；从 10 MSS 起步只要 2~3 轮。
+    cwnd.cwnd = 10 * cwnd.mss;
     log.line("ch21: connect {d}.{d}.{d}.{d}:{d} from :{d} plan bytes={d} mss_init={d}", .{
         host_ip[0], host_ip[1], host_ip[2], host_ip[3], host_port, local_port, total_bytes, cwnd.mss,
     });

@@ -165,7 +165,14 @@ TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），小帧继�
 **2814153 B/s（+44.6%）**、主机 23.98 → **13.86 ms（4.73 MB/s）**、`srtt` 4832 → **1186 µs**、
 `mismatches=0`（`../logs/ch21-cwnd-opt3.log`）。
 
-现在 23.3 ms 的构成：`asm` 12.6 + `handle` 5.9 + `tx` 0.75 + `poll` 0.34 + 其余 ~3.7。
+**初始窗口 IW=10（RFC 6928，已做）**：`cong.Cwnd.init` 之后把 `cwnd` 设为 10 个 SMSS
+（MSS=1460 时 RFC 6928 允许 10）。效果分两半，都值得记：
+**板侧 `elapsed_us` 23433 → 23062（−1.6%，噪声内）**，但**主机侧 13.93 → 8.41 ms
+（4.73 → 7.79 MB/s）**，`loops` 26 → 22。原因很清楚：现在的时间是 CPU（`asm` 12.6 +
+`handle` 5.7 = 18.3 ms），减少轮次只让数据更早到达对端，不减少造帧的工作量。
+所以 IW=10 保留（RFC 正确、对端时延更好），但**它不是板侧吞吐的杠杆**（`../logs/ch21-cwnd-iw10.log`）。
+
+现在 23.1 ms 的构成：`asm` 12.6 + `handle` 5.7 + `tx` 0.75 + `poll` 0.2 + 其余 ~3.9。
 下一刀是按 **4 字节宽度**处理载荷与校验和（`tx_buf` 本就 `align(16)`，段内 offset 是 4 的倍数），
 以及把 `handle_us` 的 ~210 µs/轮的 RX 侧处理压下去。
 
@@ -263,3 +270,5 @@ ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 s
       `mismatches=0`（`../logs/ch21-cwnd-opt1.log`）
 - [x] 第 2 轮优化（零拷贝组帧）：33.7 → **23.3 ms**、吞吐 **2.81 MB/s**、主机 **4.73 MB/s**、
       `mismatches=0`（`../logs/ch21-cwnd-opt3.log`）
+- [x] IW=10（RFC 6928）：板侧 23.1 ms 持平、主机 **8.41 ms / 7.79 MB/s**、`mismatches=0`
+      （`../logs/ch21-cwnd-iw10.log`）——说明当前是 CPU-bound，不是轮次受限
