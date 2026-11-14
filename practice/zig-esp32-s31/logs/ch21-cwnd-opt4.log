@@ -1,0 +1,81 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=051f0h ( 20976) map
+I (93) esp_image: segment 1: paddr=00015218 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=0001528c vaddr=2f000070 size=001a0h (   416) load
+I (104) esp_image: segment 3: paddr=00015434 vaddr=00000000 size=0abe4h ( 44004) 
+I (118) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=0138ch (  5004) map
+I (121) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+arp: host mac learned
+arp: host mac learned
+tcp: state=ESTABLISHED
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+ch21: complete bytes=65536 elapsed_us=23433 throughput_Bps=2796739 cwnd=46720 ssthresh=65536 srtt=3938us samples=10 fast_retx=0 timeouts=0
+ch21: cost sends=50 loops=26 build_us=34 tx_us=730 poll_us=518 poll_idle=1 fill_us=0 cksum_us=45 asm_us=12586 action_us=13577 handle_us=3891
+ch21: ack seq=0x202627d7 acked=1460 cwnd=2920(2MSS) ssthresh=65536 srtt=0us inflight=0
+ch21: ack seq=0x20262d8b acked=2920 cwnd=4380(3MSS) ssthresh=65536 srtt=9157us inflight=1460
+ch21: ack seq=0x2026333f acked=4380 cwnd=5840(4MSS) ssthresh=65536 srtt=8012us inflight=2920
+ch21: ack seq=0x202638f3 acked=5840 cwnd=7300(5MSS) ssthresh=65536 srtt=7092us inflight=4380
+ch21: ack seq=0x20263ea7 acked=7300 cwnd=8760(6MSS) ssthresh=65536 srtt=6286us inflight=5840
+ch21: ack seq=0x2026445b acked=8760 cwnd=10220(7MSS) ssthresh=65536 srtt=5662us inflight=7300
+ch21: ack seq=0x20264a0f acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=5116us inflight=8760
+ch21: ack seq=0x20264fc3 acked=11680 cwnd=13140(9MSS) ssthresh=65536 srtt=4719us inflight=10220
+ch21: ack seq=0x20265577 acked=13140 cwnd=14600(10MSS) ssthresh=65536 srtt=4372us inflight=11680
+ch21: ack seq=0x202660df acked=16060 cwnd=17520(12MSS) ssthresh=65536 srtt=4372us inflight=11680
+ch21: ack seq=0x20266c47 acked=18980 cwnd=20440(14MSS) ssthresh=65536 srtt=4372us inflight=14600
+ch21: ack seq=0x202677af acked=21900 cwnd=23360(16MSS) ssthresh=65536 srtt=4372us inflight=17520
+ch21: ack seq=0x20268317 acked=24820 cwnd=26280(18MSS) ssthresh=65536 srtt=4372us inflight=20440
+ch21: ack seq=0x20268e7f acked=27740 cwnd=29200(20MSS) ssthresh=65536 srtt=4372us inflight=23360
+ch21: ack seq=0x2026a54f acked=33580 cwnd=32120(22MSS) ssthresh=65536 srtt=4372us inflight=23360
+ch21: ack seq=0x2026bc1f acked=39420 cwnd=35040(24MSS) ssthresh=65536 srtt=4372us inflight=26116
+ch21: ack seq=0x2026d2ef acked=45260 cwnd=37960(26MSS) ssthresh=65536 srtt=4372us inflight=20276
+ch21: ack seq=0x2026e9bf acked=51100 cwnd=40880(28MSS) ssthresh=65536 srtt=4372us inflight=14436
+ch21: ack seq=0x2027008f acked=56940 cwnd=43800(30MSS) ssthresh=65536 srtt=4372us inflight=8596
+ch21: ack seq=0x20272223 acked=65536 cwnd=46720(32MSS) ssthresh=65536 srtt=4221us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=213295
+
+# [host-side annotation: NOT device output]
+# frame.zig refactor: in-place data-frame assembly moved out of main.zig into a pure
+# function with host tests (TCP checksum, ipv4.total_len, >=60-byte minimum frame,
+# payload == pattern(offset..)). Behaviour preserving; the only added rule is the
+# ethernet minimum-frame padding that the old buildTestFrame path had and this one lacked.
+# board: complete bytes=65536 elapsed_us=23433 throughput_Bps=2796739
+#        cwnd=46720 ssthresh=65536 srtt=3938us samples=10 fast_retx=0 timeouts=0
+#        cost sends=50 loops=26 build_us=34 tx_us=730 poll_us=518 poll_idle=1
+#             fill_us=0 cksum_us=45 asm_us=12586 action_us=13577 handle_us=3891
+# host : done bytes=65536 elapsed_ms=13.93 bps=4705243 mismatches=0 verdict=pass
+# Same throughput as the pre-refactor opt3 run (23288 us / 2814153 B/s), as expected.
+# bug found by this round: the first version of buildDataFrame bounds-checked against
+# tcp.MAX_HEADER (60) while emac.tx_buf is 1518 -> 34+60+1460 overflowed the check and
+# every data frame was refused (host got 0 bytes). Now it checks MIN_HEADER.

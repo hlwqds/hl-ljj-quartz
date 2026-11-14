@@ -29,5 +29,6 @@ test {
     _ = @import("tcp.zig");
     _ = @import("checksum.zig");
     _ = @import("sender.zig");
+    _ = @import("frame.zig");
     _ = @import("cong.zig");
 }

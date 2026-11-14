@@ -33,6 +33,7 @@ const tcp = @import("tcp.zig");
 const checksum = @import("checksum.zig");
 const cong = @import("cong.zig");
 const sender = @import("sender.zig");
+const data_frame = @import("frame.zig");
 
 const local_mac: [6]u8 = .{ 0x02, 0x00, 0x00, 0x00, 0x21, 0x01 };
 const board_ip: [4]u8 = .{ 10, 42, 0, 240 };
@@ -103,10 +104,6 @@ fn sendAction(a: tcp.Action) void {
     stats.action_us += hw.nowUs() - w0;
 }
 
-const eth_len: usize = 14;
-const ip_len: usize = 20;
-const tcp_at: usize = eth_len + ip_len; // 34
-
 fn sendActionInner(a: tcp.Action) void {
     const hdr = tcp.Header{
         .src_port = local_port,
@@ -119,26 +116,24 @@ fn sendActionInner(a: tcp.Action) void {
     // 选项只在握手时有：SYN / SYN-ACK 固定带 MSS=1460，其余动作为空。
     const opts: tcp.Options = if (a.flags.syn) .{ .mss = tcp.MSS_ETHERNET } else .{};
 
-    // 数据段走零拷贝：直接在 `emac.tx_buf` 里组帧（ETH 14 + IP 20 + TCP 头 + 载荷
-    // = 1514 ≤ 1518）。`txFrame` 返回前已等 OWN 清零，所以这里不需要额外缓冲，
-    // 也就没有 `tseg → pkt → tx_buf` 那两次整帧拷贝。
+    // 数据段走零拷贝：直接在 `emac.tx_buf` 里组帧（不变量由 `frame.zig` 的主机用例钉住：
+    // TCP 校验和、`ipv4.total_len`、以太网最小帧 60 字节、载荷按 offset 现算）。
     if (a.payload_len > 0 and data_started) {
         const offset: usize = @intCast(a.seq -% snd.first_seq);
-        if (offset + a.payload_len > snd.total) return;
-        const eth_t0 = hw.nowUs();
-        const tx = emac.tx_buf[0..];
-        @memcpy(tx[0..6], &host_mac.?);
-        @memcpy(tx[6..12], &local_mac);
-        tx[12] = 0x08; // IPv4
-        tx[13] = 0x00;
-        const hlen = tcp.encode(hdr, opts, "", tx[tcp_at..][0..tcp.MAX_HEADER]) catch return;
-        snd.fill(offset, a.payload_len, tx[tcp_at + hlen ..][0..a.payload_len]);
-        const total = hlen + a.payload_len;
-        _ = checksum.fillTcp(board_ip, host_ip, tx[tcp_at..][0..total]);
-        var ih = ipv4.Header{ .total_len = @intCast(ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
-        _ = ih.write(tx[eth_len..][0..ip_len]) catch return;
-        stats.asm_us += hw.nowUs() - eth_t0;
-        txInPlace(tcp_at + total);
+        const asm_t0 = hw.nowUs();
+        const flen = data_frame.buildDataFrame(emac.tx_buf[0..], &snd, .{
+            .src_mac = local_mac,
+            .dst_mac = host_mac.?,
+            .src_ip = board_ip,
+            .dst_ip = host_ip,
+            .hdr = hdr,
+            .offset = offset,
+            .payload_len = a.payload_len,
+            .total = snd.total,
+            .ip_id = 0x2100,
+        }) catch return;
+        stats.asm_us += hw.nowUs() - asm_t0;
+        txInPlace(flen);
         return;
     }
 
@@ -149,9 +144,9 @@ fn sendActionInner(a: tcp.Action) void {
     const c0 = hw.nowUs();
     _ = checksum.fillTcp(board_ip, host_ip, tseg[0..total]);
     stats.cksum_us += hw.nowUs() - c0;
-    var pkt: [ip_len + tcp.MAX_HEADER]u8 = undefined;
-    var ih = ipv4.Header{ .total_len = @intCast(ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
-    const ihl = ih.write(pkt[0..ip_len]) catch return;
+    var pkt: [data_frame.ip_len + tcp.MAX_HEADER]u8 = undefined;
+    var ih = ipv4.Header{ .total_len = @intCast(data_frame.ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
+    const ihl = ih.write(pkt[0..data_frame.ip_len]) catch return;
     @memcpy(pkt[ihl .. ihl + total], tseg[0..total]);
     sendFrame(host_mac.?, 0x0800, pkt[0 .. ihl + total]);
 }
