@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：S31 千兆 EMAC 的寄存器地图与字段编码。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：S31 千兆 EMAC 的寄存器地图与字段编码。
 //!
 //! 本文件**不碰硬件**：只有常量与纯函数，因此可以被 `zig build test`
 //! 在 x86_64 上直接测试（见 src/host_tests.zig）。所有读写在 src/emac.zig。

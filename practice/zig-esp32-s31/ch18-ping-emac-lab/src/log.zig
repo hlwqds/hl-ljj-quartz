@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：串口输出。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：串口输出。
 //!
 //! 全部走 ROM 的 `esp_rom_printf`（0x2f800024，由链接脚本 PROVIDE）：
 //! ROM 已按 115200 8N1 配好 UART0（GPIO58/59），本章不重配串口。

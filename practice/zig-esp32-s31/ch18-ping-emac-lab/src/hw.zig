@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：MMIO 原语、CSR 读取、时间基、停机。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：MMIO 原语、CSR 读取、时间基、停机。
 //!
 //! 本章只保留四个基础件：
 //!

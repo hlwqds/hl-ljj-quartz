@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：PHY 标准寄存器（IEEE 802.3 第 22 条）的
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：PHY 标准寄存器（IEEE 802.3 第 22 条）的
 //! 解码。纯函数，主机侧可测。
 //!
 //! MDIO 只是“读一个 16 位寄存器”的通道（17.5）；真正有语义的是 PHY 的

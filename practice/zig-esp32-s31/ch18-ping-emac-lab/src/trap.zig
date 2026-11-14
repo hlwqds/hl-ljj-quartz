@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：trap 向量与 panic dump。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：trap 向量与 panic dump。
 //!
 //! 本章不开中断（`mstatus.MIE = 0`、`mie = 0`、DMA 中断使能 0），
 //! 所以这里只会收到**同步异常**。但向量仍然必须装：以太网驱动里最先

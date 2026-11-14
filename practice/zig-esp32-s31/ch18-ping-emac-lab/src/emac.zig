@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：S31 千兆 EMAC 的寄存器级驱动。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：S31 千兆 EMAC 的寄存器级驱动。
 //!
 //! 层次刻意压平：没有 HAL、没有回调、没有 netif。**每一步都是一次寄存器写**，
 //! 这样串口上打印的每一行都能对回 17.x 的表格。

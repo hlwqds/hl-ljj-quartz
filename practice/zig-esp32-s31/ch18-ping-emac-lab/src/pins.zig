@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：RGMII 与 MDIO 的引脚配置。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：RGMII 与 MDIO 的引脚配置。
 //!
 //! ## 两种完全不同的接法
 //!

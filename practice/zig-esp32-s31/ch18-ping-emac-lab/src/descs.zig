@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：DMA 描述符环（增强描述符，32 字节 = 8 字）。
+//! ch18-ping-emac-lab（ch17-ethernet-mac-phy-driver 快照）：DMA 描述符环（增强描述符，32 字节 = 8 字）。
 //!
 //! 本文件是**纯数据结构 + 纯函数**：主机侧 `zig build test` 会检查
 //! 字段偏移、`OWN` 位与环索引回绕。真正的收发在 src/emac.zig。
