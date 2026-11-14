@@ -27,7 +27,7 @@
 > **本轮未通过**：
 >
 > - TX 一帧后 `TDES0.own` 不被清（`0xf0100000` 保持，DMA status `0x00680084`、
->   `cur_buf=0`）；RX 描述符 OWN 也不被 DMA 清零，link=1 后 3 s 内没有收到任何帧。
+>   `cur_buf=0`）；RX 描述符 OWN 也不被 DMA 清零，link=1 后 50 ms 窗口内没有收到任何帧。
 >   增强/普通描述符、PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、
 >   预置 OWN 再开 ST、cache 写回/失效、APM 放行、CNNT 电源强制、PMU GMAC ICG
 >   都已试过，均无变化。
@@ -46,7 +46,7 @@
 | 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **部分通过**：20 k 采样翻转 10001 次（高速时钟；精确频率/占空比需示波器） |
 | 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **通过**：restart 后 link=1、ANLPAR=0xcde1、SSR=0xbc40（1000M/full）      |
 | 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                                          |
-| 8   | 收包         | 插网线后 RX 至少进一包                               | **未通过**：link=1 但 RX 描述符不被 DMA 取走，3 s 无帧                    |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **未通过**：link=1 但 RX 描述符不被 DMA 取走，50 ms 窗口 0 帧             |
 | 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 7/8）                                                    |
 
 ## 目的
@@ -214,5 +214,5 @@ idf.py build
 5. `ring:` —— 描述符地址必须落在 SRAM（`0x2f….`），`rx[i].des0 = 0x80000000`
    （OWN = 1）。
 6. `tx:` —— `own` 被清、`err=0`；`status` 里的 `TI(bit0)` 应该被置起来。
-7. `rx:` —— 没有帧是正常的（PHY 没插线）；有帧时先看 `err=0x0` 与 `type`。
+7. `rx:` —— link 已 up 时没有帧说明 RX DMA 描述符没被取走（不是“正常”）；有帧时先看 `err=0x0` 与 `type`。
 8. `sum:` —— 验证清单（已验证/未通过），逐条核对才算本章收尾。

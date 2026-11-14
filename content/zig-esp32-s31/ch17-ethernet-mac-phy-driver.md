@@ -667,7 +667,7 @@ CPU 侧读 `TDES0` 仍是 `0xf0100000`；即使做全局 `Cache_WriteBack_All` +
    （Tx DMA Descriptor Read Access 错误）。**DMA 确实在发描述符读事务**，
    只是对 DIRAM 的读没有拿到我们写进去的值。
 2. link 已在 restart autoneg 后建立（`bmsr=0x796d`、`anlpar=0xcde1`、1000M/full），
-   RX 环仍然 3 s 内零帧、RX 描述符 OWN 不被清零。
+   RX 环在 50 ms 窗口内零帧、RX 描述符 OWN 不被清零。
 
 所以这一节现在的写法是：**描述符格式、OWN 时序、cache 维护、APM 与电源开关
 都不是原因；问题在 GMAC AXI master 读 DIRAM 的路径/地址视图**。
