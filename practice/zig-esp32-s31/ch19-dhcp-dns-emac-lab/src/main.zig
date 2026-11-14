@@ -59,7 +59,6 @@ fn sendUdp(dst_mac: [6]u8, src: [4]u8, dst: [4]u8, sport: u16, dport: u16, paylo
     };
     const hlen = ih.write(pkt[0..ipv4.min_header_len]) catch return;
     @memcpy(pkt[hlen .. hlen + total], dgram[0..total]);
-    if (sport == dhcp.client_port) {}
     sendFrame(dst_mac, 0x0800, pkt[0 .. hlen + total]);
 }
 
