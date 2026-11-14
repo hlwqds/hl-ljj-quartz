@@ -47,8 +47,9 @@ lab 只拷快照：
 真链路结果（`logs/ch21-cwnd.log`）：64 KiB、`mismatches=0`；`cwnd` 1460 → 66996
 （1 → 45 MSS），`ssthresh` 未触发；板侧 1.87 MB/s、`srtt` 3.1 ms（vs `ping` 0.737 ms）；
 有效在途被 8 槽队列封顶（≈11.7 KiB），所以吞吐跟队列走、不跟 cwnd 走。
-**R2.1b（注入丢包看锯齿）仍未做**：丢的必须是**中间段**（起始 cwnd=1，丢首段只会走 RTO），
-且判据是 `fast-retx` + `ssthresh` 减半 + `cwnd=ssthresh+3·SMSS` 后回落 + 内容校验仍为 0。
+**R2.1b 已完成（2026-11-15）**：丢第 10 个数据段（`-m statistic nth`，`pkts=1`）→
+`dupack3` + `fast-retx` 同 seq、`ssthresh`=14600/2=7300、`cwnd`=11680（+3 MSS）、
+`timeouts=0`、主机 `mismatches=0`（`logs/ch21-cwnd-loss.log`）。**R2.1 到此收口**；窗口缩放/SACK/NewReno/pacing 仍是后续项。
 
 ## R3：无线边界
 

@@ -139,26 +139,33 @@ fn fillWindow(now_us: u64) usize {
     return sent;
 }
 
-/// 曲线先攒在 RAM，传完再一次性打印。
+/// 事件先攒在 RAM，传完再一次性打印。
 ///
 /// 这不是洁癖：115200 8N1 一行 ≈90 B ≈ **7.9 ms**，44 行就是 350 ms，正好与
 /// 实测总耗时同量级；更糟的是它把“ACK 到达 → 处理下一个 ACK”的间隔撑开，
 /// `srtt` 会一路从 985 µs 涨到 33 ms（那是 UART 排队延迟，不是网络 RTT）。
-/// 所以热路径里只写内存，`complete` 之后再 dump。
+/// 所以热路径里只写内存，`complete` 之后再 dump——顺序也保留下来，
+/// 丢包那一轮的 `dupack3 → fast-retx → cwnd 膨胀/回落` 才能按真实时序读。
+const EvKind = enum(u8) { ack, dupack3, fast_retx, rto, retx };
+
 const TraceRow = struct {
+    kind: EvKind = .ack,
+    seq: u32 = 0,
     acked: usize = 0,
     cwnd: u32 = 0,
     ssthresh: u32 = 0,
     srtt_us: u64 = 0,
     inflight: usize = 0,
 };
-const trace_max: usize = 96;
+const trace_max: usize = 128;
 var trace: [trace_max]TraceRow = undefined;
 var trace_len: usize = 0;
 
-fn recordCwnd() void {
+fn record(kind: EvKind, seq: u32) void {
     if (trace_len >= trace_max) return;
     trace[trace_len] = .{
+        .kind = kind,
+        .seq = seq,
         .acked = snd.acked,
         .cwnd = cwnd.cwnd,
         .ssthresh = cwnd.ssthresh,
@@ -172,7 +179,16 @@ fn dumpTrace() void {
     var i: usize = 0;
     while (i < trace_len) : (i += 1) {
         const r = trace[i];
-        log.line("ch21: ack acked={d} cwnd={d}({d}MSS) ssthresh={d} srtt={d}us inflight={d}", .{
+        const tag: []const u8 = switch (r.kind) {
+            .ack => "ack",
+            .dupack3 => "dupack3",
+            .fast_retx => "fast-retx",
+            .rto => "rto",
+            .retx => "retx",
+        };
+        log.line("ch21: {s} seq=0x{x:0>8} acked={d} cwnd={d}({d}MSS) ssthresh={d} srtt={d}us inflight={d}", .{
+            tag,
+            r.seq,
             r.acked,
             r.cwnd,
             r.cwnd / @as(u32, conn.mss),
@@ -181,19 +197,6 @@ fn dumpTrace() void {
             r.inflight,
         });
     }
-}
-
-/// 重传/异常路径（不在热路径上）：直接打印，带序号。
-fn logEvent(tag: []const u8, seq: u32) void {
-    log.line("ch21: {s} seq=0x{x:0>8} cwnd={d} ssthresh={d} srtt={d}us inflight={d} acked={d}", .{
-        tag,
-        seq,
-        cwnd.cwnd,
-        cwnd.ssthresh,
-        conn.rto.srtt_us,
-        conn.flightSize(),
-        snd.acked,
-    });
 }
 
 fn handleTcp(l4: []const u8, now_us: u64) void {
@@ -210,7 +213,7 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
         // （它的 ssthresh 取 FlightSize/2，与 Conn 的重传判决互不依赖）。
         if (!advanced and conn.snd_una == prev_una and prev_una != prev_max) {
             const dup_action = cwnd.onDupAck(rwnd());
-            if (dup_action == .retransmit_now) logEvent("dupack3", conn.snd_una);
+            if (dup_action == .retransmit_now) record(.dupack3, conn.snd_una);
         }
         // FIN 也占一个序号：发完 FIN 之后的 ACK 不代表新的应用数据，别喂给记账。
         if (advanced and !fin_sent) {
@@ -218,13 +221,13 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
             if (acked.bytes > 0) {
                 cwnd.onAck(@intCast(acked.bytes));
                 // 先取样再记账：采样时刻不受任何 I/O 影响。
-                recordCwnd();
+                record(.ack, conn.snd_una);
             }
             if (acked.rtt_us) |rtt| _ = conn.sampleRtt(rtt);
         }
     }
     if (a.retransmit) {
-        if (a.payload_len > 0) logEvent("fast-retx", a.seq) else logEvent("retx", a.seq);
+        record(if (a.payload_len > 0) .fast_retx else .retx, a.seq);
     }
     sendAction(a);
 }
@@ -342,7 +345,7 @@ pub export fn main() noreturn {
         const tick = conn.tick(now_us);
         if (tick.retransmit) {
             cwnd.onTimeout(rwnd());
-            logEvent("rto", tick.seq);
+            record(.rto, tick.seq);
         }
         sendAction(tick);
 

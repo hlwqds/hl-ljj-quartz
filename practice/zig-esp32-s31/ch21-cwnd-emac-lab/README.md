@@ -103,6 +103,32 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 结论：**测量路径上的 I/O 会变成被测对象本身**。这条比任何算法细节都值得写进章节——
 把 `cwnd` 曲线打成 44 行日志看着很直观，但它测的是串口。
 
+## 丢包恢复（R2.1b）：丢一个中间段
+
+注入点必须是**中间段**：起始 `cwnd` 只有 1 MSS，丢第一个数据段时后面没有段能产生
+重复 ACK，只会走 RTO。所以用计数器规则丢第 10 个数据段（`--packet 9`）：
+
+```bash
+sudo iptables -I INPUT 1 -i enp0s31f6 -p tcp --sport 40000 --dport 9000 \
+  --tcp-flags PSH,ACK PSH,ACK -m statistic --mode nth --every 100 --packet 9 -j DROP
+# 跑完删除（参数必须一字不差）；先确认命中：iptables -vnL INPUT --line-numbers 的 pkts 应为 1
+```
+
+板侧反应（`../logs/ch21-cwnd-loss.log`）：
+
+```text
+ch21: dupack3   seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
+ch21: fast-retx seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
+ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 ssthresh=7300 srtt=2814us samples=32 fast_retx=1 timeouts=0
+```
+
+对照 RFC 5681 §3.2：`ssthresh = max(FlightSize/2, 2·MSS) = 14600/2 = 7300`、
+`cwnd = ssthresh + 3·MSS = 11680`；补洞 ACK 到达后 `cwnd` 回落到 `ssthresh` 再增长
+（结束 13140）。`timeouts=0` 说明走的是快重传而不是超时恢复。主机侧 `mismatches=0`——
+重传补回同一串图案字节，没丢也没重复。
+
+日志：`../logs/ch21-cwnd-loss.log`、`../logs/ch21-cwnd-loss-host.log`。
+
 ## 吞吐看哪一个数
 
 - **板侧 `throughput_Bps` 是权威口径**：从第一个数据字节发出，到最后一个 ACK 回来。
@@ -155,3 +181,5 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 - [x] 排除接收端延迟 ACK：同一镜像关/开 `TCP_QUICKACK` 没有可测差异
       （235840 vs 243444 B/s、`srtt` 33 ms 持平），所以量级差来自热路径上的 UART 打印
 - [x] 对照实验：把曲线移出热路径后，同一镜像 243 KB/s → 1.87 MB/s、`srtt` 32962 → 3113 µs
+- [x] 丢包恢复：丢 1 个中间数据段 → `dupack3` + `fast-retx`（同 seq）、`ssthresh`=7300、
+      `cwnd`=11680、`timeouts=0`、主机 `mismatches=0`

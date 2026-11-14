@@ -1,0 +1,95 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=049b0h ( 18864) map
+I (93) esp_image: segment 1: paddr=000149d8 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=00014a4c vaddr=2f000070 size=000e0h (   224) load
+I (104) esp_image: segment 3: paddr=00014b34 vaddr=00000000 size=0b4e4h ( 46308) 
+I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=011f8h (  4600) map
+I (122) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2400ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+arp: host mac learned
+arp: host mac learned
+arp: host mac learned
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+tcp: state=ESTABLISHED
+ch21: complete bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 ssthresh=7300 srtt=2814us samples=32 fast_retx=1 timeouts=0
+ch21: ack seq=0x202627d7 acked=1460 cwnd=2920(2MSS) ssthresh=65536 srtt=0us inflight=0
+ch21: ack seq=0x20262d8b acked=2920 cwnd=4380(3MSS) ssthresh=65536 srtt=0us inflight=1460
+ch21: ack seq=0x2026333f acked=4380 cwnd=5840(4MSS) ssthresh=65536 srtt=0us inflight=2920
+ch21: ack seq=0x202638f3 acked=5840 cwnd=7300(5MSS) ssthresh=65536 srtt=148us inflight=4380
+ch21: ack seq=0x20263ea7 acked=7300 cwnd=8760(6MSS) ssthresh=65536 srtt=277us inflight=5840
+ch21: ack seq=0x2026445b acked=8760 cwnd=10220(7MSS) ssthresh=65536 srtt=538us inflight=7300
+ch21: ack seq=0x20264a0f acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=767us inflight=8760
+ch21: ack seq=0x20264fc3 acked=11680 cwnd=13140(9MSS) ssthresh=65536 srtt=1115us inflight=10220
+ch21: ack seq=0x20265577 acked=13140 cwnd=14600(10MSS) ssthresh=65536 srtt=1420us inflight=10220
+ch21: dupack3 seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
+ch21: fast-retx seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
+ch21: ack seq=0x20268317 acked=24820 cwnd=7300(5MSS) ssthresh=7300 srtt=1835us inflight=0
+ch21: ack seq=0x202688cb acked=26280 cwnd=7300(5MSS) ssthresh=7300 srtt=1772us inflight=5840
+ch21: ack seq=0x20268e7f acked=27740 cwnd=7300(5MSS) ssthresh=7300 srtt=1550us inflight=5840
+ch21: ack seq=0x20269433 acked=29200 cwnd=7300(5MSS) ssthresh=7300 srtt=1719us inflight=5840
+ch21: ack seq=0x202699e7 acked=30660 cwnd=7300(5MSS) ssthresh=7300 srtt=1943us inflight=5840
+ch21: ack seq=0x20269f9b acked=32120 cwnd=8760(6MSS) ssthresh=7300 srtt=2216us inflight=5840
+ch21: ack seq=0x2026a54f acked=33580 cwnd=8760(6MSS) ssthresh=7300 srtt=2531us inflight=7300
+ch21: ack seq=0x2026ab03 acked=35040 cwnd=8760(6MSS) ssthresh=7300 srtt=2521us inflight=7300
+ch21: ack seq=0x2026b0b7 acked=36500 cwnd=8760(6MSS) ssthresh=7300 srtt=2583us inflight=7300
+ch21: ack seq=0x2026b66b acked=37960 cwnd=8760(6MSS) ssthresh=7300 srtt=2638us inflight=7300
+ch21: ack seq=0x2026c1d3 acked=40880 cwnd=10220(7MSS) ssthresh=7300 srtt=2686us inflight=5840
+ch21: ack seq=0x2026c787 acked=42340 cwnd=10220(7MSS) ssthresh=7300 srtt=2728us inflight=8760
+ch21: ack seq=0x2026cd3b acked=43800 cwnd=10220(7MSS) ssthresh=7300 srtt=2693us inflight=8760
+ch21: ack seq=0x2026d2ef acked=45260 cwnd=10220(7MSS) ssthresh=7300 srtt=2805us inflight=8760
+ch21: ack seq=0x2026d8a3 acked=46720 cwnd=10220(7MSS) ssthresh=7300 srtt=2903us inflight=8760
+ch21: ack seq=0x2026e9bf acked=51100 cwnd=11680(8MSS) ssthresh=7300 srtt=2989us inflight=5840
+ch21: ack seq=0x2026ef73 acked=52560 cwnd=11680(8MSS) ssthresh=7300 srtt=3064us inflight=10220
+ch21: ack seq=0x2026f527 acked=54020 cwnd=11680(8MSS) ssthresh=7300 srtt=2987us inflight=10220
+ch21: ack seq=0x2026fadb acked=55480 cwnd=11680(8MSS) ssthresh=7300 srtt=3134us inflight=10056
+ch21: ack seq=0x2027008f acked=56940 cwnd=11680(8MSS) ssthresh=7300 srtt=3263us inflight=8596
+ch21: ack seq=0x2027175f acked=62780 cwnd=13140(9MSS) ssthresh=7300 srtt=3368us inflight=2756
+ch21: ack seq=0x20271d13 acked=64240 cwnd=13140(9MSS) ssthresh=7300 srtt=3388us inflight=1296
+ch21: ack seq=0x20272223 acked=65536 cwnd=13140(9MSS) ssthresh=7300 srtt=3120us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_1
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=329370
+
+# [host-side annotation: NOT device output]
+# R2.1b: drop exactly ONE middle data segment on the host's INPUT chain
+#   iptables -I INPUT 1 -i enp0s31f6 -p tcp --sport 40000 --dport 9000 \
+#     --tcp-flags PSH,ACK PSH,ACK -m statistic --mode nth --every 100 --packet 9 -j DROP
+#   -> counter showed pkts=1, 1500 B (one full MSS segment, the 10th data segment)
+# Why the 10th and not the 1st: cwnd starts at 1 MSS, so dropping the first segment
+# leaves no later segment to generate duplicate ACKs and only the RTO path fires.
+# Board reaction (RFC 5681 §3.2, no RTO involved):
+#   ch21: dupack3    seq=0x20265577 cwnd=11680 ssthresh=7300 inflight=11680
+#   ch21: fast-retx  seq=0x20265577   <- same seq, retransmitted once
+# ssthresh = max(FlightSize/2, 2*MSS) = 14600/2 = 7300, cwnd = ssthresh + 3*MSS = 11680
+# After the hole is ACKed cwnd deflates to ssthresh and then grows again: 13140 at the end.
+# timeouts=0 confirms the fast-retransmit path, not a timeout recovery.
