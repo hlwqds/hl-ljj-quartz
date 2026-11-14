@@ -251,7 +251,7 @@ pub export fn main() noreturn {
     log.raw("dhcp: start (DISCOVER)\n");
     var last_sec: u64 = 0;
     var dhcp_done = false;
-    const fallback_at: u64 = 10;
+    const fallback_at: u64 = 15;
     var frame: [1600]u8 = undefined;
     var dns_sent = false;
     while (true) {
@@ -273,7 +273,7 @@ pub export fn main() noreturn {
                     dns_ip = dhcp_client.lease.dns;
                     log.raw("dns: waiting for ARP reply from DNS server\n");
                 } else if (now_s >= fallback_at) {
-                    // 主机 dnsmasq 的 DHCP 在本机环境不回应；先静态回退验证 DNS/ARP。
+                    // 主机 nixos-fw 可能静默丢弃 UDP 67/53；15 s 无 OFFER 时退回静态 IP 验证 DNS/ARP。
                     dhcp_done = true;
                     board_ip = .{ 10, 42, 0, 240 };
                     dns_ip = .{ 10, 42, 0, 1 };

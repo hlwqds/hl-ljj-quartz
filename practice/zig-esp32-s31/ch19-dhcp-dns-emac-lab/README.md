@@ -2,7 +2,7 @@
 
 > 所属章节：[[ch19-udp-dhcp-dns|第十九章：UDP、DHCP 与 DNS]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!success] 验证状态：**已上板（2026-11-14）**，DHCP 四步走通并完成一次 DNS A 查询。
+> [!success] 验证状态：**已上板（2026-11-15）**，DHCP 四步走通并完成一次 DNS A 查询。
 >
 > ```text
 > dhcp: DISCOVER xid=0xa33779b9
@@ -10,7 +10,7 @@
 > dhcp: ACK ip=10.42.0.195 mask=255.255.255.0 gw=10.42.0.1 dns=10.42.0.1
 > arp: dns server mac learned
 > dns: query example.com sent
-> dns: example.com -> 104.20.23.154 ttl=114
+> dns: example.com -> 172.66.147.243 ttl=38
 > ```
 >
 > 主机 dnsmasq 租约文件同时出现：
@@ -77,5 +77,5 @@ ARP 解析 DNS 服务器，再发 `example.com` 的 A 查询。若 10 s 内 DHCP
 - [x] `zig build` 退出 0；`elf2image` 两个 flash 段
 - [x] `zig build test` **138/138** 通过
 - [x] 板侧 `dhcp: OFFER` / `dhcp: ACK`，地址 `10.42.0.195`
-- [x] 板侧 `dns: example.com -> 104.20.23.154`
+- [x] 板侧 `dns: example.com -> 172.66.147.243`（ttl=38，归档日志同次运行）
 - [x] 主机 dnsmasq 租约文件出现板子 MAC 与租约 IP

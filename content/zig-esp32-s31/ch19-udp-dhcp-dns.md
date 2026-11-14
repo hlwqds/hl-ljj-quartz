@@ -750,7 +750,7 @@ DHCP（DISCOVER→UDP→分派→OFFER→ACK→T1 续租）与 DNS（查询→�
 ## 19.17 还不做的事与下一章
 
 本章交付的是“能问到地址、能解析名字”的最小闭环。**该闭环已由联调工程
-在真实链路上验证（2026-11-14）**：`ch19-dhcp-dns-emac-lab` 用 ch17 的
+在真实链路上验证（2026-11-15）**：`ch19-dhcp-dns-emac-lab` 用 ch17 的
 EMAC 跑通 DHCP DISCOVER/OFFER/REQUEST/ACK（租约 `10.42.0.195`）与
 `example.com` 的 A 查询；日志见 `../logs/ch19-dhcp-dns.log`。
 
