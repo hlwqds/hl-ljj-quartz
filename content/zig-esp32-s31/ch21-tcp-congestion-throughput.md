@@ -39,7 +39,8 @@ tags: [zig, esp32-s31, riscv, tcp, congestion-control, aimd, bdp, series]
 >    同一份控制律接到 ch17 的 EMAC 与 ch20 的 `tcp.Conn`（多段在途）上，板侧发
 >    64 KiB、主机逐字节校验。实测 `cwnd` 1 → 45 MSS、`srtt` 3.1 ms、吞吐
 >    1.87 MB/s（板侧计时），日志 `logs/ch21-cwnd.log` 与 `logs/ch21-cwnd-host.log`。
->    丢包恢复（第 7 条）也已实测：见 §21.11.2 末段与 `logs/ch21-cwnd-loss.log`。
+>    丢包恢复（第 7 条）也已实测：见 §21.11.2 末段与 `logs/ch21-cwnd-loss.log`；
+>    吞吐归因的原始计数器行在 `logs/ch21-cwnd-cost.log`。
 >
 > 板侧自检（`logs/ch21-boot.log`，`checks: passed=10 failed=0`）跑的是同一份控制律
 > 与同一份仿真器，它证明的是“代码在 rv32 上跑得完、结论一致”，不是链路性能。
@@ -1072,6 +1073,16 @@ ch20 的 20.12.1 表格把“拥塞控制 / 收发窗口管理 / 窗口缩放 / 
 | 接收端延迟 ACK                  | 关/开 `TCP_QUICKACK`：33.13 vs 32.96 ms                                               | 否   |
 | 计时窗口里混进了启动日志的 UART | 打点挪到第一段数据发出之后：`elapsed_us` 35.6 ms 不变                                 | 否   |
 | 板侧每帧 CPU 成本               | **计时计数器**：build 102 + fill 183 + cksum 126 + tx 14 ≈ **425 µs/段**              | 是   |
+
+原始计数器行（`logs/ch21-cwnd-cost.log`）：
+
+```text
+ch21: complete bytes=65536 elapsed_us=35686 throughput_Bps=1836462 cwnd=46720 ssthresh=65536 srtt=2189us samples=10 fast_retx=0 timeouts=0
+ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fill_us=8241 cksum_us=6423
+```
+
+吞吐 1.84–1.89 MB/s 的三次运行分别在 `logs/ch21-cwnd.log`、`logs/ch21-cwnd-slots32.log`、
+`logs/ch21-cwnd-cost.log`。
 
 关键数字：一帧 1514 B 在 1 GbE 上只需 **12 µs**，而板侧为它花了 **425 µs 的 CPU**
 （图案逐字节现算 183 µs、逐字节求校验和 126 µs、`buildTestFrame` 的整帧拷贝 102 µs，
