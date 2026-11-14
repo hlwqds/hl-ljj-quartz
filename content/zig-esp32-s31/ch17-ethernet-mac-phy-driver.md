@@ -42,7 +42,7 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > 静态部分全部验证过：交叉编译退出 0、`elf2image` 两个 flash 段、`zig build test`
 > 的 21 个主机侧用例全绿、`bash -n tools/flash.sh` 退出 0。
 >
-> **已上板六轮（2026-11-13/14，CoreBoard-1）**。前五轮卡在两个自己造成的误判上：
+> **已上板七轮（2026-11-13/14，CoreBoard-1）**。前五轮卡在两个自己造成的误判上：
 > MDC/MDIO 用了 IDF 表里的占位脚 GPIO20/21（本板实际是 GPIO5/6），以及
 > “MPLL 一定按 500 MHz 运行”的假设（实测 `CAL_END` 恒 0）。第五轮把两者都纠正：
 >
@@ -78,10 +78,20 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > rx: frames=2 errs=0 timeouts=9 status=0x00664405
 > ```
 >
-> TX 与 RX 均通；ARP/ICMP 与 ping 留到第 18 章。
+> **最后一个坑（第七轮，2026-11-14）**：APM 修好后 DMA 立刻完成，但主机一帧也
+> 收不到。对照官方 `examples/ethernet/basic`：它在 PHY 复位后用 MDIO 扩展寄存器
+> 写 EXT `0xA001` bit8（`rxc_dly_en`）与 EXT `0xA003` 低字节 `0xDD`
+> （TX delay 1000M/100M 各 13 步，约 1.95 ns）。我们的 MDIO 事务顺序写反了
+> （先写地址再写数据；IDF 是先写数据、再写“地址+write+busy”），扩展寄存器
+> 读回一直是 `0`/`0x1c8d` 之类的假值，延迟配置从未生效。改成 IDF 顺序并补
+> `emac.yt8531RgmiiInit()` 后读回 `A001=0x8100`、`A003 0x00f1→0x00dd`，
+> 主机 `enp0s31f6.rx_packets` 从 0 变 1——线上 TX 打通。
+>
+> TX 与 RX 均通（含线上帧）；ARP/ICMP 与 ping 留到第 18 章。
 >
 > 原始输出见 `../logs/ch17e-boot.log`（时钟/MDIO）、`../logs/ch17s-linkup.log`（link）、
-> `../logs/ch17t-apm.log`（本轮），六轮排查链见 `../BRINGUP-2026-11-12.md`。
+> `../logs/ch17t-apm.log`（APM）、`../logs/ch17t-yt8531.log`（线上 TX），
+> 七轮排查链见 `../BRINGUP-2026-11-12.md`。
 > 凡是没被这些读数覆盖的地方，本章给的是**判据**，不是结论。
 
 ---
@@ -720,6 +730,30 @@ CPU 看到 `OWN=1`，DMA 却始终不取描述符（无 bus error），表现为
 上下文做这件事；二级 bootloader 的 `bootloader_mem.c` 里这段被
 `#if !BOOTLOADER_BUILD` 排除，所以裸机必须自己关。`FUNC_CTRL` 不是 TEE/REE 的隔离边界：IDF 关掉它后，用 master sec mode 与 region 属性承担隔离；裸机没有 TEE，写 0 不损失实际隔离。
 
+### 第二个坑：YT8531 的 RGMII TX/RX 延迟
+
+APM 修好后 `TDES0.OWN` 能清、`err=0`，但主机侧仍然一帧都收不到。对照官方
+`examples/ethernet/basic` 才定位到 PHY 侧：
+
+- 复位后要重新使能自协商（本驱动 `stageLink` 已做 restart）；
+- EXT `0xA001` bit8 = `rxc_dly_en`（RX 约 2 ns 粗延迟）；
+- EXT `0xA003` 低字节 = `0xDD`：`tx_delay_sel=13`、`tx_delay_sel_fe=13`
+  （1000M/100M 各约 1.95 ns）。
+
+更隐蔽的是 **MDIO 事务顺序**。本驱动原先“先写地址（busy=0）→写数据→
+置 busy”，IDF 的顺序是“先写 GMIIDATA→写地址+write+busy”。前者让
+`0x1e/0x1f` 扩展寄存器读回随机值（`0x0000`/`0x1c8d`），延迟写入从未生效。
+改成 IDF 顺序后，读回稳定为 `A001=0x8100`、`A003 0x00f1→0x00dd`：
+
+```text
+yt8531: a000=0x0000 chip 0x8100->0x8100 rgmii 0x00f1->0x00dd
+tx: done in 16us des0=0x70100000 err=0x00000000 status=0x00660405
+rx: frames=1 errs=0 timeouts=10 status=0x00664405
+```
+
+同一份 `app.bin` 烧录后，主机 `enp0s31f6.rx_packets` 从 0 变 1，
+这是“帧真的上线”而不是“DMA 完成”的证据。
+
 `fence rw, rw` 在 Zig 0.17 里没有内建指令（`@fence` 已删除），只能内联汇编
 （`src/hw.zig`）：
 
@@ -920,13 +954,13 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 
 ## 17.11 已完成与下一章
 
-本章交付的是“能证明硬件活着”的最小闭环。第六轮结束时，**驱动层**闭环已经闭合：
+本章交付的是“能证明硬件活着”的最小闭环。第七轮结束时，**驱动层与线上 TX** 都已闭合：
 
 - ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
 - ✅ 自协商可跑通（restart 后 link=1、an_done=1、ANLPAR=0xcde1、SSR=0xbc00/0xbc40）
 - ✅ APLL 按 125 MHz 配置（`cal_end=1`）、TXC/RXC pad 上有高速时钟、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
-- ✅ **发一帧**：`tx: done in 14us`、`des0=0x70100000`、`err=0`
+- ✅ **发一帧**：`tx: done in 16us`、`des0=0x70100000`、`err=0`；修复 YT8531 延迟后主机 `rx_packets` 0→1
 - ✅ **收一帧**：RX 环收到 2 帧 IPv6 组播（94 B，`err=0`）
 - ❌ **不做 ARP/ICMP**：所以**不能 ping**
 - ❌ 不做多播/哈希过滤表（`MACFF` 现在全通）
@@ -939,15 +973,12 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 “重挂 OWN 前要不要拷贝”就是那个抽象的第一个决策点。
 
 **验收口径要说清楚**：本章的验收是「PHY ID 读通 + 一帧能发 + 一帧能收」，
-三条在**驱动层**均已成立（PHY 应答、描述符被 DMA 消费、RX 环进帧）；「ping 通」
-是 18 章的验收，不在本章范围内。
+三条均已成立；「一帧能发」现在有**线上证据**：修复 YT8531 延迟后，
+主机 `enp0s31f6.rx_packets` 从 0 变 1。「ping 通」仍是 18 章的验收。
 
-**证据边界**：「发一帧」的证据止于 DMA/MAC 完成（OWN 被清、`err=0`），
-没有做外部抓包确认帧已上线——RX 侧收到主机 NIC 的 IPv6 组播，只说明两者同 L2。
-后续对照：IDF v6.1 的 `esp_eth` + Espressif 官方 `yt8531` 驱动在同一板/线/主机上
-link up、20 次 `esp_eth_transmit()` 全部 `ESP_OK`，主机 `rx_packets` 仍为 0；
-因此这不是本章驱动的初始化差异，剩余问题在板级 TX/MDI 或主机接收侧
-（见 `practice/zig-esp32-s31/BRINGUP-2026-11-12.md` 与 `logs/ch17-idf-ab.log`）。
+**证据边界**：线上证据是主机 NIC 的 `rx_packets` 计数（帧到达了主机），
+不是抓包内容；RX 侧收到的 IPv6 组播只说明两者同 L2。官方
+`examples/ethernet/basic` 的 YT8531 专用初始化是定位这一步的关键参考。
 
 ---
 

@@ -2,7 +2,7 @@
 
 > 所属章节：[[ch17-ethernet-mac-phy-driver|第十七章：以太网 MAC/PHY 驱动]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!success] 验证状态：**已上板六轮（2026-11-14）**，TX/RX 在驱动层闭环（DMA/MAC）；线上 TX 尚未观察到帧。
+> [!success] 验证状态：**已上板七轮（2026-11-14）**，TX/RX 闭环（含线上 TX：主机 `rx_packets` 0→1）。
 > 第五轮纠正了引脚与时钟（PHY 应答、125 MHz ref clock、link 建立）；
 > 第六轮找到 DMA 不取描述符的根因——**APM 控制过滤器**（`FUNC_CTRL`）。
 > 原始输出：`../logs/ch17e-boot.log`（时钟/MDIO）、`../logs/ch17s-linkup.log`（link）、
@@ -24,7 +24,7 @@
 > ```
 >
 > **本轮通过**：TX 一帧（OWN 约 15 µs 内被清、err=0）、RX 两帧（94 B IPv6 组播、err=0）。
-> **边界**：TX 证据止于 DMA/MAC 完成；MAC 内部回环可通，但主机侧未观察到线上帧。
+> **边界**：TX 证据包含线上：修复 YT8531 RGMII 延迟后，主机 `rx_packets` 0→1；日志 `../logs/ch17t-yt8531.log`。
 > 前几轮的 MDIO/PHY ID、APLL 125 MHz、SWR 自清、TXC/RXC 翻转、link（1000M/full）保持通过。
 >
 > 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 21/21、
@@ -40,9 +40,10 @@
 | 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7                            |
 | 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **部分通过**：20 k 采样翻转 10001 次（高速时钟；精确频率/占空比需示波器）   |
 | 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **通过**：restart 后 link=1、ANLPAR=0xcde1、SSR=0xbc00/0xbc40（1000M/full） |
-| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **通过**：`tx: done in 14us`、`err=0`                                       |
-| 8   | 收包         | 插网线后 RX 至少进一包                               | **通过**：2 帧 94 B IPv6 组播，`errs=0`                                     |
-| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（18 章范围）                                                     |
+| 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **通过**：`tx: done in 16us`、`err=0`                                       |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **通过**：RX 环进 IPv6 组播帧，`errs=0`                                     |
+| 9   | 线上 TX      | 主机 `rx_packets` 因本工程广播帧增长                 | **通过**：修复 YT8531 延迟后 0→1（`ch17t-yt8531.log`）                      |
+| 10  | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（18 章范围）                                                     |
 
 ## 目的
 

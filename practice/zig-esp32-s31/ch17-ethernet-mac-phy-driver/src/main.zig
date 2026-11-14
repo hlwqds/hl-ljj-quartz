@@ -455,6 +455,10 @@ pub export fn main() noreturn {
     }
     stagePins(pins.default_mdc, pins.default_mdio);
     const snap = stageMdio();
+    const yt = emac.yt8531RgmiiInit();
+    log.line("yt8531: a000=0x{x:0>4} chip 0x{x:0>4}->0x{x:0>4} rgmii 0x{x:0>4}->0x{x:0>4}", .{
+        yt.a000, yt.chip0, yt.chip1, yt.cfg0, yt.cfg1,
+    });
     stageLink();
     const snap2 = emac.readPhy(0, mdio_timeout_us) catch snap;
     stageMac(snap2);
