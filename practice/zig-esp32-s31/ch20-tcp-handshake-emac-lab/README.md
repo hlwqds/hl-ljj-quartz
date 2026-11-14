@@ -66,8 +66,19 @@ sudo iptables -I OUTPUT 1 -o enp0s31f6 -p tcp --sport 9000 --dport 40000 \
 ## 复现
 
 ```bash
-# 主机：任选一个监听器（实测用 accept 后打印对端的脚本）
-python3 -m http.server 9000            # 或 nc -l 9000
+# 主机：accept 后读一次再关闭（下面这个就是实测用的脚本）
+#   握手判据用任何监听器都行；TIME_WAIT 判据要求对端也发 FIN，
+#   所以监听器必须在对端 FIN 后关闭连接。
+python3 - <<'PY'
+import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("0.0.0.0", 9000)); s.listen(1)
+c, a = s.accept(); print("accepted", a, flush=True)
+c.settimeout(2)
+try: print("recv", c.recv(64).hex(), flush=True)
+except Exception as e: print("recv-timeout", e, flush=True)
+c.close()
+PY
 
 cd practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab
 env -u LD_LIBRARY_PATH zig build \
@@ -79,6 +90,11 @@ python -m esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 16MB \
 sh tools/flash.sh /dev/ttyUSB1
 ```
 
+> [!note] 抓串口的时间预算
+> 板子 ESTABLISHED 后 200 ms 发 FIN，对端随后 FIN → `TIME_WAIT` 起算 60 s。
+> 只抓 8 s 只能看到握手；要看到 `tcp: TIME_WAIT expired -> CLOSED` 得抓 ≥65 s
+> （本轮实测 72 s，`TIME_WAIT` 在 +4.2 s 进入、+64.3 s 退出）。
+
 ## 做什么 / 不做什么
 
 - 板侧流程：静态 IP → ARP 解析主机 MAC → `conn.activeOpen` 发 SYN（MSS=1460）→
@@ -88,8 +104,9 @@ sh tools/flash.sh /dev/ttyUSB1
   所以丢掉一个 SYN-ACK 会在 1.00 s 后用同一 ISS 重发。
 - `main.zig` 只做三件事：把 `tcp.Action` 编成以太网帧、喂进来的段给
   `conn.onSegment`、打印状态迁移。状态机、序列号、RTO 全在 `tcp.zig`。
-- 不传应用数据、不做窗口管理/SACK/拥塞控制；TIME_WAIT 用注入的 `now_us`
-  判定，不真睡 60 秒（板子是真的在等的，只是不阻塞）。
+- 不传应用数据、不做窗口管理/SACK/拥塞控制。`Conn` 自己不阻塞：2MSL 到期是拿
+  传入的 `now_us` 判的；但板子主循环实打实轮询了 60.12 s（日志里的间隔就是真实
+  等待时间，不是把 60 秒“算”出来的）。
 - 链路层是 ch17 驱动快照（APM、YT8531 RGMII delay、IDF MDIO 顺序），
   首帧前保留 1 s 去竞争等待。
 

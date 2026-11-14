@@ -66,8 +66,19 @@
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 复现</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 主机：任选一个监听器（实测用 accept 后打印对端的脚本）</span></span>
-<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python3</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -m</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> http.server</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 9000</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">            # 或 nc -l 9000</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 主机：accept 后读一次再关闭（下面这个就是实测用的脚本）</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#   握手判据用任何监听器都行；TIME_WAIT 判据要求对端也发 FIN，</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#   所以监听器必须在对端 FIN 后关闭连接。</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python3</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> -</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">'PY'</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">import socket</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">s.bind(("0.0.0.0", 9000)); s.listen(1)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">c, a = s.accept(); print("accepted", a, flush=True)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">c.settimeout(2)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">try: print("recv", c.recv(64).hex(), flush=True)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">except Exception as e: print("recv-timeout", e, flush=True)</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">c.close()</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">PY</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">cd</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab</span></span>
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">env</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -u</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> LD_LIBRARY_PATH</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> zig</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> build</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
@@ -79,6 +90,11 @@
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sh</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/flash.sh</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> /dev/ttyUSB1</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> [</span><span style="--shiki-light:#032F62;--shiki-light-text-decoration:underline;--shiki-dark:#DBEDFF;--shiki-dark-text-decoration:underline">!note</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">] 抓串口的时间预算</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 板子 ESTABLISHED 后 200 ms 发 FIN，对端随后 FIN → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`TIME_WAIT`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 起算 60 s。</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 只抓 8 s 只能看到握手；要看到 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tcp: TIME_WAIT expired -> CLOSED`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 得抓 ≥65 s</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> （本轮实测 72 s，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`TIME_WAIT`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 在 +4.2 s 进入、+64.3 s 退出）。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 做什么 / 不做什么</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 板侧流程：静态 IP → ARP 解析主机 MAC → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`conn.activeOpen`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 发 SYN（MSS=1460）→</span></span>
@@ -88,8 +104,9 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  所以丢掉一个 SYN-ACK 会在 1.00 s 后用同一 ISS 重发。</span></span>
 <span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> `main.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 只做三件事：把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tcp.Action`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 编成以太网帧、喂进来的段给</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  `conn.onSegment`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、打印状态迁移。状态机、序列号、RTO 全在 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tcp.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
-<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 不传应用数据、不做窗口管理/SACK/拥塞控制；TIME_WAIT 用注入的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`now_us`</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  判定，不真睡 60 秒（板子是真的在等的，只是不阻塞）。</span></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 不传应用数据、不做窗口管理/SACK/拥塞控制。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Conn`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 自己不阻塞：2MSL 到期是拿</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  传入的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`now_us`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 判的；但板子主循环实打实轮询了 60.12 s（日志里的间隔就是真实</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  等待时间，不是把 60 秒“算”出来的）。</span></span>
 <span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 链路层是 ch17 驱动快照（APM、YT8531 RGMII delay、IDF MDIO 顺序），</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  首帧前保留 1 s 去竞争等待。</span></span>
 <span class="line"></span>
