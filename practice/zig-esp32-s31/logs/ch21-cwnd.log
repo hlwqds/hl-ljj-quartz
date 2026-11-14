@@ -1,0 +1,88 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=04a10h ( 18960) map
+I (93) esp_image: segment 1: paddr=00014a38 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=00014aac vaddr=2f000070 size=000e0h (   224) load
+I (104) esp_image: segment 3: paddr=00014b94 vaddr=00000000 size=0b484h ( 46212) 
+I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01220h (  4640) map
+I (122) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+arp: host mac learned
+arp: host mac learned
+arp: host mac learned
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+tcp: state=ESTABLISHED
+ch21: complete bytes=65536 elapsed_us=35033 throughput_Bps=1870693 cwnd=66996 ssthresh=65536 srtt=3113us samples=31 fast_retx=0 timeouts=0
+ch21: ack acked=1460 cwnd=2920(2MSS) ssthresh=65536 srtt=0us inflight=0
+ch21: ack acked=2920 cwnd=4380(3MSS) ssthresh=65536 srtt=0us inflight=1460
+ch21: ack acked=4380 cwnd=5840(4MSS) ssthresh=65536 srtt=0us inflight=2920
+ch21: ack acked=5840 cwnd=7300(5MSS) ssthresh=65536 srtt=148us inflight=4380
+ch21: ack acked=7300 cwnd=8760(6MSS) ssthresh=65536 srtt=277us inflight=5840
+ch21: ack acked=8760 cwnd=10220(7MSS) ssthresh=65536 srtt=538us inflight=7300
+ch21: ack acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=766us inflight=8760
+ch21: ack acked=11680 cwnd=13140(9MSS) ssthresh=65536 srtt=1114us inflight=10220
+ch21: ack acked=13140 cwnd=14600(10MSS) ssthresh=65536 srtt=1418us inflight=10220
+ch21: ack acked=16060 cwnd=17520(12MSS) ssthresh=65536 srtt=1832us inflight=8760
+ch21: ack acked=18980 cwnd=20440(14MSS) ssthresh=65536 srtt=2123us inflight=8760
+ch21: ack acked=21900 cwnd=23360(16MSS) ssthresh=65536 srtt=2306us inflight=8760
+ch21: ack acked=23360 cwnd=24820(17MSS) ssthresh=65536 srtt=2466us inflight=10220
+ch21: ack acked=24820 cwnd=26280(18MSS) ssthresh=65536 srtt=2606us inflight=10220
+ch21: ack acked=27740 cwnd=29200(20MSS) ssthresh=65536 srtt=2800us inflight=8760
+ch21: ack acked=30660 cwnd=32120(22MSS) ssthresh=65536 srtt=2970us inflight=8760
+ch21: ack acked=33580 cwnd=35040(24MSS) ssthresh=65536 srtt=3047us inflight=8760
+ch21: ack acked=35040 cwnd=36500(25MSS) ssthresh=65536 srtt=3114us inflight=10220
+ch21: ack acked=36500 cwnd=37960(26MSS) ssthresh=65536 srtt=3173us inflight=10220
+ch21: ack acked=39420 cwnd=40880(28MSS) ssthresh=65536 srtt=3296us inflight=8760
+ch21: ack acked=42340 cwnd=43800(30MSS) ssthresh=65536 srtt=3404us inflight=8760
+ch21: ack acked=45260 cwnd=46720(32MSS) ssthresh=65536 srtt=3427us inflight=8760
+ch21: ack acked=46720 cwnd=48180(33MSS) ssthresh=65536 srtt=3447us inflight=10220
+ch21: ack acked=48180 cwnd=49640(34MSS) ssthresh=65536 srtt=3464us inflight=10220
+ch21: ack acked=51100 cwnd=52560(36MSS) ssthresh=65536 srtt=3551us inflight=8760
+ch21: ack acked=54020 cwnd=55480(38MSS) ssthresh=65536 srtt=3627us inflight=8760
+ch21: ack acked=56940 cwnd=58400(40MSS) ssthresh=65536 srtt=3622us inflight=8596
+ch21: ack acked=58400 cwnd=59860(41MSS) ssthresh=65536 srtt=3617us inflight=7136
+ch21: ack acked=59860 cwnd=61320(42MSS) ssthresh=65536 srtt=3605us inflight=5676
+ch21: ack acked=62780 cwnd=64240(44MSS) ssthresh=65536 srtt=3524us inflight=2756
+ch21: ack acked=65536 cwnd=66996(45MSS) ssthresh=65536 srtt=3381us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_1
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=267672
+
+# [host-side annotation: NOT device output]
+# capture: /dev/ttyUSB1 115200, 14 s window, +t relative to RTS reset
+# cwnd trace is buffered in RAM and dumped AFTER the transfer: a per-ACK
+# serial line costs ~7.9 ms at 115200 8N1 (90 B), which dominated the
+# measurement (see logs/ch21-cwnd-uart-blocking.log for the before run).
+# board: complete bytes=65536 elapsed_us=35033 throughput_Bps=1870693
+#        cwnd=66996 ssthresh=65536 srtt=3113us samples=31 fast_retx=0 timeouts=0
+# host : done bytes=65536 elapsed_ms=27.55 bps=2379155 mismatches=0 verdict=pass
+# path RTT for comparison: ping -s 1000 = 0.689/0.737/0.785 ms (logs/ch18-ping-host.txt)

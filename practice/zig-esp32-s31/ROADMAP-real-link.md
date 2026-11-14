@@ -25,6 +25,11 @@ iptables `pkts` 计数），没有一条只靠主机单测。当前进度在 **R
 | R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        |
 | R2.4  | ch24 MQTT 连接 / OTA 下载写 flash   | R2.3 + ch09 |
 
+**进度（2026-11-15）**：第一步已完成——`s31-firmware` 的 `net-tcp` 落地有界多段在途
+（8 槽队列、只重传队首、Karn 按 flight 复位、主机用例 27→32，板级 `net` profile
+`net_tcp` 11/11）；`ch21-cwnd-emac-lab` 已完成真链路数据面：64 KiB、`mismatches=0`、
+`cwnd` 1→45 MSS、板侧 1.87 MB/s（`logs/ch21-cwnd.log`）。剩下 R2.1b（注入丢包看锯齿）。
+
 ### R2.1a 的硬前置：`Conn` 现在是单段模型
 
 `tcp.Conn` 只有一个 `unacked_len` 和一个计时器，cwnd 想长过 1 MSS 就必须先有

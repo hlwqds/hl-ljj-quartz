@@ -31,22 +31,20 @@ tags: [zig, esp32-s31, riscv, tcp, congestion-control, aimd, bdp, series]
 
 > [!warning] 本章的证据边界（重要）
 >
-> 本章**没有真实链路**。ch17 的以太网驱动已闭环（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做，
-> 因此本章不可能、也不允许给出任何“板子吞吐 X KB/s”“ping 通之后跑出
-> 多少 Mbit/s”的结论。
+> 本章有**两类证据**，不能混着用：
 >
-> 本章的全部数字只有两种来源：
+> 1. **主机侧确定性仿真**（`src/sim.zig`）：固定链路参数、固定种子、无交叉流量。
+>    文中所有 `字节/tick`、`段/RTT`、曲线采样都标注为 **仿真数值（非真链路）**；
+> 2. **真链路实测**（2026-11-15，`practice/zig-esp32-s31/ch21-cwnd-emac-lab`）：
+>    同一份控制律接到 ch17 的 EMAC 与 ch20 的 `tcp.Conn`（多段在途）上，板侧发
+>    64 KiB、主机逐字节校验。实测 `cwnd` 1 → 45 MSS、`srtt` 3.1 ms、吞吐
+>    1.87 MB/s（板侧计时），日志 `logs/ch21-cwnd.log` 与 `logs/ch21-cwnd-host.log`。
+>    **丢包恢复（§21.11.1 第 7 条）仍未上真链路**，见 R2.1b。
 >
-> 1. **主机侧确定性仿真**（`src/sim.zig`）：固定链路参数、固定种子、
->    无交叉流量。文中所有 `字节/tick`、`段/RTT`、曲线采样都标注为
->    **仿真数值（非真链路）**；
-> 2. **板侧自检的判据读数**（`practice/zig-esp32-s31/logs/ch21-boot.log`）：
->    `checks: passed=10 failed=0 total=10` 与 `main: verdict=pass`。
->    板子跑的是**同一份控制律 + 同一份仿真器**，所以它证明的是
->    “代码在 rv32 上跑得完、结论一致”，不是“链路跑得快”。
+> 板侧自检（`logs/ch21-boot.log`，`checks: passed=10 failed=0`）跑的是同一份控制律
 >
-> 真链路吞吐曲线要等 ch18 的 ARP/ICMP 联调后另做一章的实测；把仿真数字写成实测，
-> 是这类章节最常见的过度承诺。
+> - 同一份仿真器，它证明的是“代码在 rv32 上跑得完、结论一致”，不是链路性能。
+>   把仿真数字写成实测，是这类章节最常见的过度承诺。
 
 ---
 
@@ -997,7 +995,7 @@ lwIP 在 `tcp_in.c` 里用 `num_seg = (pcb->flags & TF_RTO) ? 1 : 2` 限制
 
 ---
 
-## 21.11 边界：真实链路需要 ch17，本章只给控制律与仿真
+## 21.11 边界与真链路实测
 
 把本章交付的东西列清楚，同时把没做的也列清楚：
 
@@ -1043,6 +1041,40 @@ ch20 的 20.12.1 表格把“拥塞控制 / 收发窗口管理 / 窗口缩放 / 
 第 6 步是本章唯一“可以拿来验证仿真”的等式：它不含任何算法假设，
 只是“窗口 / RTT = 速率”。如果实测吞吐远低于这个值，先怀疑应用层没
 把数据喂满（发送缓冲空），再怀疑窗口配置，最后才怀疑算法。
+
+### 21.11.2 真链路实测（2026-11-15）
+
+> [!tip] 实验工程
+> 看实现：[main.zig](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/main.zig)
+> （板侧事件循环 + 数据面）、
+> [sender.zig](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/sender.zig)
+> （图案生成 / ACK 记账 / RTT 记时表）、
+> [cong.zig](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/cong.zig)（控制律快照）、
+> [recv_bulk.py](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/tools/recv_bulk.py)
+> （主机侧逐字节校验）；[完整工程](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/)。
+
+`ch21-cwnd-emac-lab` 把本章的控制律接到真实链路上：板侧 64 KiB 确定性图案，
+在途上限 = `min(cwnd, rwnd)`，下发交给 ch20 的 `Conn`（8 槽有界队列），
+主机用同一公式逐字节校验。
+
+| 判据（§21.11.1）                     | 结果                   | 数值                                                     |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------- |
+| 第 4 条：`cwnd` 从 1 开始增长        | 通过                   | 1460 → 66996（1 → 45 MSS），`ssthresh` 未触发            |
+| 第 5 条：RTT 与 `ping` 同量级        | 通过（同量级，非相等） | 板侧 `srtt` 3.1 ms vs `ping -s 1000` 0.737 ms            |
+| 第 6 条：吞吐 ≈ `min(cwnd,rwnd)/RTT` | 近似（差 2×）          | 实测 1.87 MB/s；按 8 段队列 11.7 KiB / 3.1 ms ≈ 3.8 MB/s |
+| 第 7 条：主动丢包后的锯齿            | **未做**（R2.1b）      | —                                                        |
+
+第 6 条的偏差本身是结论：`cwnd` 涨到了 45 MSS，但**在途上限被发送队列的 8 个槽
+（≈11.7 KiB）卡住**，所以吞吐跟的是“队列深度 × MSS / 平均往返”，不是 `cwnd`。
+要让 `cwnd` 成为瓶颈，得把队列深度提上去或加 pacing——这正是下一步。
+
+两个坑都写进了 lab 的 README，因为它们的症状都像“代码坏了”：
+
+1. **热路径上的串口打印会变成被测对象**：每 ACK 一行（90 B @115200 ≈ 7.9 ms）
+   把总耗时从 35 ms 拖到 269 ms，`srtt` 从 985 µs 涨到 33 ms——那是 UART 排队，
+   不是网络。把曲线攒在 RAM、传完再 dump 后，同一镜像吞吐 243 KB/s → 1.87 MB/s。
+2. **同一四元组的 `TIME_WAIT` 残留**会让新 SYN 只收到 challenge ACK，板侧表现
+   为连续 `rto`、主机 `accept()` 不返回；接收端改 RST 关闭即可重复运行。
 
 ---
 
@@ -1123,7 +1155,7 @@ lwIP（路径相对 `~/esp/esp-idf/`），行号逐条 grep 过。
 
 未闭环（不代填）：
 
-- [ ] 真链路吞吐/时延曲线：需 ch17（已闭环）+ ch18 的 ARP/ICMP 联调
+- [x] 真链路吞吐/时延曲线：`ch21-cwnd-emac-lab`（64 KiB、`mismatches=0`，`logs/ch21-cwnd.log`）
 - [ ] ch20 状态机 + 本章控制律合体后的丢包恢复实测
 - [ ] 接收窗口缩放（`LWIP_WND_SCALE`）在真链路上的协商与效果
 - [ ] SACK / NewReno 的多洞恢复（本章只实现 Reno）

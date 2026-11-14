@@ -1,0 +1,141 @@
+# ch21-cwnd-emac-lab：EMAC 上的真实数据面与 cwnd 曲线
+
+> 所属章节：[[ch21-tcp-congestion-throughput|第二十一章：TCP 拥塞控制与吞吐]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
+
+> [!success] 验证状态：**已上板（2026-11-15）**。板侧发 64 KiB 确定性图案，主机逐字节校验通过
+> （`mismatches=0`），串口在传完后打出 `cwnd` 从 1 MSS 涨到 45 MSS 的曲线。
+>
+> ```text
+> ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+> ch21: complete bytes=65536 elapsed_us=35033 throughput_Bps=1870693 cwnd=66996 ssthresh=65536 srtt=3113us samples=31 fast_retx=0 timeouts=0
+> ch21: ack acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=766us inflight=8760
+> ```
+>
+> 主机侧：
+>
+> ```text
+> accepted ('10.42.0.240', 40000)
+> done bytes=65536 expected=65536 elapsed_ms=27.55 bps=2379155 mismatches=0 first_bad=none
+> verdict=pass
+> ```
+>
+> 日志：`../logs/ch21-cwnd.log`、`../logs/ch21-cwnd-host.log`；
+> 对照组（每 ACK 直接写串口）见 `../logs/ch21-cwnd-uart-blocking.log`。
+
+## 拓扑
+
+| 端               | 地址             | 说明                               |
+| ---------------- | ---------------- | ---------------------------------- |
+| 主机 `enp0s31f6` | `10.42.0.1/24`   | `tools/recv_bulk.py` 监听 TCP 9000 |
+| 板子             | `10.42.0.240/24` | 静态地址，MAC `02:00:00:00:21:01`  |
+
+NixOS `nixos-fw` 默认丢弃入站 TCP；测试前临时放行（测试后删除）：
+
+```bash
+sudo iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 9000 -j ACCEPT
+# 测试结束：
+# sudo iptables -D INPUT -i enp0s31f6 -p tcp --dport 9000 -j ACCEPT
+```
+
+## 复现
+
+```bash
+# 主机：接收 + 逐字节校验（关掉延迟 ACK，见下文“延迟 ACK 的坑”）
+cd practice/zig-esp32-s31/ch21-cwnd-emac-lab
+python3 -u tools/recv_bulk.py > /tmp/ch21-host.log 2>&1 &
+
+env -u LD_LIBRARY_PATH zig build \
+  -Dtarget=riscv32-freestanding-eabihf \
+  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
+. /tmp/idfenv.sh
+python -m esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 16MB \
+  --flash-freq 80m -o zig-out/bin/app.bin zig-out/bin/app.elf
+sh tools/flash.sh /dev/ttyUSB1        # 需要一个 IDF 构建产物：idf-bootstrap/build/
+```
+
+镜像里的 `app_desc` 是 `ch21-cwnd-emac-lab` / `ch21-cwnd`，与 ch20 的 lab 不同
+（`esptool image-info` 可核对）；两个 lab 的 bootloader/分区表相同，所以
+`idf-bootstrap/build/` 可以从 ch20 的 lab 复制（它是 gitignore 的生成物）。
+
+## 做什么 / 不做什么
+
+- 板侧流程：ARP → `conn.activeOpen` 握手 → 从 `Conn.sendData` **逐段取号**、
+  按 `offset = seq - first_seq` 现算图案发出去 → 收 ACK 后 `cong.Cwnd.onAck`
+  增长窗口 → 全部确认后发 FIN 并立即 `halt`。
+- 在途上限有两层：`cong.Cwnd.inFlightLimit(rwnd)`（`min(cwnd, rwnd)`），
+  以及 `Conn` 自己的 8 槽发送队列（≈ 11.7 KiB）。**队满不是 cwnd 到了**，
+  两层的日志都在（`cwnd` 与 `inflight` 分开打）。
+- 载荷**不落 RAM**：`sender.pattern(offset)` 现算，重传时按同一个 `seq` 回到同一个
+  offset，字节天然一致；主机侧用同一公式逐字节校验，错位/重复/漏发都会被抓到。
+- 不做：SACK、窗口缩放、pacing、Nagle；不验 TIME_WAIT（那是 ch20 的判据，
+  这里发完 FIN 就 `halt`）。
+
+## 串口每行怎么读
+
+```text
+ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inflight=<字节> acked=<字节>
+```
+
+- `cwnd` 是 `cong.Cwnd` 算出来的**字节**窗口；`(N MSS)` 只是给读者的段数视图。
+- `inflight` 是 `Conn.flightSize()`（已发未确认的**载荷**字节，不含 SYN/FIN）。
+- `srtt` 来自 `Conn.sampleRtt`：只有 ACK 正好覆盖某段**段尾**时才取样，
+  且 Karn 会拒绝重传过的段。段内部分确认不取样。
+
+## 热路径上的串口打印会把 RTT 与吞吐一起毁掉
+
+第一版在每个 ACK 里直接 `log.line`。问题是 **115200 8N1 下一行 ≈90 B ≈ 7.9 ms**，
+44 行 ≈ 350 ms，与实测总耗时同量级；更糟的是它把“ACK 到达 → 处理下一个 ACK”
+的间隔顶开，`srtt` 从 985 µs 一路涨到 33 ms——**那 33 ms 是 UART 排队延迟，不是网络 RTT**
+（路径 RTT 有独立证据：`ping -s 1000` 平均 0.737 ms，见 `../logs/ch18-ping-host.txt`）。
+
+改成“曲线先写 RAM（`trace[96]`）、`complete` 之后再 dump”后，同一镜像：
+
+| 指标                      | 每 ACK 直接写串口 | 先攒内存再 dump | 变化           |
+| ------------------------- | ----------------- | --------------- | -------------- |
+| 板侧 `elapsed_us`         | 269203            | 35033           | 7.7× 更快      |
+| 板侧 `throughput_Bps`     | 243444            | 1870693         | 7.7×           |
+| 主机 `elapsed_ms` / `bps` | 220.79 / 296826   | 27.55 / 2379155 | 8.0×           |
+| `srtt`（末值）            | 32962 µs          | 3113 µs         | 回到毫秒级     |
+| 内容校验                  | `mismatches=0`    | `mismatches=0`  | 数据面两轮都对 |
+
+结论：**测量路径上的 I/O 会变成被测对象本身**。这条比任何算法细节都值得写进章节——
+把 `cwnd` 曲线打成 44 行日志看着很直观，但它测的是串口。
+
+## 两个会让人误判成“代码坏了”的环境坑
+
+- **同一四元组的 TIME_WAIT 残留**：板子固定用 `10.42.0.240:40000 → 10.42.0.1:9000`，
+  上一轮在主机侧留下的 `TIME_WAIT`/`LAST-ACK` 会让新 SYN 只收到 challenge ACK，
+  现象是板侧连着重传 `ch21: rto seq=0x20262222`、主机 `accept()` 不返回——
+  看起来像 RTO 或握手代码坏了。`tools/recv_bulk.py` 现在用 `SO_LINGER{1,0}`（RST）
+  关闭，主机侧不留 `TIME_WAIT`；手工排查时用 `ss -tan | grep 40000` 与
+  `sudo ss -K dst 10.42.0.240 dport = 40000`。
+- **延迟 ACK 与 `TCP_QUICKACK`**：主机端加 `TCP_QUICKACK` 对本 lab 的 `srtt` 与吞吐
+  没有可测影响（两次运行 33.13 ms vs 32.96 ms）——所以别把“srtt 大”归因到延迟 ACK，
+  先排除测量路径（见上一节）。
+
+## 文件表
+
+| 路径                 | 角色                                       | 代码浏览                                                                   |
+| -------------------- | ------------------------------------------ | -------------------------------------------------------------------------- |
+| `src/main.zig`       | bring-up + 事件循环（Action → 帧）         | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/main.zig)       |
+| `src/sender.zig`     | 发送记账：图案、RTT 表、ACK 增量（纯逻辑） | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/sender.zig)     |
+| `src/cong.zig`       | 拥塞控制律（`net-congestion` 快照）        | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/cong.zig)       |
+| `src/tcp.zig`        | 状态机与多段在途（`net-tcp` 快照）         | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/tcp.zig)        |
+| `src/emac.zig`       | EMAC 驱动（ch17 快照 + `rxPollCopy`）      | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/emac.zig)       |
+| `src/host_tests.zig` | 主机侧单测入口（142 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
+| `tools/recv_bulk.py` | 主机接收端：逐字节校验 + 吞吐              | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/tools/recv_bulk.py) |
+
+`src/tcp.zig` 与 `s31-firmware/components/net-tcp/src/tcp.zig` **逐字节相同**，
+`src/cong.zig` 同 `s31-firmware/components/net-congestion/src/cong.zig`：两个快照都不改一行，
+所以端上的行为和生产组件是同一份实现。
+
+## 验收判据
+
+- [x] `zig build test` **142/142**（驱动 + 协议 + `sender` + `cong`）
+- [x] rv32 交叉编译退出 0；`elf2image` 打印 `Merged 2 ELF sections.`
+- [x] 板侧 `cwnd` 从 1460 涨到 66996（1 → 45 MSS），`ssthresh` 未触发（无丢包）
+- [x] 主机收满 65536 字节且 `mismatches=0`（内容校验，不只是字节数）
+- [x] 板侧 `complete` 行同时给出 `bytes/elapsed_us/throughput_Bps/samples`
+- [x] 排除接收端延迟 ACK：同一镜像关/开 `TCP_QUICKACK` 没有可测差异
+      （235840 vs 243444 B/s、`srtt` 33 ms 持平），所以量级差来自热路径上的 UART 打印
+- [x] 对照实验：把曲线移出热路径后，同一镜像 243 KB/s → 1.87 MB/s、`srtt` 32962 → 3113 µs
