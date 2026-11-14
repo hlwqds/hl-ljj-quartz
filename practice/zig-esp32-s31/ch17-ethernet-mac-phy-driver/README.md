@@ -2,7 +2,7 @@
 
 > 所属章节：[[ch17-ethernet-mac-phy-driver|第十七章：以太网 MAC/PHY 驱动]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!success] 验证状态：**已上板六轮（2026-11-14）**，TX/RX 闭环。
+> [!success] 验证状态：**已上板六轮（2026-11-14）**，TX/RX 在驱动层闭环（DMA/MAC）；线上 TX 尚未观察到帧。
 > 第五轮纠正了引脚与时钟（PHY 应答、125 MHz ref clock、link 建立）；
 > 第六轮找到 DMA 不取描述符的根因——**APM 控制过滤器**（`FUNC_CTRL`）。
 > 原始输出：`../logs/ch17e-boot.log`（时钟/MDIO）、`../logs/ch17s-linkup.log`（link）、
@@ -24,6 +24,7 @@
 > ```
 >
 > **本轮通过**：TX 一帧（OWN 约 15 µs 内被清、err=0）、RX 两帧（94 B IPv6 组播、err=0）。
+> **边界**：TX 证据止于 DMA/MAC 完成；MAC 内部回环可通，但主机侧未观察到线上帧。
 > 前几轮的 MDIO/PHY ID、APLL 125 MHz、SWR 自清、TXC/RXC 翻转、link（1000M/full）保持通过。
 >
 > 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 21/21、
