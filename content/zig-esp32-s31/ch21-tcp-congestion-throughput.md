@@ -42,9 +42,8 @@ tags: [zig, esp32-s31, riscv, tcp, congestion-control, aimd, bdp, series]
 >    丢包恢复（第 7 条）也已实测：见 §21.11.2 末段与 `logs/ch21-cwnd-loss.log`。
 >
 > 板侧自检（`logs/ch21-boot.log`，`checks: passed=10 failed=0`）跑的是同一份控制律
->
-> - 同一份仿真器，它证明的是“代码在 rv32 上跑得完、结论一致”，不是链路性能。
->   把仿真数字写成实测，是这类章节最常见的过度承诺。
+> 与同一份仿真器，它证明的是“代码在 rv32 上跑得完、结论一致”，不是链路性能。
+> 把仿真数字写成实测，是这类章节最常见的过度承诺。
 
 ---
 
