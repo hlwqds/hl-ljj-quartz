@@ -46,7 +46,7 @@ jobs:
         run: bash practice/onvif-labs/components/onvif/test/run.sh
 
       - name: Ensure Quartz builds, check bundle info
-        run: npx quartz build --bundleInfo -d docs
+        run: npx quartz build --bundleInfo
 
   publish-tag:
     if: ${{ github.ref == 'refs/heads/v4' }}
