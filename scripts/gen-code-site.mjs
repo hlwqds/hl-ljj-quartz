@@ -50,7 +50,10 @@ const PROJECT_GLOBS = [
  * 「不做 code-site，章节与 README 改用 GitHub 源链」，所以必须在这里显式排除，
  * 否则下一次 regen 会悄悄发布它，并让套件 README 的「覆盖 ch01–ch27」失真。
  */
-const SKIP_PROJECTS = new Set(["practice/zig-esp32-s31/ch28-bootstrap-power-performance"])
+const SKIP_PROJECTS = new Set([
+  "practice/zig-esp32-s31/ch28-bootstrap-power-performance",
+  "practice/zig-esp32-s31/logs", // 套件级日志目录，不是工程
+])
 
 /** 目录名跳过：精确或前缀通配（build* 命中 build/build_d/build-dbg…） */
 const SKIP_DIRS = [

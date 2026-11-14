@@ -50,8 +50,9 @@ ch17 把比特从差分对搬进了 SRAM，并且在描述符里证明了 `OWN` 
 >   `.bss` 0x3810。
 >
 > **已上板（2026-11-13）**：板侧 13 条判据全部 PASS（`checks: passed=13 failed=0 total=13`），
-> 原始输出见 `../logs/ch18-boot.log`。**ping 通仍不在本章的已验收范围内**：它需要把
-> ch17 的收发包路径接上（ch17 的 TX/RX 已于 2026-11-14 闭环（APM ctrl filter 根因，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），还差 ch18 的 ARP/ICMP 联调），属于 18.11 说的跨工程联调。
+> 原始输出见 `../logs/ch18-boot.log`。**ping 已由联调工程验证（2026-11-14）**：
+> `ch18-ping-emac-lab` 把 ch17 的 EMAC 与本工程的 `ipv4/icmp/arp` 拼起来，主机
+> `ping -c 4 10.42.0.240` 4/4 收到；见 `../logs/ch18-ping.log` 与 18.11。
 
 ---
 
@@ -715,7 +716,16 @@ bash -n tools/flash.sh
 
 这条联调路径的每一步都有判据：ARP 请求是 42 字节的广播帧（14 以太网 +
 28 ARP），正好可以验证"RX 环能进包"；ICMP 回显是 42 字节的单播帧（14 + 20 + 8），
-正好可以验证"TX 环真的发出去了"。**本章不写"整体已通"，因为网卡不在这个工程里。**
+正好可以验证"TX 环真的发出去了"。
+
+**该联调已落地**：`practice/zig-esp32-s31/ch18-ping-emac-lab`（EMAC + ARP/ICMP）
+在板上以 `10.42.0.240/24` 运行，主机 `ping -c 4` **4/4 收到**，
+板侧日志出现 `arp: reply` 与 4 条 `icmp: echo reply`（`logs/ch18-ping.log`）。
+原 `ch18-ipv4-icmp-arp-routing` 工程仍保持"纯逻辑自检、不驱动网卡"的边界，
+两者是不同交付物。
+
+- [站内源码：main.zig](/static/code/#/zig-esp32-s31/ch18-ping-emac-lab/src/main.zig)
+- [完整工程：ch18-ping-emac-lab](/static/code/#/zig-esp32-s31/ch18-ping-emac-lab/README.md)
 
 ### 下一章（ch19）
 
@@ -737,14 +747,14 @@ DHCP 的状态机（INIT → SELECTING → REQUESTING → BOUND → RENEWING →
 写协议章节最容易犯的错，是把"规范这么要求"写成"我测到了"。本章刻意保留
 以下未验证结论，并给出各自的判据：
 
-| 未验证项                  | 为什么不能写结论         | 判据                                            |
-| ------------------------- | ------------------------ | ----------------------------------------------- |
-| 板侧 13 条判据            | **已实测**（2026-11-13） | 串口 `checks: passed=13 failed=0 total=13`      |
-| 分片/重组在 rv32 上的行为 | **已实测**（2026-11-13） | `ipv4 reasm … identical=1`                      |
-| ARP 状态机的真实时序      | 没接网卡、没有 tick      | `arp expire +31s state=stale` + `ip neigh show` |
-| PC 能 ping 通板子         | 需要 ch17 + 本章联调     | `ping` 有回显 + 抓包里 ICMP 0/8 成对            |
-| 跨网段 ping 的 ARP 目标   | 需要真实网关             | 抓包里 ARP 问的是网关 IP，不是目的 IP           |
-| 路径 MTU 1400 的真实链路  | 没有 PPPoE/隧道环境      | 抓包里出现 `type 3 code 4, mtu=1400`            |
+| 未验证项                  | 为什么不能写结论                   | 判据                                             |
+| ------------------------- | ---------------------------------- | ------------------------------------------------ |
+| 板侧 13 条判据            | **已实测**（2026-11-13）           | 串口 `checks: passed=13 failed=0 total=13`       |
+| 分片/重组在 rv32 上的行为 | **已实测**（2026-11-13）           | `ipv4 reasm … identical=1`                       |
+| ARP 状态机的真实时序      | 没接网卡、没有 tick                | `arp expire +31s state=stale` + `ip neigh show`  |
+| PC 能 ping 通板子         | **已实测**（2026-11-14，联调工程） | `ping -c 4` 4/4 收到；板侧 `icmp: echo reply` ×4 |
+| 跨网段 ping 的 ARP 目标   | 需要真实网关                       | 抓包里 ARP 问的是网关 IP，不是目的 IP            |
+| 路径 MTU 1400 的真实链路  | 没有 PPPoE/隧道环境                | 抓包里出现 `type 3 code 4, mtu=1400`             |
 
 反过来说，本章**可以**写下结论的部分都来自可查的规范与可算的算术：
 
@@ -821,8 +831,8 @@ DHCP 的状态机（INIT → SELECTING → REQUESTING → BOUND → RENEWING →
 
 跨工程联调（ch17 + 本章，可选）：
 
-- [ ] RX 环收到 42 字节 ARP 广播并回了应答
-- [ ] PC `ping` 板子有回显，抓包里 ICMP 0/8 成对
+- [x] RX 环收到 42 字节 ARP 广播并回了应答（`ch18-ping-emac-lab`）
+- [x] PC `ping` 板子有回显（4/4；板侧 `icmp: echo reply` ×4）
 - [ ] `ping 8.8.8.8` 的 ARP 目标是网关 MAC
 
 ---
