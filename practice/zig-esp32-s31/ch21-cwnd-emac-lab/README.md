@@ -133,20 +133,27 @@ ACK 批量），不是字节数。下一步是给板侧加时间戳计数器（`
 ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fill_us=8241 cksum_us=6423
 ```
 
-| 阶段                                            | 累计    | 折算                                      |
-| ----------------------------------------------- | ------- | ----------------------------------------- |
-| `fill`（按 offset 现算图案）                    | 8241 µs | **183 µs/段**                             |
-| `cksum`（伪首部 + 段校验和，逐字节）            | 6423 µs | 126 µs/帧                                 |
-| `build`（`buildTestFrame` 整帧拷贝进 `tx_buf`） | 5180 µs | 102 µs/帧                                 |
-| `tx`（踢 DMA + 等 OWN）                         | 698 µs  | **14 µs/帧**（1 GbE 上线时间 12 µs）      |
-| `poll`（`rxPollCopy`）                          | 500 µs  | 18 µs/次，`poll_idle=0`（ACK 早在队列里） |
+| 阶段                                            | 优化前    | 优化后（第 1 轮）                           |
+| ----------------------------------------------- | --------- | ------------------------------------------- |
+| `fill`（按 offset 现算图案）                    | 183 µs/段 | **112 µs/段**（按 256 B 段算，公式不变）    |
+| `cksum`（伪首部 + 段校验和）                    | 126 µs/帧 | **96 µs/帧**（进位折叠推迟到末尾）          |
+| `build`（`buildTestFrame` 整帧拷贝进 `tx_buf`） | 102 µs/帧 | 102 µs/帧（未动，仍是第二次整帧拷贝）       |
+| `tx`（踢 DMA + 等 OWN）                         | 14 µs/帧  | 14 µs/帧（1 GbE 上线时间 12 µs）            |
+| `poll`（`rxPollCopy`）                          | 18 µs/次  | 18 µs/次，`poll_idle=0`（ACK 早已在队列里） |
 
 45 段 × ≈425 µs ≈ 19 ms，是 35.7 ms 里最大的一块；剩下的 ~14.6 ms 摊在 27 个循环上
 （≈540 µs/循环，含 `hw.nowUs()` 的 MMIO 读与 ACK 处理）。也就是说：**板子从没在空等网络，
 时间全花在“造出一段”上**。这也是为什么加深队列、加大在途都无效——瓶颈不是能放多少段在途。
 
-下一轮的杠杆：校验和按 16 位字累加、图案用 32 位写、消掉到 `tx_buf` 的第二次拷贝
-（或让 MAC 分担校验和），目标把 425 µs/段压到几十微秒。
+**第 1 轮优化（已做）**：`net-tcp` 的 `checksum.Sum.add` 把进位折叠推迟到末尾
+（RFC 1071 §2 允许），lab 的 `sender.fill` 改成按 256 字节段算（低字节在段内只递增，
+中/高字节预先折成 `mask`；**公式取值一字未改**，主机仍逐字节校验通过）。
+效果：板侧 `elapsed_us` 35686 → **30778**、吞吐 1836462 → **2129313 B/s（+15.9%）**，
+主机 26.13 → 21.34 ms，`mismatches=0`。日志 `../logs/ch21-cwnd-opt1.log`。
+
+剩下的大头是 `build`（每帧一次 ~1.5 KB 整帧拷贝，102 µs）与未归因的每循环开销
+（25 轮 ≈ 540 µs/轮，含 `hw.nowUs()` 的 MMIO 读）。下一轮：让 `emac` 暴露可写的 TX 缓冲、
+直接把段组进 `tx_buf`（省掉第二次拷贝），并把 `fill`/校验和再按 32 位字推进。
 
 ## 丢包恢复（R2.1b）：丢一个中间段
 
@@ -213,9 +220,9 @@ ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 s
 | `src/host_tests.zig` | 主机侧单测入口（143 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
 | `tools/recv_bulk.py` | 主机接收端：逐字节校验 + 吞吐              | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/tools/recv_bulk.py) |
 
-`src/tcp.zig` 与 `s31-firmware/components/net-tcp/src/tcp.zig` **逐字节相同**，
-`src/cong.zig` 同 `s31-firmware/components/net-congestion/src/cong.zig`：两个快照都不改一行，
-所以端上的行为和生产组件是同一份实现。
+`src/tcp.zig`、`src/checksum.zig` 与 `s31-firmware/components/net-tcp/src/` 下的同名文件
+**逐字节相同**，`src/cong.zig` 同 `s31-firmware/components/net-congestion/src/cong.zig`：
+三个快照都不改一行，所以端上的行为和生产组件是同一份实现（改固件 → 重拷快照）。
 
 ## 验收判据
 
@@ -233,3 +240,5 @@ ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 s
       `srtt` 3.1 → 2.2 ms，吞吐不变（1.87 → 1.89 MB/s）→ 队列深度不是瓶颈
 - [x] 成本归因：`cost` 行给出 build/fill/cksum/tx/poll 五块，合计 ≈425 µs/段的 CPU
       vs 14 µs 的 TX → 瓶颈是发送端每字节处理，不是窗口
+- [x] 第 1 轮优化：折叠推迟 + 按 256 B 段生成图案 → 板侧 35.7 → 30.8 ms、吞吐 +15.9%，
+      `mismatches=0`（`../logs/ch21-cwnd-opt1.log`）

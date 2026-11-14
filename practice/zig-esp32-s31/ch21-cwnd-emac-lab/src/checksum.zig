@@ -1,10 +1,10 @@
-//! ch20-tcp-state-machine：TCP 校验和（伪首部 + 段）。
+//! net-tcp：TCP 校验和（伪首部 + 段）。
 //!
-//! 每一章自带一份校验和实现，理由与 ch18 的 `inet.zig` 相同：**单章必须能
-//! 独立 `zig build`**。`@import` 另一个章的源文件会把“这一章依赖哪一版
-//! 缓冲抽象”变成隐式契约；本章的 `tcp.zig` 是 ch16 `headers.zig` 的超集，
-//! 校验和也是同一套 RFC 1071 的独立实现（与 ch16 `checksum.zig` 逐字节一致，
-//! 由已知向量钉死）。三者的关系写在章节 20.8。
+//! 每一章自带一份校验和实现，理由与早期工程的 `inet.zig` 相同：**单章必须能
+//! 独立 `zig build`**。`@import` 另一个章的源文件会把“本组件依赖哪一版
+//! 缓冲抽象”变成隐式契约；本组件的 `tcp.zig` 是 早期工程 `headers.zig` 的超集，
+//! 校验和也是同一套 RFC 1071 的独立实现（与 早期工程 `checksum.zig` 逐字节一致，
+//! 由已知向量钉死）。三者的关系写在`docs/history/` 的历史说明。
 //!
 //! TCP 与 UDP 的两个差别：
 //!
@@ -37,17 +37,27 @@ pub const Sum = struct {
         self.acc = (self.acc & 0xFFFF) + (self.acc >> 16);
     }
 
+    /// 按 16 位字累加，**进位折叠推迟到末尾**。
+    ///
+    /// RFC 1071 §2 允许把折叠推后：只要累加器不溢出，结果与“逐字折叠”相同。
+    /// 原先每个字都做 `acc = (acc & 0xFFFF) + (acc >> 16)`（两个字都要折叠两次），
+    /// 在 rv32 上是主要开销；现在一次 `add` 只折叠一次。
+    /// 上限：一次 `add` 最多 64 KiB（32768 字 × 0xFFFF ≈ 2.1e9 < 2^32），
+    /// 与 IP 载荷的最大长度一致；超过这个长度请分片调用。
     pub fn add(self: *Sum, bytes: []const u8) void {
         var i: usize = 0;
         if (self.odd) |hi| {
             if (bytes.len == 0) return;
-            self.absorb((@as(u16, hi) << 8) | bytes[0]);
+            self.acc += (@as(u32, hi) << 8) | bytes[0];
             i = 1;
             self.odd = null;
         }
         while (i + 1 < bytes.len) : (i += 2) {
-            self.absorb((@as(u16, bytes[i]) << 8) | bytes[i + 1]);
+            self.acc += (@as(u32, bytes[i]) << 8) | bytes[i + 1];
         }
+        // 一次折叠（含上面 odd 字与可能剩下的单字节）
+        self.acc = (self.acc & 0xFFFF) + (self.acc >> 16);
+        if (self.acc > 0xFFFF) self.acc = (self.acc & 0xFFFF) + (self.acc >> 16);
         if (i < bytes.len) self.odd = bytes[i];
     }
 

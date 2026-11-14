@@ -1,0 +1,78 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=04da0h ( 19872) map
+I (93) esp_image: segment 1: paddr=00014dc8 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=00014e3c vaddr=2f000070 size=001a0h (   416) load
+I (104) esp_image: segment 3: paddr=00014fe4 vaddr=00000000 size=0b034h ( 45108) 
+I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01258h (  4696) map
+I (122) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+arp: host mac learned
+arp: host mac learned
+tcp: state=ESTABLISHED
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+ch21: complete bytes=65536 elapsed_us=30778 throughput_Bps=2129313 cwnd=46720 ssthresh=65536 srtt=1795us samples=10 fast_retx=0 timeouts=0
+ch21: cost sends=50 loops=25 build_us=5168 tx_us=696 poll_us=370 poll_idle=0 fill_us=5041 cksum_us=4778
+ch21: ack seq=0x202627d7 acked=1460 cwnd=2920(2MSS) ssthresh=65536 srtt=0us inflight=0
+ch21: ack seq=0x20262d8b acked=2920 cwnd=4380(3MSS) ssthresh=65536 srtt=0us inflight=1460
+ch21: ack seq=0x2026333f acked=4380 cwnd=5840(4MSS) ssthresh=65536 srtt=0us inflight=2920
+ch21: ack seq=0x202638f3 acked=5840 cwnd=7300(5MSS) ssthresh=65536 srtt=123us inflight=4380
+ch21: ack seq=0x20263ea7 acked=7300 cwnd=8760(6MSS) ssthresh=65536 srtt=230us inflight=5840
+ch21: ack seq=0x2026445b acked=8760 cwnd=10220(7MSS) ssthresh=65536 srtt=447us inflight=7300
+ch21: ack seq=0x20264a0f acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=636us inflight=8760
+ch21: ack seq=0x20264fc3 acked=11680 cwnd=13140(9MSS) ssthresh=65536 srtt=925us inflight=10220
+ch21: ack seq=0x20265577 acked=13140 cwnd=14600(10MSS) ssthresh=65536 srtt=1177us inflight=11680
+ch21: ack seq=0x202660df acked=16060 cwnd=17520(12MSS) ssthresh=65536 srtt=1177us inflight=11680
+ch21: ack seq=0x20266c47 acked=18980 cwnd=20440(14MSS) ssthresh=65536 srtt=1177us inflight=14600
+ch21: ack seq=0x202677af acked=21900 cwnd=23360(16MSS) ssthresh=65536 srtt=1177us inflight=17520
+ch21: ack seq=0x20268317 acked=24820 cwnd=26280(18MSS) ssthresh=65536 srtt=1177us inflight=20440
+ch21: ack seq=0x20268e7f acked=27740 cwnd=29200(20MSS) ssthresh=65536 srtt=1177us inflight=23360
+ch21: ack seq=0x2026a54f acked=33580 cwnd=32120(22MSS) ssthresh=65536 srtt=1177us inflight=23360
+ch21: ack seq=0x2026bc1f acked=39420 cwnd=35040(24MSS) ssthresh=65536 srtt=1177us inflight=26116
+ch21: ack seq=0x2026d2ef acked=45260 cwnd=37960(26MSS) ssthresh=65536 srtt=1177us inflight=20276
+ch21: ack seq=0x2026e9bf acked=51100 cwnd=40880(28MSS) ssthresh=65536 srtt=1177us inflight=14436
+ch21: ack seq=0x2027008f acked=56940 cwnd=43800(30MSS) ssthresh=65536 srtt=1177us inflight=8596
+ch21: ack seq=0x20272223 acked=65536 cwnd=46720(32MSS) ssthresh=65536 srtt=1632us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=216474
+
+# [host-side annotation: NOT device output]
+# optimization round 1: checksum.Sum.add defers the carry fold (net-tcp), sender.fill
+# generates the pattern per 256-byte run (lab). Formula unchanged, content verified.
+# board: complete bytes=65536 elapsed_us=30778 throughput_Bps=2129313
+#        cwnd=46720 ssthresh=65536 srtt=1795us samples=10 fast_retx=0 timeouts=0
+#        cost sends=50 loops=25 build_us=5168 tx_us=696 poll_us=370 poll_idle=0
+#             fill_us=5041 cksum_us=4778
+# host : done bytes=65536 elapsed_ms=21.34 bps=3070614 mismatches=0 verdict=pass
+# vs before (logs/ch21-cwnd-cost.log): elapsed 35686 -> 30778 (-13.9%), throughput
+# 1836462 -> 2129313 (+15.9%), host 26.13 -> 21.34 ms, fill 183 -> 112 us/seg,
+# cksum 126 -> 96 us/frame, build 102 us/frame unchanged (still a second full copy).

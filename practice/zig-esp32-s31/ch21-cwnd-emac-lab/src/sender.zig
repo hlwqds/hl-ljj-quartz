@@ -119,10 +119,26 @@ pub const Sender = struct {
     }
 
     /// 按 offset 现算载荷，写进 `dst`（`Conn` 重传时也走这里，保证字节相同）。
+    ///
+    /// **公式不变**（`pattern` 一字不动，主机脚本用同一个式子逐字节校验）；
+    /// 变的只是实现：低字节在 256 字节窗口内只会递增，于是把中/高字节的部分
+    /// 预先算成 `mask`，每字节只剩一次加、一次异或、一次存储——原来每字节要
+    /// 算三次移位 + 三次异或。板侧 `fill_us` 从 183 µs/段降下来的就是这块。
     pub fn fill(self: *const Sender, offset: usize, len: usize, dst: []u8) void {
         _ = self;
         std.debug.assert(dst.len >= len);
-        for (0..len) |i| dst[i] = pattern(offset + i);
+        var i: usize = 0;
+        while (i < len) {
+            const o = offset + i;
+            const lo: u8 = @truncate(o);
+            const mask: u8 = @truncate(((o >> 8) & 0xFF) ^ ((o >> 16) & 0x0F));
+            const run = @min(len - i, 256 - @as(usize, lo));
+            var j: usize = 0;
+            while (j < run) : (j += 1) {
+                dst[i + j] = (lo +% @as(u8, @truncate(j))) ^ mask;
+            }
+            i += run;
+        }
     }
 };
 
