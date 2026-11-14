@@ -71,7 +71,7 @@ ping -c 4 10.42.0.240
 ## 验收判据
 
 - [x] `zig build` 退出 0；`elf2image` 两个 flash 段
-- [x] `zig build test` 主机侧全绿
+- [x] `zig build test` 90/90 全绿（驱动 + 协议）
 - [x] 板侧 `link=1`、`speed_bits=2`（1000M）
 - [x] 主机 `ping -c 4` 4/4 收到；`ping -s 1000` 2/2
 - [x] 板侧日志出现 `arp: reply` 与 4 条 `icmp: echo reply`

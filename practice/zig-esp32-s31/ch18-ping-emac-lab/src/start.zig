@@ -1,4 +1,4 @@
-//! ch17-ethernet-mac-phy-driver：形态 B 的启动代码 + IDF 应用描述。
+//! ch18-ping-emac-lab：形态 B 的启动代码 + IDF 应用描述。
 //!
 //! 与 ch15 的 `_start` 同构，四步不变：
 //!
@@ -67,8 +67,8 @@ export const app_desc: AppDesc linksection(".app_desc") = .{
     .magic_word = 0xABCD5432,
     .secure_version = 0,
     .reserv1 = .{ 0, 0 },
-    .version = fixed("ch17-eth-mac", 32),
-    .project_name = fixed("ch17-ethernet-mac-phy-driver", 32),
+    .version = fixed("ch18-ping", 32),
+    .project_name = fixed("ch18-ping-emac-lab", 32),
     .time = fixed("18:00:00", 16),
     .date = fixed("2026-11-29", 16),
     .idf_ver = fixed("v6.1", 32),
@@ -83,10 +83,10 @@ export const app_desc: AppDesc linksection(".app_desc") = .{
 
 comptime {
     if (builtin.cpu.arch != .riscv32) {
-        @compileError("ch17-ethernet-mac-phy-driver 必须交叉编译到 riscv32");
+        @compileError("ch18-ping-emac-lab 必须交叉编译到 riscv32");
     }
     if (builtin.abi != .eabihf) {
-        @compileError("ch17-ethernet-mac-phy-driver 需要 eabihf（硬浮点）ABI");
+        @compileError("ch18-ping-emac-lab 需要 eabihf（硬浮点）ABI");
     }
 
     // 汇编里的 `call main` / `la t0, trapEntry` 对 Zig 的引用图不可见，

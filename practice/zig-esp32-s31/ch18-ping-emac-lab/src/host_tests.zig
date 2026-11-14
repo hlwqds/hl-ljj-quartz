@@ -21,4 +21,9 @@ test {
     _ = @import("hw.zig");
     _ = @import("apll.zig");
     _ = @import("emac.zig");
+    _ = @import("inet.zig");
+    _ = @import("ipv4.zig");
+    _ = @import("icmp.zig");
+    _ = @import("arp.zig");
+    _ = @import("route.zig");
 }
