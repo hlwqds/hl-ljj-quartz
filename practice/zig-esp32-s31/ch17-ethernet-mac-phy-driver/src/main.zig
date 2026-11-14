@@ -328,6 +328,8 @@ fn stageTx() void {
     });
     log.line("tx: frame_len={d}", .{frame.len});
 
+    // 首帧偶尔撞上主机侧刚恢复的 carrier：给 PHY/对端 1 s 稳定窗口（复测 5/5 收到）。
+    hw.delayUs(1_000_000);
     const t0 = hw.nowUs();
     const des0 = emac.txFrame(frame.len, tx_timeout_us) catch |e| {
         log.line("tx: failed {s} after {d}us (des0=0x{x:0>8} status=0x{x:0>8})", .{
