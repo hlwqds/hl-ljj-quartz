@@ -944,6 +944,10 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 
 **证据边界**：「发一帧」的证据止于 DMA/MAC 完成（OWN 被清、`err=0`），
 没有做外部抓包确认帧已上线——RX 侧收到主机 NIC 的 IPv6 组播，只说明两者同 L2。
+后续对照：IDF v6.1 的 `esp_eth` + Espressif 官方 `yt8531` 驱动在同一板/线/主机上
+link up、20 次 `esp_eth_transmit()` 全部 `ESP_OK`，主机 `rx_packets` 仍为 0；
+因此这不是本章驱动的初始化差异，剩余问题在板级 TX/MDI 或主机接收侧
+（见 `practice/zig-esp32-s31/BRINGUP-2026-11-12.md` 与 `logs/ch17-idf-ab.log`）。
 
 ---
 
