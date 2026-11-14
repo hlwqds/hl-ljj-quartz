@@ -58,9 +58,10 @@ const Stats = struct {
     tx_us: u64 = 0, // txFrame：踢 DMA + 等 OWN 位清零
     poll_us: u64 = 0, // rxPollCopy 累计
     poll_idle: u32 = 0, // rxPollCopy 返回 null 的次数（= 空转等 ACK）
-    fill_us: u64 = 0, // sender.fill：按 offset 现算图案
+    fill_us: u64 = 0, // sender.fill：按 offset 现算图案（零拷贝路径已含在 asm_us 里）
     cksum_us: u64 = 0, // checksum.fillTcp：伪首部 + 段校验和
-    action_us: u64 = 0, // 整个 sendAction（含组帧、拷贝、检测和、TX）
+    action_us: u64 = 0, // 整个 sendAction（含组帧、校验和、TX）
+    asm_us: u64 = 0, // 零拷贝路径：在 tx_buf 里组帧（ETH+IP+TCP 头 + 图案 + 校验和）
     handle_us: u64 = 0, // 整个 handleFrame（RX 校验 + 状态机 + 回包）
     loop_us: u64 = 0, // 主循环体（除 rxPollCopy）
     loops: u32 = 0,
@@ -79,11 +80,18 @@ fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
     const t0 = hw.nowUs();
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
     const t1 = hw.nowUs();
-    _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
-    const t2 = hw.nowUs();
-    stats.sends += 1;
     stats.build_us += t1 - t0;
-    stats.tx_us += t2 - t1;
+    _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
+    stats.tx_us += hw.nowUs() - t1;
+    stats.sends += 1;
+}
+
+/// 零拷贝路径：帧已经在 `emac.tx_buf` 里组好，只踢 DMA 并等 OWN。
+fn txInPlace(len: usize) void {
+    const t0 = hw.nowUs();
+    _ = emac.txFrame(len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
+    stats.tx_us += hw.nowUs() - t0;
+    stats.sends += 1;
 }
 
 /// 把 `tcp.Action` 编成帧。载荷段（`payload_len > 0`）按 `seq - first_seq`
@@ -95,8 +103,11 @@ fn sendAction(a: tcp.Action) void {
     stats.action_us += hw.nowUs() - w0;
 }
 
+const eth_len: usize = 14;
+const ip_len: usize = 20;
+const tcp_at: usize = eth_len + ip_len; // 34
+
 fn sendActionInner(a: tcp.Action) void {
-    var tseg: [tcp.MAX_HEADER + 1460]u8 = undefined;
     const hdr = tcp.Header{
         .src_port = local_port,
         .dst_port = host_port,
@@ -107,22 +118,40 @@ fn sendActionInner(a: tcp.Action) void {
     };
     // 选项只在握手时有：SYN / SYN-ACK 固定带 MSS=1460，其余动作为空。
     const opts: tcp.Options = if (a.flags.syn) .{ .mss = tcp.MSS_ETHERNET } else .{};
-    const hlen = tcp.encode(hdr, opts, "", &tseg) catch return;
-    var total = hlen;
+
+    // 数据段走零拷贝：直接在 `emac.tx_buf` 里组帧（ETH 14 + IP 20 + TCP 头 + 载荷
+    // = 1514 ≤ 1518）。`txFrame` 返回前已等 OWN 清零，所以这里不需要额外缓冲，
+    // 也就没有 `tseg → pkt → tx_buf` 那两次整帧拷贝。
     if (a.payload_len > 0 and data_started) {
         const offset: usize = @intCast(a.seq -% snd.first_seq);
         if (offset + a.payload_len > snd.total) return;
-        const f0 = hw.nowUs();
-        snd.fill(offset, a.payload_len, tseg[hlen .. hlen + a.payload_len]);
-        stats.fill_us += hw.nowUs() - f0;
-        total = hlen + a.payload_len;
+        const eth_t0 = hw.nowUs();
+        const tx = emac.tx_buf[0..];
+        @memcpy(tx[0..6], &host_mac.?);
+        @memcpy(tx[6..12], &local_mac);
+        tx[12] = 0x08; // IPv4
+        tx[13] = 0x00;
+        const hlen = tcp.encode(hdr, opts, "", tx[tcp_at..][0..tcp.MAX_HEADER]) catch return;
+        snd.fill(offset, a.payload_len, tx[tcp_at + hlen ..][0..a.payload_len]);
+        const total = hlen + a.payload_len;
+        _ = checksum.fillTcp(board_ip, host_ip, tx[tcp_at..][0..total]);
+        var ih = ipv4.Header{ .total_len = @intCast(ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
+        _ = ih.write(tx[eth_len..][0..ip_len]) catch return;
+        stats.asm_us += hw.nowUs() - eth_t0;
+        txInPlace(tcp_at + total);
+        return;
     }
+
+    // 小帧（SYN / 纯 ACK / FIN / RST）：沿用 `buildTestFrame`。
+    var tseg: [tcp.MAX_HEADER + 1460]u8 = undefined;
+    const hlen = tcp.encode(hdr, opts, "", &tseg) catch return;
+    const total = hlen;
     const c0 = hw.nowUs();
     _ = checksum.fillTcp(board_ip, host_ip, tseg[0..total]);
     stats.cksum_us += hw.nowUs() - c0;
-    var pkt: [20 + tcp.MAX_HEADER + 1460]u8 = undefined;
-    var ih = ipv4.Header{ .total_len = @intCast(20 + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
-    const ihl = ih.write(pkt[0..20]) catch return;
+    var pkt: [ip_len + tcp.MAX_HEADER]u8 = undefined;
+    var ih = ipv4.Header{ .total_len = @intCast(ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
+    const ihl = ih.write(pkt[0..ip_len]) catch return;
     @memcpy(pkt[ihl .. ihl + total], tseg[0..total]);
     sendFrame(host_mac.?, 0x0800, pkt[0 .. ihl + total]);
 }
@@ -424,8 +453,8 @@ pub export fn main() noreturn {
                     cwnd.fast_retx,
                     cwnd.timeouts,
                 });
-                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} action_us={d} handle_us={d}", .{
-                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us, stats.action_us, stats.handle_us,
+                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} asm_us={d} action_us={d} handle_us={d}", .{
+                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us, stats.asm_us, stats.action_us, stats.handle_us,
                 });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));

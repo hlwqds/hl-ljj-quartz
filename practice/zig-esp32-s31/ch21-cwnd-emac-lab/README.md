@@ -155,10 +155,16 @@ ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fil
 是 `pkt → tseg → tx_buf` 里的那次 `@memcpy` 与 `tcp.encode`；`handle_us=5674`（28 轮
 ≈ 200 µs/轮）覆盖 RX 校验与 ACK 回包。日志 `../logs/ch21-cwnd-opt2.log`。
 
-下一刀的配方已经明确：`emac.tx_buf` 是 `pub var [1518]u8 align(16)`，`txFrame` 又会在返回前
-等 OWN 清零，所以数据段可以**直接在 DMA 缓冲里组帧**（ETH 头 14 + IPv4 20 + TCP 头 + 载荷
-= 1514 ≤ 1518），省掉 `build` 与那次 `memcpy` 合计约 10.7 ms/轮；小帧（SYN/纯 ACK/FIN）
-继续走 `buildTestFrame`。
+**第 2 轮优化（已做，零拷贝组帧）**：数据段直接在 `emac.tx_buf` 里组帧（ETH 14 + IPv4 20 +
+TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），小帧继续走 `buildTestFrame`。
+`build_us` 从 5185 掉到 **40**、`fill_us`/`cksum_us` 在小帧路径上归零（数据段的工作并进
+`asm_us`）。效果：`elapsed_us` 33684 → **23288（−30.9%）**、吞吐 1945612 →
+**2814153 B/s（+44.6%）**、主机 23.98 → **13.86 ms（4.73 MB/s）**、`srtt` 4832 → **1186 µs**、
+`mismatches=0`（`../logs/ch21-cwnd-opt3.log`）。
+
+现在 23.3 ms 的构成：`asm` 12.6 + `handle` 5.9 + `tx` 0.75 + `poll` 0.34 + 其余 ~3.7。
+下一刀是按 **4 字节宽度**处理载荷与校验和（`tx_buf` 本就 `align(16)`，段内 offset 是 4 的倍数），
+以及把 `handle_us` 的 ~210 µs/轮的 RX 侧处理压下去。
 
 ## 丢包恢复（R2.1b）：丢一个中间段
 
@@ -247,3 +253,5 @@ ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 s
       vs 14 µs 的 TX → 瓶颈是发送端每字节处理，不是窗口
 - [x] 第 1 轮优化：折叠推迟 + 按 256 B 段生成图案 → 板侧 35.7 → 30.8 ms、吞吐 +15.9%，
       `mismatches=0`（`../logs/ch21-cwnd-opt1.log`）
+- [x] 第 2 轮优化（零拷贝组帧）：33.7 → **23.3 ms**、吞吐 **2.81 MB/s**、主机 **4.73 MB/s**、
+      `mismatches=0`（`../logs/ch21-cwnd-opt3.log`）
