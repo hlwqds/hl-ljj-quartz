@@ -377,6 +377,24 @@ fn stageRx() void {
     });
 }
 
+/// link 已 up 时轮询 MAC 的 RX FIFO 状态：若 RXFSTS/RWCSTS 出现非零，
+/// 说明帧已经通过 RGMII 到达 MAC FIFO，剩下的问题只在 DMA 描述符侧。
+fn stageRxFifo() void {
+    log.raw("-- 8b) rx fifo liveness (15s, link up)\n");
+    var t: u32 = 0;
+    var max_fill: u32 = 0;
+    var writes: u32 = 0;
+    var last_dbg: u32 = 0;
+    while (t < 15_000) : (t += 250) {
+        hw.delayUs(250_000);
+        last_dbg = hw.readReg(0x2035_0000 + 0x24);
+        const fill = (last_dbg >> 8) & 0x3;
+        if (fill > max_fill) max_fill = fill;
+        if (((last_dbg >> 4) & 1) != 0) writes += 1;
+    }
+    log.line("rxfifo: max_fill={d} write_active_samples={d} last_debug=0x{x:0>8}", .{ max_fill, writes, last_dbg });
+}
+
 fn stageSummary() void {
     log.raw("-- 9) summary\n");
     const ref = emac.readRefClock();
@@ -436,6 +454,7 @@ pub export fn main() noreturn {
     stageRings();
     stageTx();
     stageRx();
+    stageRxFifo();
     stageSummary();
 
     emac.stopDma();

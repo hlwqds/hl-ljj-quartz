@@ -660,6 +660,11 @@ CPU 侧读 `TDES0` 仍是 `0xf0100000`；即使做全局 `Cache_WriteBack_All` +
 | 访问权限（APM）      | 给 DIRAM region 打开 REE 读写、关闭 region filter              | 无变化                        |
 | CNNT 电源域          | 强制 PU/NO_RESET/NO_ISO                                        | `mem_prdyn` 仍 0、无变化      |
 
+补充观测：link up 后轮询 MAC `DEBUGREGISTER`（MAC+0x24）15 s，
+`TXFSTS`(bit24)=0、`TFCSTS[18:17]=0`、`RXFSTS[9:8]=0`、`RWCSTS`=0——
+MAC 的 TX FIFO 从未收到帧；RX FIFO 也一直为空。期间从主机发过 UDP 广播，
+但无法确认是否与板子同一 L2/VLAN，所以 **RX 路径是否正常仍无法判定**。
+
 两条更硬的证据：
 
 1. 把单描述符环放到 `0x2F040000`（HP SRAM 高半区）结果相同；放到 RTC SRAM
