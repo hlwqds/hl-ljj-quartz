@@ -427,11 +427,15 @@ fn stageSummary() void {
 pub export fn main() noreturn {
     hw.initTimer();
     log.line("apmctl: before hp=0x{x:0>8} mem=0x{x:0>8} lp=0x{x:0>8}", .{
-        hw.readReg(0x2050_44c4), hw.readReg(0x2050_48c4), hw.readReg(0x2070_6cbc),
+        hw.readReg(regs.apm_hp + regs.apm_func_ctrl),
+        hw.readReg(regs.apm_hp_mem + regs.apm_func_ctrl),
+        hw.readReg(regs.apm_lp + regs.apm_lp_func_ctrl),
     });
     emac.enableApmForDma();
     log.line("apmctl: after hp=0x{x:0>8} mem=0x{x:0>8} lp=0x{x:0>8}", .{
-        hw.readReg(0x2050_44c4), hw.readReg(0x2050_48c4), hw.readReg(0x2070_6cbc),
+        hw.readReg(regs.apm_hp + regs.apm_func_ctrl),
+        hw.readReg(regs.apm_hp_mem + regs.apm_func_ctrl),
+        hw.readReg(regs.apm_lp + regs.apm_lp_func_ctrl),
     });
     const boot_us = hw.nowUs();
 

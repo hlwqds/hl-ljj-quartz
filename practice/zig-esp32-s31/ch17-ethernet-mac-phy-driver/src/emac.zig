@@ -118,9 +118,9 @@ inline fn addrOf(p: *const anyopaque) u32 {
 ///
 /// 地址：`hp_apm`/`hp_mem_apm`/`lp_apm` 的 FUNC_CTRL，见 `apm_hal.h:499-506`。
 pub fn enableApmForDma() void {
-    hw.writeReg(0x2050_44c4, 0); // HP_APM_FUNC_CTRL
-    hw.writeReg(0x2050_48c4, 0); // HP_MEM_APM_FUNC_CTRL
-    hw.writeReg(0x2070_6cbc, 0); // LP_APM_FUNC_CTRL
+    hw.writeReg(regs.apm_hp + regs.apm_func_ctrl, 0);
+    hw.writeReg(regs.apm_hp_mem + regs.apm_func_ctrl, 0);
+    hw.writeReg(regs.apm_lp + regs.apm_lp_func_ctrl, 0);
     hw.fence();
 }
 
