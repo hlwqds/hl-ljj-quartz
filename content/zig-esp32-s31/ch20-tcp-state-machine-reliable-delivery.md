@@ -999,9 +999,13 @@ main: halting (wfi)
 | URG/ECE/CWR 的行为                       | 只编码/解析，不实现语义                  | ch21（ECN）/不实现      |
 | 真实链路收发                             | 需要 MAC/DMA + IPv4/ARP                  | ch17 + ch18 联调        |
 
-### 20.12.2 真实链路的验收路径（待 ch17+ch18 真实链路联调）
+### 20.12.2 真实链路的验收路径（主动打开已落地）
 
-以下步骤**尚未执行**，写成判据而不是结论：
+**已落地（2026-11-15）**：`practice/zig-esp32-s31/ch20-tcp-handshake-emac-lab`
+在同一块板上完成真实 SYN → SYN-ACK → ACK，主机监听器 `accept()` 到
+`10.42.0.240:40000`，随后 RST 关闭；日志 `logs/ch20-tcp.log` 与
+`logs/ch20-tcp-host.log`。以下第 3/4 步（丢包重传、FIN/TIME_WAIT）仍未执行，
+写成判据而不是结论：
 
 1. **前置**：ch17 的 EMAC DMA 能收能发（2026-11-14 已闭环：TX 一帧、RX 两帧，
    见 `practice/zig-esp32-s31/logs/ch17t-apm.log`）；ch18 的 ARP/ICMP 能 `ping` 通网关。
@@ -1099,7 +1103,7 @@ main: halting (wfi)
 - [x] `check: rst state=CLOSED replied=0 timer=off ok=1`
 - [x] `checks: passed=11 failed=0 total=11`
 - [x] `main: verdict=pass` 之后停在 `wfi`，复位可重复
-- [ ] 联调（待 ch17+ch18 真实链路联调）：真实 SYN/SYN-ACK/ACK 抓包
+- [x] 联调：真实 SYN/SYN-ACK/ACK（`ch20-tcp-handshake-emac-lab`，主机 accept 已确认）
 - [ ] 联调：netem 丢一个 SYN-ACK，约 1 s 后同序列号重传
 - [ ] 联调：主动关闭后板侧在 60 s 内保持 `TIME_WAIT`
 
