@@ -65,7 +65,9 @@ sh tools/flash.sh /dev/ttyUSB1        # 需要一个 IDF 构建产物：idf-boot
 - 在途上限有两层：`cong.Cwnd.inFlightLimit(rwnd)`（`min(cwnd, rwnd)`），
   以及 `Conn` 自己的 8 槽发送队列（≈ 11.7 KiB）。**队满不是 cwnd 到了**，
   两层的日志都在（`cwnd` 与 `inflight` 分开打）。
-- 载荷**不落 RAM**：`sender.pattern(offset)` 现算，重传时按同一个 `seq` 回到同一个
+- 载荷**不落 RAM**：`sender.pattern(offset)` 现算（
+  `byte(o) = (o & 0xFF) ^ ((o >> 8) & 0xFF) ^ ((o >> 16) & 0x0F)`，
+  `tools/recv_bulk.py` 用同一个公式逐字节重算），重传时按同一个 `seq` 回到同一个
   offset，字节天然一致；主机侧用同一公式逐字节校验，错位/重复/漏发都会被抓到。
 - 不做：SACK、窗口缩放、pacing、Nagle；不验 TIME_WAIT（那是 ch20 的判据，
   这里发完 FIN 就 `halt`）。
@@ -101,7 +103,16 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 结论：**测量路径上的 I/O 会变成被测对象本身**。这条比任何算法细节都值得写进章节——
 把 `cwnd` 曲线打成 44 行日志看着很直观，但它测的是串口。
 
-## 两个会让人误判成“代码坏了”的环境坑
+## 吞吐看哪一个数
+
+- **板侧 `throughput_Bps` 是权威口径**：从第一个数据字节发出，到最后一个 ACK 回来。
+- 主机侧 `bps` 只用来证明“收满 65536 字节且逐字节正确”；它的 `elapsed_ms` 里含
+  Python 逐字节校验循环（64K 次比较，十几毫秒），所以两边差 1.2~1.3 倍是正常的，
+  不是实现问题。
+- 板侧 1.87 MB/s 远低于 `cwnd/RTT = 66996/3.1ms ≈ 21.6 MB/s`：有效在途被 8 槽队列
+  （≈11.7 KiB）封顶，`11.7 KiB / 3.1 ms ≈ 3.8 MB/s` 才是同一量级。
+
+## 三个会让人误判成“代码坏了”的环境坑
 
 - **同一四元组的 TIME_WAIT 残留**：板子固定用 `10.42.0.240:40000 → 10.42.0.1:9000`，
   上一轮在主机侧留下的 `TIME_WAIT`/`LAST-ACK` 会让新 SYN 只收到 challenge ACK，
@@ -112,6 +123,11 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 - **延迟 ACK 与 `TCP_QUICKACK`**：主机端加 `TCP_QUICKACK` 对本 lab 的 `srtt` 与吞吐
   没有可测影响（两次运行 33.13 ms vs 32.96 ms）——所以别把“srtt 大”归因到延迟 ACK，
   先排除测量路径（见上一节）。
+- **主机 ARP 缓存串味**：ch18/19/20 lab 与生产 `net-wire` 都用 `10.42.0.240`，
+  但 MAC 不同（本 lab 是 `02:00:00:00:21:01`）。换 lab 后若主机缓存还指着上一个 MAC，
+  SYN-ACK 会发给空气，现象同样是“板子一直 RTO”。排查：`ip neigh show 10.42.0.240`，
+  不是本 lab 的 MAC 就
+  `sudo ip neigh replace 10.42.0.240 lladdr 02:00:00:00:21:01 nud permanent dev enp0s31f6`。
 
 ## 文件表
 
@@ -122,7 +138,7 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 | `src/cong.zig`       | 拥塞控制律（`net-congestion` 快照）        | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/cong.zig)       |
 | `src/tcp.zig`        | 状态机与多段在途（`net-tcp` 快照）         | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/tcp.zig)        |
 | `src/emac.zig`       | EMAC 驱动（ch17 快照 + `rxPollCopy`）      | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/emac.zig)       |
-| `src/host_tests.zig` | 主机侧单测入口（142 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
+| `src/host_tests.zig` | 主机侧单测入口（143 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
 | `tools/recv_bulk.py` | 主机接收端：逐字节校验 + 吞吐              | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/tools/recv_bulk.py) |
 
 `src/tcp.zig` 与 `s31-firmware/components/net-tcp/src/tcp.zig` **逐字节相同**，
@@ -131,7 +147,7 @@ ch21: ack seq=<snd_una> cwnd=<字节>(<MSS 数>) ssthresh=<字节> srtt=<us> inf
 
 ## 验收判据
 
-- [x] `zig build test` **142/142**（驱动 + 协议 + `sender` + `cong`）
+- [x] `zig build test` **143/143**（驱动 + 协议 + `sender` + `cong`）
 - [x] rv32 交叉编译退出 0；`elf2image` 打印 `Merged 2 ELF sections.`
 - [x] 板侧 `cwnd` 从 1460 涨到 66996（1 → 45 MSS），`ssthresh` 未触发（无丢包）
 - [x] 主机收满 65536 字节且 `mismatches=0`（内容校验，不只是字节数）

@@ -96,8 +96,11 @@ pub const Sender = struct {
     /// ACK 推进：算出本轮新确认的字节数，并在 ACK 正好覆盖段尾时给出 RTT 样本。
     /// `now_us` 必须晚于该段 `noteSent` 的时刻（调用方保证时钟单调）。
     pub fn onAck(self: *Sender, snd_una: u32, now_us: u64) Acked {
-        const acked_off: u32 = snd_una -% self.first_seq;
-        // 只看“向前”的确认；回退或重复的 ACK 一律不算。
+        // 序号是 2^32 模空间：回退的 ACK（snd_una < first_seq）在整数减法下会
+        // 变成一个接近 2^32 的巨量，被误当成“确认了几十亿字节”。所以先做范围
+        // 检查——合法偏移永远 ≤ total，超出的直接当旧 ACK 丢掉。
+        const acked_off: usize = @intCast(snd_una -% self.first_seq);
+        if (acked_off > self.total) return .{};
         if (acked_off <= self.acked) return .{};
         const bytes: usize = acked_off - self.acked;
         self.acked = acked_off;
@@ -170,6 +173,22 @@ test "sender: 非连续段被记成 gaps（防绕过 Conn 造段）" {
     s.noteSent(0x1001 + 2920, 80, 1000);
     try testing.expectEqual(@as(u32, 1), s.gaps);
     try testing.expectEqual(@as(usize, 3000), s.handed);
+}
+
+test "sender: 回退/越界的 ACK 被忽略（模空间减法会算出巨量）" {
+    var s = Sender.init(3000, 0x1001);
+    s.noteSent(0x1001, 1460, 1000);
+    // 只 ACK 了 SYN（snd_una 在数据起点之前）：% 减法会得到接近 2^32 的值。
+    const back = s.onAck(0x1001 -% 1, 2000);
+    try testing.expectEqual(@as(usize, 0), back.bytes);
+    try testing.expectEqual(@as(usize, 0), s.acked);
+    // 越过 total 的 ACK 同样不算（防止它把 done() 永久推成 false）。
+    const over = s.onAck(0x1001 + 5000, 2000);
+    try testing.expectEqual(@as(usize, 0), over.bytes);
+    try testing.expectEqual(@as(usize, 0), s.acked);
+    // 正常的短确认仍然要算。
+    const ok = s.onAck(0x1001 + 100, 2000);
+    try testing.expectEqual(@as(usize, 100), ok.bytes);
 }
 
 test "sender: ACK 段尾才产生 RTT 样本，段内部分确认不产生" {
