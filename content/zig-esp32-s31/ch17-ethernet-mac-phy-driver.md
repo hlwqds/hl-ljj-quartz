@@ -71,7 +71,7 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > 2. **link 已建立，但收包仍被 DMA 阻塞**：硬件复位释放后 `BMCR.restart_autoneg`
 >    从未置位，`BMSR` 一直是 `0x7949`（link=0、an_done=0）、`ANLPAR=0x0000`。
 >    显式 restart 后 2.7 s 内读到 `bmsr=0x796d`（link=1、an_done=1）、
->    `anlpar=0xcde1`、YT8531 SSR `0xbc40`（link=1、1000M、full）。
+>    `anlpar=0xcde1`、YT8531 SSR `0xbc00/0xbc40`（link=1、1000M、full）。
 >    （主机侧 USB 网卡 `enp0s13f0u1u1u1` 仍 `NO-CARRIER`，说明对端不是这块 USB 网卡，
 >    板子接在另一端口/交换机上。）真正挡住收包与 ping 的是 DMA 描述符取指。
 >
@@ -507,7 +507,7 @@ phy-reg: gbctrl=0x0200 # 通告 1000BASE-T；gbstat=0x0000
 phy-link: up=0
 # BMCR=0x1140 的 aneg_en=1，但 restart 位=0：硬件复位释放后自协商没有真正开始
 link: bmcr(before)=0x1140 aneg_en=1 restart=0
-link: t=2700ms bmsr=0x796d link=1 an_done=1 anlpar=0xcde1 ssr=0xbc40 (ssr_link=1 speed=2 dup=1)
+link: t=2900ms bmsr=0x796d link=1 an_done=1 anlpar=0xcde1 ssr=0xbc00 (ssr_link=1 speed=2 dup=1)
 ```
 
 **结论**：PHY 不是没工作，也不是没插线——是**少了 `BMCR.restart_autoneg`（bit9）**。
@@ -876,7 +876,7 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 本章交付的是“能证明硬件活着”的最小闭环。第五轮结束时，这个闭环**只完成了一半**：
 
 - ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
-- ✅ 自协商可跑通（restart 后 link=1、an_done=1、ANLPAR=0xcde1、SSR=0xbc40）
+- ✅ 自协商可跑通（restart 后 link=1、an_done=1、ANLPAR=0xcde1、SSR=0xbc00/0xbc40）
 - ✅ APLL 按 125 MHz 配置（`cal_end=1`）、TXC/RXC pad 上有高速时钟、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
 - ❌ **发一帧**：描述符 OWN 不被 DMA 消费（17.7），所以这一条不成立
