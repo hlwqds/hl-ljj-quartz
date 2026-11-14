@@ -749,7 +749,15 @@ DHCP（DISCOVER→UDP→分派→OFFER→ACK→T1 续租）与 DNS（查询→�
 
 ## 19.17 还不做的事与下一章
 
-本章交付的是“能问到地址、能解析名字”的最小闭环：
+本章交付的是“能问到地址、能解析名字”的最小闭环。**该闭环已由联调工程
+在真实链路上验证（2026-11-14）**：`ch19-dhcp-dns-emac-lab` 用 ch17 的
+EMAC 跑通 DHCP DISCOVER/OFFER/REQUEST/ACK（租约 `10.42.0.195`）与
+`example.com` 的 A 查询；日志见 `../logs/ch19-dhcp-dns.log`。
+
+- [站内源码：main.zig](/static/code/#/zig-esp32-s31/ch19-dhcp-dns-emac-lab/src/main.zig)
+- [完整工程：ch19-dhcp-dns-emac-lab](/static/code/#/zig-esp32-s31/ch19-dhcp-dns-emac-lab/README.md)
+
+原 `ch19-udp-dhcp-dns` 工程仍保持“纯逻辑自检、不驱动网卡”的边界。
 
 - ✅ UDP 首部编解码、伪首部校验和与三态复核
 - ✅ 端口复用表（`bind/unbind/lookup/dispatch`）
@@ -757,7 +765,8 @@ DHCP（DISCOVER→UDP→分派→OFFER→ACK→T1 续租）与 DNS（查询→�
 - ✅ DHCP 客户端状态机（六个状态、四个计时器、NAK、迟到包）
 - ✅ DNS 查询编码、压缩指针解压（带结构性防环）、A 记录解析
 - ✅ DNS 缓存（TTL 钳制、大小写无关、最早到期淘汰）
-- ❌ **不发真实报文**：没有 MAC/IPv4 路径，板侧自检只解析本机构造的报文
+- ✅ **真实报文**：联调工程 `ch19-dhcp-dns-emac-lab` 已发出 DHCP/DNS 并收到服务器响应
+- ❌ 原 `ch19-udp-dhcp-dns` 自检工程不发真实报文（无 MAC/IPv4 路径）
 - ❌ **`secs` 恒为 0**：RFC 2131 §4.1 要求客户端在重传时把 `secs` 填成“距离开始
   获取地址已过的秒数”，本章的 `writeFixed()` 一直写 0。这是与 RFC 的唯一一处
   故意偏差（真实抓包里它应当递增），补上只需在 REQUEST/DISCOVER 组包时把
