@@ -31,7 +31,7 @@ const regs = @import("regs.zig");
 const mdio_timeout_us: u32 = 2_000;
 const dma_reset_timeout_us: u32 = 10_000;
 const tx_timeout_us: u32 = 10_000;
-const rx_timeout_us: u32 = 50_000;
+const rx_timeout_us: u32 = 5_000_000;
 
 /// 我们自己分配的本地管理 MAC 地址（第一字节 bit1 = 1 表示本地管理，
 /// 且不是组播）。真机上应换成 eFuse 里的 MAC。
@@ -345,7 +345,7 @@ fn stageRx() void {
     log.raw("-- 8) rx: poll ring (5s window)\n");
     const t0 = hw.nowUs();
     var got: u32 = 0;
-    while (hw.elapsedUs(t0) < 5_000_000) {
+    while (hw.elapsedUs(t0) < rx_timeout_us) {
         const frame = emac.rxPoll(500_000) catch |e| {
             if (e == error.RxError) {
                 log.line("rx: error frame des0=0x{x:0>8} err=0x{x:0>8}", .{

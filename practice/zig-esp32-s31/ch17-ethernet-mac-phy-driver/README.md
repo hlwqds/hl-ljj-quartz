@@ -20,7 +20,7 @@
 > apmctl: after  hp=0x00000000 mem=0x00000000 lp=0x00000000
 > tx: done in 14us des0=0x70100000 err=0x00000000 status=0x00660405
 > rx: frame#1 len=94 dst=33:33:00:00:00:16 src=c8:53:09:d0:6d:85 type=0x86dd
-> rx: frames=2 errs=0
+> rx: frames=2 errs=0 timeouts=9 status=0x00664405
 > ```
 >
 > **本轮通过**：TX 一帧（OWN 约 15 µs 内被清、err=0）、RX 两帧（94 B IPv6 组播、err=0）。
