@@ -199,6 +199,35 @@ fn stageMdio() ?emac.PhySnapshot {
     return snap;
 }
 
+/// PHY 自协商：硬件复位释放后 BMCR.restart_autoneg 必须显式置一次，
+/// 否则 BMSR 一直是 link=0/an_done=0（本轮实测的根因）。
+fn stageLink() void {
+    log.raw("-- 3b) phy autoneg restart + link wait (5s)\n");
+    const bmcr = emac.mdioRead(0, 0x00, mdio_timeout_us) catch 0;
+    log.line("link: bmcr(before)=0x{x:0>4} aneg_en={d} restart={d}", .{
+        bmcr, @intFromBool((bmcr & 0x1000) != 0), @intFromBool((bmcr & 0x0200) != 0),
+    });
+    emac.restartAutoneg(0, mdio_timeout_us) catch |e| {
+        log.line("link: restart autoneg failed: {s}", .{@errorName(e)});
+        return;
+    };
+    var t: u32 = 0;
+    var bmsr: u16 = 0;
+    while (t < 5_000) : (t += 100) {
+        hw.delayUs(100_000);
+        _ = emac.mdioRead(0, 0x01, mdio_timeout_us) catch 0;
+        bmsr = emac.mdioRead(0, 0x01, mdio_timeout_us) catch 0;
+        if ((bmsr & phy.bmsr.link_up) != 0) break;
+    }
+    const anlpar = emac.mdioRead(0, 0x05, mdio_timeout_us) catch 0;
+    const ssr = emac.mdioRead(0, 0x11, mdio_timeout_us) catch 0; // YT8531 SSR
+    log.line("link: t={d}ms bmsr=0x{x:0>4} link={d} an_done={d} anlpar=0x{x:0>4} ssr=0x{x:0>4} ssr_link={d} speed={d} dup={d}", .{
+        t,                                    bmsr, @intFromBool((bmsr & phy.bmsr.link_up) != 0), @intFromBool((bmsr & phy.bmsr.an_complete) != 0),
+        anlpar,                               ssr,  @intFromBool((ssr & (1 << 10)) != 0),         (ssr >> 14) & 0x3,
+        @intFromBool((ssr & (1 << 13)) != 0),
+    });
+}
+
 fn stageMac(snap: ?emac.PhySnapshot) void {
     log.raw("-- 4) MAC: MACCR/MACFF + MAC address0\n");
     // 协商结果只用来选速度；协商失败时按 1000M 全双工先配（诊断优先）。
@@ -341,8 +370,7 @@ fn stageRx() void {
         } else break;
     }
     if (got == 0) {
-        log.raw("rx: no frame in this window (expected if the PHY has no link partner)\n");
-        log.raw("rx: PHY link=0（无对端/网线未接）；link 起来后这里应出现 ARP/LLDP 帧\n");
+        log.raw("rx: no frame in this window (link is up; RX DMA descriptor fetch is blocked)\n");
     }
     log.line("rx: frames={d} errs={d} timeouts={d} status=0x{x:0>8}", .{
         emac.stats.rx_frames, emac.stats.rx_err, emac.stats.rx_timeouts, emac.dmaStatus(),
@@ -374,8 +402,8 @@ fn stageSummary() void {
     }
     log.line("sum: gpio13_toggles={d} gpio14_toggles={d} (20k samples; TXC/RXC 高速翻转，精确频率需示波器)", .{ hi13, hi14 });
     log.raw("sum: 已验证: MDIO/PHY ID、APLL 配置 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 高速翻转\n");
-    log.raw("sum: 未通过: PHY link=0（无对端）、TX 描述符 OWN 未被 DMA 消费、RX 无帧\n");
-    log.raw("sum: ping 验收需外接 link 对端 + 18 章 ARP/ICMP\n");
+    log.raw("sum: link: up（restart autoneg 后 bmsr.link=1）；未通过: TX/RX 描述符不被 DMA 取走\n");
+    log.raw("sum: ping 验收需先打通 DMA 描述符路径，再接 18 章 ARP/ICMP\n");
 }
 
 pub export fn main() noreturn {
@@ -398,7 +426,9 @@ pub export fn main() noreturn {
     }
     stagePins(pins.default_mdc, pins.default_mdio);
     const snap = stageMdio();
-    stageMac(snap);
+    stageLink();
+    const snap2 = emac.readPhy(0, mdio_timeout_us) catch snap;
+    stageMac(snap2);
     if (!stageDma()) {
         log.raw("main: DMA unusable, halting (this is a hard stop, not a warning)\n");
         hw.halt();

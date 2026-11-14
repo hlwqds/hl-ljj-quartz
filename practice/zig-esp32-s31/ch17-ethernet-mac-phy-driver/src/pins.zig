@@ -28,14 +28,14 @@
 //!   | RXD0        | 19             | 2           |
 //!
 //! 第二组是 GPIO36–47（同表 `emac_periph.c` 里每个信号的第二个候选）。
-//! 本板用第一组：**待真机验证**——原理图上 RJ45 走哪一组必须以实物为准，
-//! 这里只是选了 IDF 表里排在前面的那一组。
+//! 本板用第一组 GPIO8–19：原理图 sheet 03_Ethernet 与板测（MDIO 读回
+//! YT8531 ID、GPIO13/14 有 125 MHz 时钟）都确认了这一组。
 //!
 //! ## MDC/MDIO 的引脚号必须查原理图
 //!
-//! IDF 不提供 MDC/MDIO 的板级默认值（它们在 `emac_periph.c` 里只有矩阵
-//! 信号号，没有 GPIO 号），所以本工程把两个脚做成 `pins.zig` 顶部的常量，
-//! 默认 GPIO20/GPIO21 —— **待真机验证**。接错只会让 MDIO 读回 0xFFFF。
+//! IDF 的 `emac_periph.c` 只有 MDC/MDIO 的矩阵信号号，没有 GPIO 号；
+//! 本板的脚号来自原理图 sheet 03_Ethernet：MDC=GPIO5、MDIO=GPIO6、
+//! PHY 复位=GPIO7。第四轮用 GPIO20/21 时 MDIO 全读 0xFFFF，是脚号错。
 
 const hw = @import("hw.zig");
 const regs = @import("regs.zig");

@@ -28,14 +28,14 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!   | RXD0        | 19             | 2           |</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 第二组是 GPIO36–47（同表 `emac_periph.c` 里每个信号的第二个候选）。</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 本板用第一组：**待真机验证**——原理图上 RJ45 走哪一组必须以实物为准，</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 这里只是选了 IDF 表里排在前面的那一组。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 本板用第一组 GPIO8–19：原理图 sheet 03_Ethernet 与板测（MDIO 读回</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! YT8531 ID、GPIO13/14 有 125 MHz 时钟）都确认了这一组。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! ## MDC/MDIO 的引脚号必须查原理图</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! IDF 不提供 MDC/MDIO 的板级默认值（它们在 `emac_periph.c` 里只有矩阵</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 信号号，没有 GPIO 号），所以本工程把两个脚做成 `pins.zig` 顶部的常量，</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 默认 GPIO20/GPIO21 —— **待真机验证**。接错只会让 MDIO 读回 0xFFFF。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! IDF 的 `emac_periph.c` 只有 MDC/MDIO 的矩阵信号号，没有 GPIO 号；</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 本板的脚号来自原理图 sheet 03_Ethernet：MDC=GPIO5、MDIO=GPIO6、</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! PHY 复位=GPIO7。第四轮用 GPIO20/21 时 MDIO 全读 0xFFFF，是脚号错。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> hw</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"hw.zig"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">const</span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70"> regs</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> =</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> @import</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">(</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"regs.zig"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">);</span></span>

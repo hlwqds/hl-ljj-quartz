@@ -63,14 +63,19 @@ MDIO 读回的值是唯一能证明 PHY 活着的证据；`OWN` 位是唯一能�
 > **仍未通过**（本章不把它们写成结论）：
 >
 > 1. **TX 描述符不被 DMA 取走**：`cur_desc` 指向我们填的描述符、CPU 读到
->    `TDES0=0xf0100000`（OWN=1），但 DMA status 恒 `0x00680084`（TX state 6 =
->    Descriptor Unavailable、`cur_buf=0`），20 ms 内 OWN 不被清。增强/普通描述符、
+>    `TDES0=0xf0100000`（OWN=1），DMA status 恒 `0x00680084`（TBU bit2 置位、
+>    `trans_proc_state=6`，按 S31 头文件这是 TIME_STAMP write state；fatal bus
+>    error=0），但 CPU 侧 OWN 一直不被清。增强/普通描述符、
 >    PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、
 >    关闭 D-cache、PMU GMAC 功能时钟门控都试过，均无变化。
-> 2. **PHY 没有 link 对端**：`bmsr=0x7949`（link=0）、`anlpar=0x0000`，主机侧 USB
->    网卡同样 `NO-CARRIER`——自协商、收包与 ping 无法验证。
+> 2. **link 已建立，但收包仍被 DMA 阻塞**：硬件复位释放后 `BMCR.restart_autoneg`
+>    从未置位，`BMSR` 一直是 `0x7949`（link=0、an_done=0）、`ANLPAR=0x0000`。
+>    显式 restart 后 2.7 s 内读到 `bmsr=0x796d`（link=1、an_done=1）、
+>    `anlpar=0xcde1`、YT8531 SSR `0xbc40`（link=1、1000M、full）。
+>    （主机侧 USB 网卡 `enp0s13f0u1u1u1` 仍 `NO-CARRIER`，说明对端不是这块 USB 网卡，
+>    板子接在另一端口/交换机上。）真正挡住收包与 ping 的是 DMA 描述符取指。
 >
-> 原始输出见 `../logs/ch17e-boot.log`，五轮排查链见
+> 原始输出见 `../logs/ch17e-boot.log`（时钟/MDIO）与 `../logs/ch17s-linkup.log`（link），五轮排查链见
 > `../BRINGUP-2026-11-12.md`（第十一轮是本节的数据来源）。
 > 凡是没被这五行读数覆盖的地方，本章给的是**判据**，不是结论。
 
@@ -491,7 +496,7 @@ PHY 自协商完成后 MAC 侧必须跟一次（IDF 是在 link up 回调里重�
 `emac_hal_set_speed`）。本工程在 `mac:` 阶段按协商结果配一次；
 如果真机上出现“PHY 协商 1000M 但收不到包”，第一个要查的就是这里。
 
-第五轮的真机读数（无对端）：
+第五轮的 PHY 真机读数，分“restart 前”与“restart 后”两组：
 
 ```text
 phy-reg: bmcr=0x1140   # 自协商使能、未掉电、未 isolate
@@ -500,11 +505,15 @@ phy-reg: anar=0x11E1   # 我们通告 100FD/100HD/10FD/10HD + pause
 phy-reg: anlpar=0x0000 # 对端能力一个字都没收到
 phy-reg: gbctrl=0x0200 # 通告 1000BASE-T；gbstat=0x0000
 phy-link: up=0
+# BMCR=0x1140 的 aneg_en=1，但 restart 位=0：硬件复位释放后自协商没有真正开始
+link: bmcr(before)=0x1140 aneg_en=1 restart=0
+link: t=2700ms bmsr=0x796d link=1 an_done=1 anlpar=0xcde1 ssr=0xbc40 (ssr_link=1 speed=2 dup=1)
 ```
 
-主机侧对应的 USB 网卡 `enp0s13f0u1u1u1` 也是 `NO-CARRIER`。所以这一段
-**尚无 link 证据**：不是 PHY 没工作（MDIO 已应答、TXC/RXC 都在跑），
-而是没有对端。自协商与收包留给接上对端后的下一轮。
+**结论**：PHY 不是没工作，也不是没插线——是**少了 `BMCR.restart_autoneg`（bit9）**。
+显式置位后 2.7 s 内 link 起来，对端通告 `0xcde1`，YT8531 的 SSR 报 1000M/full。
+这一步应放在“复位释放 + 200 ms 等待”之后、任何 MAC 速度配置之前。
+主机侧 USB 网卡仍是 `NO-CARRIER`，说明对端不是那块 USB 网卡；这不影响 PHY 侧结论。
 
 ### 125 MHz TXC 从哪来
 
@@ -623,27 +632,46 @@ tx: desc[2]=0x2f0091e0     # 缓冲地址
 tx: desc[3]=0x2f00b140     # 下一个描述符
 ```
 
-`cur_desc` 指向我们填的描述符，说明 `TXDESC_LIST` 写进去且被 DMA 采信；
-`status=0x00680084` 的 TX state 字段是 6（Suspended: Transmit Descriptor
-Unavailable），`cur_buf=0` 说明它没有走到“读缓冲地址”。CPU 侧读 `TDES0`
-仍是 `0xf0100000`，20 ms 后 OWN 依旧为 1。
+`cur_desc` 指向我们填的描述符，说明 `TXDESC_LIST` 写进去且被 DMA 看到。
+`status=0x00680084` 要按 S31 自己的头文件解（`emac_dma_struct.h:58-61`）：
+
+- `trans_buf_unavail`(bit2)=1：host 拥有**下一个**描述符。环形队列里只武装了 1 个
+  描述符时这是预期值，不是错误；
+- `trans_proc_state`=6：头文件写的是 **TIME_STAMP write state**（不是“Suspended:
+  Descriptor Unavailable”）；
+- `recv_proc_state`=4：Suspended: Receive Descriptor Unavailable；
+- `fatal_bus_err`(bit13)=0、`error_bits`=0。
+
+CPU 侧读 `TDES0` 仍是 `0xf0100000`；即使做全局 `Cache_WriteBack_All` +
+`Cache_Invalidate_All` 再读，OWN 依旧为 1。所以不是“CPU 读到脏 cache 行”。
 
 这一现象已排除的变量（每一条都是一次独立上板）：
 
-| 假设                 | 试验                                             | 结果                          |
-| -------------------- | ------------------------------------------------ | ----------------------------- |
-| 增强描述符格式不支持 | ATDS=0 + 16 字节普通描述符                       | 仍超时                        |
-| AXI 突发/对齐要求    | PBL 1/16、AAL 开关、AXI `BLEN16`                 | 无变化                        |
-| TX FIFO 残留状态     | IDF 的 `FTF` flush                               | 无变化                        |
-| 轮询没有唤醒 DMA     | ST 关→开 + 每 1 ms 重写 `TXPOLLDEMAND`           | TX state 变 1，仍不取描述符   |
-| 描述符在 cache 里    | `Cache_WriteBack_Addr`/`Invalidate`（64 B 对齐） | 无变化                        |
-| D-cache 本身         | `Cache_Disable_L1_DCache()`                      | 立刻 `CPU_LOCKUP_RESET`       |
-| GMAC 功能时钟被门控  | PMU `ICG_FUNC` bit8                              | 读回 `0xffffffff`，本来就是开 |
+| 假设                 | 试验                                                           | 结果                          |
+| -------------------- | -------------------------------------------------------------- | ----------------------------- |
+| 增强描述符格式不支持 | ATDS=0 + 16 字节普通描述符                                     | 仍超时                        |
+| AXI 突发/对齐要求    | PBL 1/16、AAL 开关、AXI `BLEN16`                               | 无变化                        |
+| TX FIFO 残留状态     | IDF 的 `FTF` flush                                             | 无变化                        |
+| 轮询没有唤醒 DMA     | ST 关→开 + 每 1 ms 重写 `TXPOLLDEMAND`                         | TX state 变 1，仍不取描述符   |
+| 描述符在 cache 里    | 交权前 `WriteBack_All` + `Invalidate_All`；读 OWN 前再全局同步 | 无变化                        |
+| D-cache 本身         | `Cache_Disable_L1_DCache()`                                    | 立刻 `CPU_LOCKUP_RESET`       |
+| GMAC 功能时钟被门控  | PMU `ICG_FUNC` bit8                                            | 读回 `0xffffffff`，本来就是开 |
+| 唤醒时序             | 先置 OWN 再开 ST（第一次取指就看到 OWN=1）                     | 无变化                        |
+| 访问权限（APM）      | 给 DIRAM region 打开 REE 读写、关闭 region filter              | 无变化                        |
+| CNNT 电源域          | 强制 PU/NO_RESET/NO_ISO                                        | `mem_prdyn` 仍 0、无变化      |
 
-所以这一节现在的写法是：**描述符格式、OWN 时序与 fence 都按规范写对了，
-但 DMA 侧仍有一个未定位的前置条件**。下一步要查的是 GMAC AXI master 的
-时钟/授权路径（`sys_gmac_cactive=1`、`sys_gmac_csysack=0`），而不是继续
-改描述符内容。
+两条更硬的证据：
+
+1. 把单描述符环放到 `0x2F040000`（HP SRAM 高半区）结果相同；放到 RTC SRAM
+   `0x2E001000` 时 status 变成 `0x03882086`——FBI 置位、`error_bits=0b111`
+   （Tx DMA Descriptor Read Access 错误）。**DMA 确实在发描述符读事务**，
+   只是对 DIRAM 的读没有拿到我们写进去的值。
+2. link 已在 restart autoneg 后建立（`bmsr=0x796d`、`anlpar=0xcde1`、1000M/full），
+   RX 环仍然 3 s 内零帧、RX 描述符 OWN 不被清零。
+
+所以这一节现在的写法是：**描述符格式、OWN 时序、cache 维护、APM 与电源开关
+都不是原因；问题在 GMAC AXI master 读 DIRAM 的路径/地址视图**。
+下一步应拿 IDF/esp-hal 的 S31 GMAC 驱动做寄存器级对照，而不是继续改描述符内容。
 
 `fence rw, rw` 在 Zig 0.17 里没有内建指令（`@fence` 已删除），只能内联汇编
 （`src/hw.zig`）：
@@ -834,7 +862,7 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 | 9    | `rx:`   | 有帧且 `err=0`                                       | RXC、RX_CTL、过滤位     |
 
 第五轮的真实进度是：1–7 全部对上，**8 卡在 `own` 不被清**（17.7），
-9 因为没有 link 对端还没有机会跑。这张表的价值就在这里——它把
+9 因为 DMA 阻塞还没有机会跑。这张表的价值就在这里——它把
 “以太网不通用”拆成九个互斥的判定点，而不是一句“收不到包”。
 
 `snps=0x37` 这条判据值得单独说：它是**复位是否真的生效**的证据。
@@ -848,11 +876,11 @@ x86_64 上跑。它们覆盖的恰好是“上板后最难调”的部分。
 本章交付的是“能证明硬件活着”的最小闭环。第五轮结束时，这个闭环**只完成了一半**：
 
 - ✅ MDIO 读 PHY ID（`0x4f51e91b`，Motorcomm YT8531）
-- ✅ 自协商寄存器可读（BMSR/ANAR/ANLPAR/千兆三处；link=0，无对端）
+- ✅ 自协商可跑通（restart 后 link=1、an_done=1、ANLPAR=0xcde1、SSR=0xbc40）
 - ✅ APLL 按 125 MHz 配置（`cal_end=1`）、TXC/RXC pad 上有高速时钟、SWR 自清
 - ✅ MAC/DMA 初始化完成，环地址与 OWN 位可打印
 - ❌ **发一帧**：描述符 OWN 不被 DMA 消费（17.7），所以这一条不成立
-- ❌ **收一帧**：没有 TX、也没有 link 对端，RX 环从未收到帧
+- ❌ **收一帧**：link 已 up，但 RX 描述符同样不被 DMA 取走，RX 环从未收到帧
 - ❌ **不做 ARP/ICMP**：所以**不能 ping**
 - ❌ 不做多播/哈希过滤表（`MACFF` 现在全通）
 - ❌ 不做流控（pause 帧）
@@ -865,7 +893,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 
 **验收口径要说清楚**：本章的验收是「PHY ID 读通 + 一帧能发 + 一帧能收」；
 「ping 通」是 18 章的验收。截至第五轮，第一条已成立，后两条仍被
-“DMA 不取描述符”和“没有 link 对端”挡着——本章不把这两条写成已完成。
+“DMA 不取描述符”挡着（link 已在 restart autoneg 后建立）——本章不把这两条写成已完成。
 
 ---
 
@@ -874,23 +902,22 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 写硬件章节最容易犯的错，是把“应该”写成“实测”。本章把结论明确分成两档。
 **有板侧读数支撑的**：
 
-| 结论                                 | 证据（`logs/ch17e-boot.log`）                     |
-| ------------------------------------ | ------------------------------------------------- |
-| MDC=GPIO5、MDIO=GPIO6、复位=GPIO7    | 按此脚号扫到 PHY；改回 GPIO20/21 则全 `0xFFFF`    |
-| PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                |
-| 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                 |
-| 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转 |
-| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5004 次                      |
-| SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`             |
+| 结论                                 | 证据（`logs/ch17e-boot.log` / `ch17s-linkup.log`） |
+| ------------------------------------ | -------------------------------------------------- |
+| MDC=GPIO5、MDIO=GPIO6、复位=GPIO7    | 按此脚号扫到 PHY；改回 GPIO20/21 则全 `0xFFFF`     |
+| PHY 是 Motorcomm YT8531，地址 0      | `ident=0x4f51e91b`、`oui=0x13d47a`                 |
+| 复位释放后需约 200 ms                | 10 ms 全 `0xFFFF`；200 ms 读回 ID                  |
+| 125 MHz TXC 由 APLL（不是 MPLL）产生 | `apll: cal_end=1`、`ref sel=2 div=0`、GPIO13 翻转  |
+| RXC 也真的到了 pad                   | GPIO14 20 k 采样翻转 5004 次                       |
+| SWR 自清、TX/RX 时钟放行             | `busmode=0x00020100`、`rst_clk_*_n=1`              |
 
 **仍不能写结论的**（只给判据）：
 
-| 未验证项             | 为什么不能写结论                    | 判据                                       |
-| -------------------- | ----------------------------------- | ------------------------------------------ |
-| PHY 自协商 / link    | 没有 link 对端（双方都 NO-CARRIER） | `bmsr.link=1`、`negotiated=1000M full`     |
-| 描述符环是否真跑起来 | DMA 不消费 OWN（17.7）              | `tx:` 的 `own` 被清、`err=0`；`rx:` 能进帧 |
-| 收包 / ping          | 依赖上一条 + 18 章                  | RX 环进帧，PC `ping` 通                    |
-| TXC 占空比 / 眼图    | 只有翻转计数，没有示波器            | 示波器：GPIO13 125 MHz、占空比 ≈50%        |
+| 未验证项             | 为什么不能写结论         | 判据                                       |
+| -------------------- | ------------------------ | ------------------------------------------ |
+| 描述符环是否真跑起来 | DMA 不消费 OWN（17.7）   | `tx:` 的 `own` 被清、`err=0`；`rx:` 能进帧 |
+| 收包 / ping          | 依赖上一条 + 18 章       | RX 环进帧，PC `ping` 通                    |
+| TXC 占空比 / 眼图    | 只有翻转计数，没有示波器 | 示波器：GPIO13 125 MHz、占空比 ≈50%        |
 
 反过来，本章**可以**写下结论的部分都来自可查的源码与可算的算术：
 
@@ -967,7 +994,7 @@ ch16 的缓冲/零拷贝抽象会在那里第一次真正被用到——本章�
 - [x] `pin:` MDC/MDIO 的 `out_sel`/`in_sel` 与实际脚号一致（GPIO5/6）
 - [x] `mdio:` 扫到 PHY，`ident=0x4f51e91b`
 - [x] `mdio: vendor=Motorcomm` 与原理图 YT8531 一致
-- [ ] `mdio: link=1`（插网线）、`negotiated=1000M full`（或与交换机一致）
+- [x] `mdio`/`link:` 在 restart autoneg 后 `link=1`、`anlpar=0xcde1`、SSR 1000M/full
 - [x] `mac:` 的 `te=0 re=0`（尚未启动）与 `ps/fes` 与协商速率一致
 - [x] `tx:` 里 `start order TE->ST->SR->RE done: te=1 re=1`
 - [x] `dma: swr=0`、`atds=1`、`pbl=16`

@@ -1002,7 +1002,7 @@ main: halting (wfi)
 
 1. **前置**：ch17 的 EMAC DMA 能收能发（当前状态见
    `practice/zig-esp32-s31/logs/ch17e-boot.log`：MDIO/PHY ID 与 ref clock 已通，
-   TX 描述符 OWN 不被 DMA 消费、且无 link 对端）；ch18 的 ARP/ICMP 能 `ping` 通网关。
+   TX/RX 描述符不被 DMA 取走（link 已 up，收包仍被阻塞））；ch18 的 ARP/ICMP 能 `ping` 通网关。
 2. **主动打开**：板子向网关的某个端口发 SYN，用 `tcpdump` 在同一广播域
    抓包，判据是“SYN → SYN-ACK → ACK”三行，且 `seq/ack` 相差 1。
 3. **重传**：在主机侧用 `iptables`/`tc netem` 丢弃 SYN-ACK 一次，

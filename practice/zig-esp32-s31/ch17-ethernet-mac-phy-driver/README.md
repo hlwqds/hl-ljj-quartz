@@ -2,9 +2,10 @@
 
 > 所属章节：[[ch17-ethernet-mac-phy-driver|第十七章：以太网 MAC/PHY 驱动]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!warning] 验证状态：**已上板五轮（2026-11-13）**。第五轮把前四轮的两个误判纠正过来，
-> 打通了「PHY 应答」与「125 MHz ref clock」，**TX 描述符仍未被 DMA 取走**（未闭环）。
-> 原始输出：`../logs/ch17e-boot.log`；完整排查链：`../BRINGUP-2026-11-12.md` 第十一轮。
+> [!warning] 验证状态：**已上板五轮（2026-11-13/14）**。第五轮把前四轮的两个误判纠正过来，
+> 打通了「PHY 应答」「125 MHz ref clock」与「link 建立」，**TX/RX 描述符仍未被 DMA 取走**（未闭环）。
+> 原始输出：`../logs/ch17s-linkup.log`（链路）。初始轮次见 `ch17e-boot.log`；
+> 完整排查链：`../BRINGUP-2026-11-12.md` 第十一轮。
 >
 > **本轮通过（板侧读回）**：
 >
@@ -16,14 +17,20 @@
 >   GPIO13/GPIO14 各 20 k 次采样分别翻转 10001 / 5004 次——TXC/RXC pad 上都有高速时钟
 >   （配置目标是 125 MHz，精确频率与占空比需示波器）。
 >
+> **链路（本轮新增）**：硬件复位释放后 `BMCR=0x1140` 虽已使能自协商，但
+> `restart`(bit9) 为 0，BMSR 一直 `0x7949`（link=0、an_done=0）、ANLPAR=0。
+> 显式置 `BMCR.restart_autoneg` 后 2.7 s 内读到 `bmsr=0x796d`（link=1、an_done=1）、
+> `anlpar=0xcde1`、YT8531 SSR `0xbc40`（link=1、1000M、full）。
+> 主机 USB 网卡 `enp0s13f0u1u1u1` 仍 `NO-CARRIER`，说明对端不是这块 USB 网卡
+> （板子接在另一端口/交换机上）。
+>
 > **本轮未通过**：
 >
-> - PHY `bmsr=0x7949`（link=0）、`anlpar=0x0000`，主机 USB 网卡同样 `NO-CARRIER`
->   → **没有 link 对端**，自协商/收包/ping 无法验证。
 > - TX 一帧后 `TDES0.own` 不被清（`0xf0100000` 保持，DMA status `0x00680084`、
->   TX state 6 = Descriptor Unavailable、`cur_buf=0`）。增强/普通描述符、PBL 1/16、
->   AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、cache 写回/失效、关闭 D-cache、
->   PMU GMAC ICG 都已试过，均无变化。
+>   `cur_buf=0`）；RX 描述符 OWN 也不被 DMA 清零，link=1 后 3 s 内没有收到任何帧。
+>   增强/普通描述符、PBL 1/16、AAL/BLEN、FTF flush、ST 重启 + 反复 poll demand、
+>   预置 OWN 再开 ST、cache 写回/失效、APM 放行、CNNT 电源强制、PMU GMAC ICG
+>   都已试过，均无变化。
 >
 > 静态验收仍全绿：`zig build` 退出 0、`elf2image` 两个 flash 段、`zig build test` 21/21、
 > `sh -n tools/flash.sh` 退出 0。
@@ -37,10 +44,10 @@
 | 3   | MDC 分频     | 读 ID 稳定不飘（示波器量 MDC 更好）                  | **通过**：`csr_div=5`（/124），48 次读稳定                                |
 | 4   | 引脚组别     | RGMII 与 MDC/MDIO 按原理图                           | **通过**：RGMII=GPIO8–19，MDC=5 / MDIO=6 / RST=7                          |
 | 5   | TXC 125 MHz  | GPIO13 上 125 MHz、占空比 ≈50%                       | **部分通过**：20 k 采样翻转 10001 次（高速时钟；精确频率/占空比需示波器） |
-| 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **未验证**：link=0，无对端                                                |
+| 6   | 自协商       | `bmsr.link=1`、1000M 全双工                          | **通过**：restart 后 link=1、ANLPAR=0xcde1、SSR=0xbc40（1000M/full）      |
 | 7   | 描述符环     | TX 后 `TDES0.own` 被清、err=0；RX `des0` 由 DMA 清零 | **未通过**：DMA 不消费 OWN，见上                                          |
-| 8   | 收包         | 插网线后 RX 至少进一包                               | **未验证**：无 link                                                       |
-| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 6/7/8）                                                  |
+| 8   | 收包         | 插网线后 RX 至少进一包                               | **未通过**：link=1 但 RX 描述符不被 DMA 取走，3 s 无帧                    |
+| 9   | ping 验收    | 接 18 章 ARP/ICMP 后从 PC ping 通                    | **未开始**（依赖 7/8）                                                    |
 
 ## 目的
 
@@ -72,15 +79,15 @@ DMA 中断使能全 0，收发全靠轮询。
 | 6    | 描述符环地址与 OWN 位                             | `ring:`         |
 | 7    | 发一帧最小以太网帧                                | `tx:`           |
 | 8    | 轮询 RX 环                                        | `rx:`           |
-| 9    | 统计 + 待真机验证清单                             | `sum:`          |
+| 9    | 统计 + 验证清单                                   | `sum:`          |
 
 ### 工程不做的事
 
-- **不实现 ARP/ICMP**：本章只保证“能读 PHY、能发一帧、能进一帧”。
-  `ping` 需要 ARP 缓存与 ICMP 回显，属于 18 章。
-- **不配置 PLL**：RGMII 的 125 MHz TXC 来自 CNNT 的 ref clock 分频器，
-  分频值按“源 PLL 500 MHz / 125 MHz - 1 = 3”写死。源 PLL 是 bootloader
-  留下的状态，**待真机验证**。
+- **不实现 ARP/ICMP**：本章当前保证“能读 PHY、能建立 link”；
+  帧收发仍被 DMA 描述符取指问题阻塞（见上），`ping` 属于 18 章。
+- **ref clock 用 APLL**：MPLL 的 `CAL_END` 在本板裸机下恒 0；改由 APLL
+  500 MHz 倍频 / o_div=0 出 125 MHz，ref 选 2、分频 0。GPIO13/14 的翻转
+  计数证明 pad 上有高速时钟（精确频率与占空比需示波器）。
 - **不开中断**：`DMA.INTRENABLE = 0`、`MAC.INTMASK = 0xFFFFFFFF`。
   中断路径（中断源 98 = `ETS_SBD_INTR_SOURCE`；CLIC 输入由中断矩阵
   路由到 16..47）在 17.8 里作为对照讨论，代码里不启用。
@@ -100,7 +107,7 @@ DMA 中断使能全 0，收发全靠轮询。
 | 控制台          | UART0，GPIO58（TX）/ GPIO59（RX），115200 8N1                            |
 | 下载模式        | BOOT = GPIO61                                                            |
 | RGMII 数据/时钟 | GPIO8–19（IDF `emac_periph.c` 第一组），IO_MUX 功能号 2                  |
-| MDC / MDIO      | **待真机验证**：`src/pins.zig` 顶部常量，默认 GPIO20 / GPIO21            |
+| MDC / MDIO      | 原理图：MDC=GPIO5、MDIO=GPIO6、PHY_RST=GPIO7（`src/pins.zig` 顶部）      |
 | 观测            | 串口 + （推荐）示波器看 GPIO13 的 125 MHz TXC                            |
 
 `src/pins.zig` 的 RGMII 表：
@@ -208,4 +215,4 @@ idf.py build
    （OWN = 1）。
 6. `tx:` —— `own` 被清、`err=0`；`status` 里的 `TI(bit0)` 应该被置起来。
 7. `rx:` —— 没有帧是正常的（PHY 没插线）；有帧时先看 `err=0x0` 与 `type`。
-8. `sum:` —— 七条待真机验证清单，逐条打勾才算本章收尾。
+8. `sum:` —— 验证清单（已验证/未通过），逐条核对才算本章收尾。

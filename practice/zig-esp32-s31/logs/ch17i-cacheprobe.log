@@ -1,0 +1,98 @@
+٥ͥ����ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=05580h ( 21888) map
+I (93) esp_image: segment 1: paddr=000155a8 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=0001561c vaddr=00000000 size=0a9fch ( 43516) 
+I (111) esp_image: segment 3: paddr=00020020 vaddr=40020020 size=01d18h (  7448) map
+I (114) boot: Loaded app from partition at offset 0x10000
+I (115) boot: Disabling RNG early entropy source...
+ch17-ethernet-mac-phy-driver | form B (Zig ELF + IDF 2nd-stage bootloader)
+console: UART0 TX=GPIO58 RX=GPIO59 115200 8N1 (ROM default)
+build: skip_mdio=0 pbl=16 mdio_timeout=2000us
+clock: TIMG0 T0 1MHz (XTAL 40MHz / 40), MIE=0, polling only
+wdt: rtc before=0xc0000000 after=0x0 tries=1
+-- 1) clocks: HP_SYS_CLKRST.EMAC_CTRL0 + CNNT reset + DMA soft reset + RGMII mux
+clk: emac_sys_clk_en=1 (hp_sys_clkrst+0xc8 bit0)
+rst: mac_version=0x00001037 snps=0x37 user=0x10 (expect snps=0x37)
+rst: hw_feature=0x0b056727 (dma+0x1058)
+clk: apll cal_end=1 out_div=0 sdm=0x088000 (500MHz/4=125MHz)
+clk: rgmii mux + ref_clk sel=2 div=0 en=1 (125MHz = src/(div+1))
+clk: gmac_ctrl0=0x000001e4 mem_clk_force_on=1 rst_clk_tx_n=1 rst_clk_rx_n=1 cactive=1
+clk: mem_lp_ctrl=0x00000006 prdyn=0
+rst: dma swr cleared (busmode=0x00020100)
+-- 2) pins: RGMII data/clk via IO_MUX func 2, MDC/MDIO via GPIO matrix
+pin: txd0(gpio8) mcu_sel=2 ie=0 drv=2 raw=0x00002800
+pin: rxc(gpio14) mcu_sel=2 ie=1 raw=0x00002a00
+pin: mdc=gpio5 mdio=gpio6 (matrix: mdc out=108 mdo out=109 mdi in=107)
+pin: mdc_out_sel=0x46c mdio_out_sel=0x6d mdio_in_sel=0x206
+pin: 原理图 V1.0: MDC=GPIO5 MDIO=GPIO6 PHY_RST=GPIO7 RGMII=GPIO8..19
+-- 3) MDIO: CSR divider + PHY scan + ID/BMSR/ANAR/ANLPAR/GbT
+mdio: csr_div=5 (/124) gmiiaddr.csr=0x5
+mdio: phy_addr=0 ident=0x4f51e91b oui=0x13d47a model=17 rev=11 vendor=Motorcomm
+mdio: bmsr=0x7949 link=0 an_done=0 caps=100TX-HD,10T-FD,10T-HD
+mdio: anar=0x11e1 anlpar=0x0000 gb_ctrl=0x0200 gb_status=0x0000
+mdio: negotiated=unknown (1000T_lp=0 local_rx_ok=0 master=0)
+-- 3b) autoneg restart + link poll (10s)
+link: bmcr(before)=0x1140 aneg_en=1 restart=0 power_down=0
+link: t=3000ms bmsr=0x796d link=1 an_done=1 anlpar=0xcde1 ssr=0xbc40 (ssr_link=1 speed=2 dup=1)
+link: final link=1 an_done=1 (0/0 = 无对端或网线未接)
+-- 4) MAC: MACCR/MACFF + MAC address0
+mac: cr=0x00000c00 (te=0 re=0 dm=1 ps=0 fes=0 apcs=0 ipc=1)
+mac: ff=0x80000011 (promiscuous=1 receive_all=1)
+mac: addr0=02:00:5a:31:17:01
+mac: speed=m1000 duplex=full (autoneg -> MAC 需要软件跟随)
+-- 5) DMA: BUSMODE/OPMODE (soft reset 已在阶段 1 做过)
+dma: busmode=0x06001080 (pbl=16 atds=1 aal=1 mb=1 swr=0)
+dma: opmode=0x00000004 intrenable=0x00000000
+-- 6) rings: descriptor addresses + OWN bits
+ring: desc_size=32B tx_len=2 rx_len=4 rx_buf=1536B
+ring: tx[0] @0x2f0018a0 des0=0x00000000 next=0x2f0018c0
+ring: tx[1] @0x2f0018c0 des0=0x00000000 next=0x2f0018a0
+ring: rx[0] @0x2f0018e0 des0=0x80000000 buf=0x2f000080 len=1536
+ring: rx[1] @0x2f001900 des0=0x80000000 buf=0x2f000680 len=1536
+ring: rx[2] @0x2f001920 des0=0x80000000 buf=0x2f000c80 len=1536
+ring: rx[3] @0x2f001940 des0=0x80000000 buf=0x2f001280 len=1536
+ring: dma rx_base=0x2f0018e0 tx_base=0x2f0018a0 cur_rx=0x00000000 cur_tx=0x00000000
+-- 7) tx: one 60-byte frame (broadcast, ethertype 0x88b5)
+tx: pre-armed desc0=0xf0100000 ahb_status=0x00000000
+tx: start order TE->ST->SR->RE done: te=1 re=1 opmode=0x00002006 status=0x00680084
+tx: frame_len=60
+tx: failed Timeout after 10009us (des0=0xf0100000 status=0x00680084 ahb=0x00000000 cur_tx=0x2f0018a0 cur_buf=0x00000000)
+-- 7b) address probe: single-descriptor ring in HP SRAM high half and RTC SRAM
+probe: hp-0x2f040000 cache wb_addr_rc=1 wb_all_rc=0 inv_all_rc=0
+probe: hp-0x2f040000 ring=0x2f040000 buf=0x2f041000 des0_after=0xf0200000 cur_tx=0x2f040000 status=0x00680086 ahb=0x00000000
+probe: rtc-0x2e001000 cache wb_addr_rc=1 wb_all_rc=0 inv_all_rc=0
+probe: rtc-0x2e001000 ring=0x2e001000 buf=0x2e001800 des0_after=0xf0200000 cur_tx=0x2e001000 status=0x03882086 ahb=0x00000000
+-- 8) rx: poll ring once (50ms budget)
+rx: no frame in this window (expected if the PHY has no link partner)
+rx: PHY link=0（无对端/网线未接）；link 起来后这里应出现 ARP/LLDP 帧
+rx: frames=0 errs=0 timeouts=1 status=0x03882086
+-- 9) summary
+sum: tx started=1 done=0 err=0
+sum: ref_clk sel=2 div=0 en=1 (src: 0=MPLL 1=CPLL 2=APLL)
+sum: gpio13_toggles=10003 gpio14_toggles=10018 (20k samples; TXC/RXC 高速翻转，精确频率需示波器)
+sum: 已验证: MDIO/PHY ID、APLL 配置 125MHz、SWR 自清、TX/RX 时钟放行、TXC/RXC 高速翻转
+sum: 未通过: PHY link=0（无对端）、TX 描述符 OWN 未被 DMA 消费、RX 无帧
+sum: ping 验收需外接 link 对端 + 18 章 ARP/ICMP
+main: done in 10698519us, halting

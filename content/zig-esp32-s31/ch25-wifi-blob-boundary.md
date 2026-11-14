@@ -51,7 +51,7 @@ components/esp_wifi/lib/esp32s31/
 
 > [!warning] 本章的证据边界（重要）
 >
-> ch17 的以太网驱动**仍未闭环**（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX 描述符 OWN 不被 DMA 消费、且没有 link 对端，
+> ch17 的以太网驱动**仍未闭环**（MDIO/PHY ID 与 125 MHz ref clock 已通，但 TX/RX 描述符不被 DMA 取走（link 已 up，收包仍被阻塞），
 > 见 `practice/zig-esp32-s31/logs/ch17e-boot.log`），板卡也没有可用的 Wi-Fi
 > 连接路径。因此本章**不可能、也不允许**给出下面任何一条结论：
 >
