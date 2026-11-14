@@ -1,0 +1,79 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=04d70h ( 19824) map
+I (93) esp_image: segment 1: paddr=00014d98 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=00014e0c vaddr=2f000070 size=001a0h (   416) load
+I (104) esp_image: segment 3: paddr=00014fb4 vaddr=00000000 size=0b064h ( 45156) 
+I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01254h (  4692) map
+I (122) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+arp: host mac learned
+arp: host mac learned
+arp: host mac learned
+tcp: state=ESTABLISHED
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=1460
+ch21: complete bytes=65536 elapsed_us=35686 throughput_Bps=1836462 cwnd=46720 ssthresh=65536 srtt=2189us samples=10 fast_retx=0 timeouts=0
+ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fill_us=8241 cksum_us=6423
+ch21: ack seq=0x202627d7 acked=1460 cwnd=2920(2MSS) ssthresh=65536 srtt=0us inflight=0
+ch21: ack seq=0x20262d8b acked=2920 cwnd=4380(3MSS) ssthresh=65536 srtt=0us inflight=1460
+ch21: ack seq=0x2026333f acked=4380 cwnd=5840(4MSS) ssthresh=65536 srtt=0us inflight=2920
+ch21: ack seq=0x202638f3 acked=5840 cwnd=7300(5MSS) ssthresh=65536 srtt=150us inflight=4380
+ch21: ack seq=0x20263ea7 acked=7300 cwnd=8760(6MSS) ssthresh=65536 srtt=281us inflight=5840
+ch21: ack seq=0x2026445b acked=8760 cwnd=10220(7MSS) ssthresh=65536 srtt=545us inflight=7300
+ch21: ack seq=0x20264a0f acked=10220 cwnd=11680(8MSS) ssthresh=65536 srtt=776us inflight=8760
+ch21: ack seq=0x20264fc3 acked=11680 cwnd=13140(9MSS) ssthresh=65536 srtt=1128us inflight=10220
+ch21: ack seq=0x20265577 acked=13140 cwnd=14600(10MSS) ssthresh=65536 srtt=1436us inflight=11680
+ch21: ack seq=0x202660df acked=16060 cwnd=17520(12MSS) ssthresh=65536 srtt=1436us inflight=11680
+ch21: ack seq=0x20266c47 acked=18980 cwnd=20440(14MSS) ssthresh=65536 srtt=1436us inflight=14600
+ch21: ack seq=0x202677af acked=21900 cwnd=23360(16MSS) ssthresh=65536 srtt=1436us inflight=17520
+ch21: ack seq=0x20268317 acked=24820 cwnd=26280(18MSS) ssthresh=65536 srtt=1436us inflight=20440
+ch21: ack seq=0x20268e7f acked=27740 cwnd=29200(20MSS) ssthresh=65536 srtt=1436us inflight=23360
+ch21: ack seq=0x2026a54f acked=33580 cwnd=32120(22MSS) ssthresh=65536 srtt=1436us inflight=23360
+ch21: ack seq=0x2026bc1f acked=39420 cwnd=35040(24MSS) ssthresh=65536 srtt=1436us inflight=26116
+ch21: ack seq=0x2026d2ef acked=45260 cwnd=37960(26MSS) ssthresh=65536 srtt=1436us inflight=20276
+ch21: ack seq=0x2026e9bf acked=51100 cwnd=40880(28MSS) ssthresh=65536 srtt=1436us inflight=14436
+ch21: ack seq=0x2027008f acked=56940 cwnd=43800(30MSS) ssthresh=65536 srtt=1436us inflight=8596
+ch21: ack seq=0x20272223 acked=65536 cwnd=46720(32MSS) ssthresh=65536 srtt=1992us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=223468
+
+# [host-side annotation: NOT device output]
+# per-frame cost attribution (SEND_SLOTS=32, one 64 KiB transfer):
+#   sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0
+#   fill_us=8241 cksum_us=6423
+#   -> build 102 us/frame (buildTestFrame memcpy), fill 183 us/data-seg (pattern loop),
+#      cksum 126 us/frame (byte-wise pseudo-header sum), tx 14 us/frame (== 1 GbE wire time),
+#      poll 18 us/call and never idle (ACKs are always already queued)
+#   -> per data segment ~425 us of CPU vs 12 us on the wire; 45 segments ~19 ms of the 35.7 ms
+#   -> ~14.6 ms left over 27 loops (~540 us/loop): hw.nowUs() MMIO + ACK handling + bookkeeping
+# Ruled out by measurement, in order: queue depth (8->32: +1.2%), host Python verify loop
+# (slice compare: -0.3%), delayed ACK/TCP_QUICKACK (+0%), startup UART inside the window.

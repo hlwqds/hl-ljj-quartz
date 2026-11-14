@@ -49,6 +49,20 @@ const iss: u32 = 0x2026_2222;
 const initial_ssthresh: u32 = 64 * 1024;
 
 var host_mac: ?[6]u8 = null;
+
+/// 时间戳计数器：把“770 µs/段”拆成能判读的四块。
+/// 只打一行（`complete`），不进热路径日志——理由同 trace 缓冲。
+const Stats = struct {
+    sends: u32 = 0,
+    build_us: u64 = 0, // buildTestFrame：payload 拷贝进 tx_buf
+    tx_us: u64 = 0, // txFrame：踢 DMA + 等 OWN 位清零
+    poll_us: u64 = 0, // rxPollCopy 累计
+    poll_idle: u32 = 0, // rxPollCopy 返回 null 的次数（= 空转等 ACK）
+    fill_us: u64 = 0, // sender.fill：按 offset 现算图案
+    cksum_us: u64 = 0, // checksum.fillTcp：伪首部 + 段校验和
+    loops: u32 = 0,
+};
+var stats: Stats = .{};
 var conn: tcp.Conn = .{};
 var cwnd: cong.Cwnd = .{};
 var snd: sender.Sender = .{};
@@ -59,8 +73,14 @@ var first_send_us: u64 = 0;
 var last_state: tcp.State = .closed;
 
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
+    const t0 = hw.nowUs();
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
+    const t1 = hw.nowUs();
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
+    const t2 = hw.nowUs();
+    stats.sends += 1;
+    stats.build_us += t1 - t0;
+    stats.tx_us += t2 - t1;
 }
 
 /// 把 `tcp.Action` 编成帧。载荷段（`payload_len > 0`）按 `seq - first_seq`
@@ -83,10 +103,14 @@ fn sendAction(a: tcp.Action) void {
     if (a.payload_len > 0 and data_started) {
         const offset: usize = @intCast(a.seq -% snd.first_seq);
         if (offset + a.payload_len > snd.total) return;
+        const f0 = hw.nowUs();
         snd.fill(offset, a.payload_len, tseg[hlen .. hlen + a.payload_len]);
+        stats.fill_us += hw.nowUs() - f0;
         total = hlen + a.payload_len;
     }
+    const c0 = hw.nowUs();
     _ = checksum.fillTcp(board_ip, host_ip, tseg[0..total]);
+    stats.cksum_us += hw.nowUs() - c0;
     var pkt: [20 + tcp.MAX_HEADER + 1460]u8 = undefined;
     var ih = ipv4.Header{ .total_len = @intCast(20 + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
     const ihl = ih.write(pkt[0..20]) catch return;
@@ -132,6 +156,7 @@ fn fillWindow(now_us: u64) usize {
         const cap: usize = @intCast(cwnd.inFlightLimit(rwnd()));
         const a = conn.sendData(snd.remaining(), cap, now_us);
         if (!a.send) break;
+        if (first_send_us == 0) first_send_us = now_us; // 第一段数据的发送时刻
         snd.noteSent(a.seq, a.payload_len, now_us);
         sendAction(a);
         sent += a.payload_len;
@@ -349,12 +374,19 @@ pub export fn main() noreturn {
         }
         sendAction(tick);
 
+        // 状态迁移先打印：这行 UART 只有 ~25 B，但仍必须排在计时窗口之前。
+        if (conn.state != last_state) {
+            log.line("tcp: state={s}", .{conn.state.name()});
+            last_state = conn.state;
+        }
+
         // 握手完成：开始数据阶段。
         if (conn.state == .established and !data_started) {
             data_started = true;
             snd = sender.Sender.init(total_bytes, conn.snd_nxt);
             cwnd.mss = @as(u32, conn.mss);
-            first_send_us = now_us;
+            // 计时起点在 `fillWindow` 里打（第一段真正发出那一刻）：
+            // 这一行 UART 有 ~110 B ≈ 9.6 ms，落在窗口里会把吞吐算小 30%。
             log.line("ch21: data start seq=0x{x:0>8} total={d} mss={d} snd_wnd={d} cap={d}", .{
                 conn.snd_nxt, total_bytes, conn.mss, conn.snd_wnd, cwnd.inFlightLimit(rwnd()),
             });
@@ -377,15 +409,13 @@ pub export fn main() noreturn {
                     cwnd.fast_retx,
                     cwnd.timeouts,
                 });
+                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d}", .{
+                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us,
+                });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));
                 log.raw("ch21: FIN sent (no 2MSL wait in this lab)\n");
             }
-        }
-
-        if (conn.state != last_state) {
-            log.line("tcp: state={s}", .{conn.state.name()});
-            last_state = conn.state;
         }
 
         // 收完 FIN 的 ACK 就收工：本章不验 2MSL。
@@ -402,11 +432,17 @@ pub export fn main() noreturn {
         }
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
+        stats.loops += 1;
+        const p0 = hw.nowUs();
         const r = emac.rxPollCopy(200, &frame) catch |e| {
+            stats.poll_us += hw.nowUs() - p0;
             if (e == error.RxError) log.line("rx: error des0=0x{x:0>8}", .{emac.last_rx_err_des0});
             continue;
         };
-        if (r) |len| if (len <= frame.len) handleFrame(frame[0..len], now_us);
+        stats.poll_us += hw.nowUs() - p0;
+        if (r) |len| {
+            if (len <= frame.len) handleFrame(frame[0..len], now_us);
+        } else stats.poll_idle += 1;
         if (!syn_sent) sendArpRequest();
     }
 }
