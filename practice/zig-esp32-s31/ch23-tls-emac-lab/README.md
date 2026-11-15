@@ -387,16 +387,18 @@ ch23: done (2 session(s) over 2 connection(s))
 写进 `RTC_TIMER.date` 并置 `clk_en`；然后 **RST 掉 #1、新建连接 #2**，用运行期 epoch
 重握手——这时 `expiry_checked` 才可能是 true。`date` 只有 31 位，存的是**秒**，
 所以这套实现到 2038-01-19 前后回绕（`0x7FFFFFFF` 秒）；要更长的刻度就得换字段语义。
+连接 #2 的 `now` 是从 RTC **读回**的值（`rtc.epochSecs()`），不是内存里的变量——
+"写进去 → 读出来 → 拿它验有效期"是一条闭合的链。
 
 ```text
 # 正例（logs/ch23-clock-ok.log）
 tls: TLS established (cert_trusted=true expiry_checked=false …); GET queued 82 bytes
-clock: fetched epoch=1794756904 skew_days=0 -> rtc date=0x6af9d128
-clock: connection #2 now=1794756904 (expiry now checkable)
+clock: fetched epoch=1794758163 skew_days=0 -> rtc date=0x6af9d613
+clock: connection #2 now=1794758163 (read back from RTC, expiry now checkable)
 tls: TLS established (cert_trusted=true expiry_checked=true …); GET queued 82 bytes
 
 # 反例（-Dclock_skew_days=4000，logs/ch23-clock-expired.log）
-clock: connection #2 now=2140357064 (expiry now checkable)
+clock: connection #2 now=2140358225 (read back from RTC, expiry now checkable)
 tls: onRecord CertificateExpired ct=23 len=455 …        ← 握手停在证书
 ```
 

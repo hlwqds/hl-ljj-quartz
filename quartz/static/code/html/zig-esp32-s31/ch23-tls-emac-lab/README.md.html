@@ -387,16 +387,18 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">写进 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`RTC_TIMER.date`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 并置 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`clk_en`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；然后 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**RST 掉 #1、新建连接 #2**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，用运行期 epoch</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">重握手——这时 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`expiry_checked`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 才可能是 true。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`date`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 只有 31 位，存的是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**秒**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以这套实现到 2038-01-19 前后回绕（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x7FFFFFFF`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 秒）；要更长的刻度就得换字段语义。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">连接 #2 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`now`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是从 RTC </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**读回**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">的值（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`rtc.epochSecs()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），不是内存里的变量——</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"写进去 → 读出来 → 拿它验有效期"是一条闭合的链。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 正例（logs/ch23-clock-ok.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=false …); GET queued 82 bytes</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: fetched epoch=1794756904 skew_days=0 -> rtc date=0x6af9d128</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: connection #2 now=1794756904 (expiry now checkable)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: fetched epoch=1794758163 skew_days=0 -> rtc date=0x6af9d613</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: connection #2 now=1794758163 (read back from RTC, expiry now checkable)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=true …); GET queued 82 bytes</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 反例（-Dclock_skew_days=4000，logs/ch23-clock-expired.log）</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: connection #2 now=2140357064 (expiry now checkable)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">clock: connection #2 now=2140358225 (read back from RTC, expiry now checkable)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateExpired ct=23 len=455 …        ← 握手停在证书</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>

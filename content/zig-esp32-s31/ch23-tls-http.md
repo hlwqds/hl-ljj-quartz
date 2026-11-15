@@ -1000,8 +1000,8 @@ pub fn verifySignature(cert: *const Cert) VerifyError!void {
 `Signature.verify`（`:104`）。
 
 它证明的是“tbs / 公钥 / 签名三段互相匹配”，**不证明“这个公钥被谁信任”**。
-信任锚需要 CA store、需要有效期判断（可信时钟）、需要 `nameConstraints` 等
-扩展的完整语义——这些都不在本章范围内，23.11 会把它们写成待验证项。
+信任锚需要 CA store、需要 `nameConstraints` 等扩展的完整语义——这些仍不在本章范围内；
+有效期判断（可信时钟）已由 23.11.6 的两阶段取时上板，其余留给待验证项。
 
 板侧 ⑧ 除了验“对的那份”，还验“错的那份”：
 
@@ -1633,6 +1633,11 @@ I (179) boot: Loaded app from partition at offset 0x10000
 `ota_0` 里的半截镜像没有被任何条目指向，永远不会被选中。这条性质来自**顺序**——
 先写镜像、回读校验，最后才写 otadata。证据：`logs/ch23-ota-powerloss.log`。
 
+**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换仍未做；
+镜像体是未签名的本工程 `app.bin`。
+
+### 23.11.6 可信时钟：两阶段取时 → 运行期 epoch 验有效期（2026-11-15）
+
 **可信时钟（2026-11-15 上板）**：证书有效期检查必须在握手内部发生，时间不能来自
 正在被验证的那条连接。两阶段做法——连接 #1（PIN/锚认证、`now=null`）取回主机时间写进
 `RTC_TIMER.date`，RST 后新建连接 #2，用运行期 epoch 重握手：
@@ -1650,10 +1655,7 @@ tls: onRecord CertificateExpired ct=23 len=455 …
 **之后**设）；`validityContains` 对 notAfter 含等号，`skew=3650` 天正好落在边界仍判有效。
 证据：`logs/ch23-clock-{ok,expired}.log` 与对应 `-server.log`。
 
-**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换仍未做；
-镜像体是未签名的本工程 `app.bin`。
-
-### 23.11.6 为什么现在不做“半个握手”
+### 23.11.7 为什么现在不做“半个握手”
 
 可以做——把 ClientHello 硬编码成字节数组，发出去，等 ServerHello。但：
 

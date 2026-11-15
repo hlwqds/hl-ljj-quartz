@@ -330,7 +330,13 @@ fn feedTlsRecords() void {
                     hw.halt();
                 }) |epoch| {
                     const skew: u64 = @as(u64, build_options.clock_skew_days) * 86400;
-                    const adjusted: u32 = @intCast(@as(u64, epoch) + skew);
+                    const adjusted64: u64 = @as(u64, epoch) + skew;
+                    // RTC 的 date 只有 31 位：超了必须报错，不能掩码成"更早的时间"静默失效。
+                    if (adjusted64 > 0x7FFF_FFFF) {
+                        log.line("clock: epoch {d} exceeds the 31-bit RTC date (max 2038-01-19)", .{adjusted64});
+                        hw.halt();
+                    }
+                    const adjusted: u32 = @intCast(adjusted64);
                     rtc.setEpoch(adjusted);
                     clock_fetched = true;
                     log.line("clock: fetched epoch={d} skew_days={d} -> rtc date=0x{x}", .{
@@ -348,8 +354,11 @@ fn feedTlsRecords() void {
                     resetSession();
                     // 必须在 resetSession() 之后设：它会用构建期选项重新 init 客户端，
                     // 把 opts.now 覆盖回 `-Depoch`（默认 null）。
-                    tls_client.opts.now = utcFromUnix(@intCast(adjusted));
-                    log.line("clock: connection #2 now={d} (expiry now checkable)", .{adjusted});
+                    // 从 RTC **读回**再用：这样"写进去 → 读出来 → 拿它验有效期"是一条闭合的链，
+                    // 而不是拿内存里的变量冒充时钟。
+                    const from_rtc = rtc.epochSecs();
+                    tls_client.opts.now = utcFromUnix(@intCast(from_rtc));
+                    log.line("clock: connection #2 now={d} (read back from RTC, expiry now checkable)", .{from_rtc});
                     continue;
                 }
             }
