@@ -494,6 +494,39 @@ retained 的跨连接语义，而不是"每次都无条件重发"。
 | PUBREL 的固定头 | flags 必须是 `0b0010`（`0x62`），`encodeAck` 已按类型处理；写成 `0x60` 会被对端当协议错误 |
 | 保活触发点      | 从 QoS1 的 PUBACK 挪到 QoS2 的 PUBCOMP——否则 QoS2 还在途就发 PINGREQ，顺序证据会乱        |
 
+## 生产 `session.zig` 上板（`-Dsession_lib=true`）
+
+前面那些 MQTT 流程都是 lab 手写的。这一节换成**出货的那份客户端**：
+`s31-firmware/components/app-mqtt-ota/src/session.zig` 快照进本 lab，用真实 TLS socket
+当它的 `Sink`，`onPacket` 分发、`tick` 管保活：
+
+```text
+tls: TLS established (cert_trusted=true expiry_checked=false); session.zig CONNECT emitted
+mqtt: session CONNACK session_present=false return_code=0
+mqtt: session SUBACK id=1 granted0=0
+mqtt: session PUBLISH qos1 id=2 (inflight=1)          ← inflight 窗口由会话自己管
+mqtt: session PUBLISH in topic=s31/cmd payload=retained-qos2 dup=false
+mqtt: session PUBACK id=2 (inflight=0)
+mqtt: session keepalive due (tick will send PINGREQ)
+mqtt: session PINGRESP
+mqtt: session DISCONNECT emitted
+ch23: session.zig exchange complete, halting
+```
+
+桩侧逐条对齐（`logs/ch23-mqtt-sessionlib-stub.log`）：`PUBACK id=2 sent`、
+`PUBREC id=21 recv` → `PUBREL id=21 sent` → `PUBCOMP id=21 recv`（会话自己的 QoS2
+去重路径）、`PINGREQ`/`PINGRESP`、`DISCONNECT`。
+
+两个接线点：
+
+| 点         | 做法                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Sink`     | `sessionSinkWrite()` 把会话吐出的明文 `sealApplication` 成 TLS 记录再 `Socket.send`                                                                 |
+| 旧手写路径 | `session_lib` 模式下所有旧 nibble 分支都必须 `!build_options.session_lib` 门掉；否则 SUBSCRIBE 双发、retained 双投，日志里会出现 `UnexpectedPacket` |
+
+顺带把 `clean_session` 参数化并**同步回生产仓**（默认 `true`，行为不变）：lab 的会话
+恢复能力现在出货客户端也有，而不是"lab 领先于生产"。
+
 ## 会话恢复：`clean_session=false` + 离线排队（已上板）
 
 CONNECT 现在带 `clean_session=false`，桩按 MQTT 的会话语义维护状态：第一轮结束后

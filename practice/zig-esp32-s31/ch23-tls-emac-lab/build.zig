@@ -57,6 +57,8 @@ pub fn build(b: *std.Build) void {
     // 可信时钟切片的第一步：只读/写 RTC_TIMER 寄存器，打印量纲与可写性。
     const rtc_probe = b.option(bool, "rtc_probe", "probe RTC_TIMER date/counter registers and halt") orelse false;
     // 镜像签名（步骤 1–3，不烧 efuse）：镜像尾部 80 字节 = magic + r||s。
+    // 用生产 session.zig（出货客户端）驱动 MQTT，而不是 lab 手写流程。
+    const session_lib = b.option(bool, "session_lib", "drive MQTT through the production session.zig") orelse false;
     const require_signature = b.option(bool, "require_signature", "refuse images whose ECDSA trailer does not verify") orelse false;
     const pubkey_hex = b.option([]const u8, "pubkey_hex", "ECDSA P-256 public key, 64-byte X||Y as hex") orelse "";
     // 可信时钟：连接 #1 取时写 RTC，连接 #2 用运行期 epoch 验有效期。
@@ -81,6 +83,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "ota_noconfirm", ota_noconfirm);
     options.addOption(u32, "ota_fail_after_sectors", ota_fail_after_sectors);
     options.addOption(bool, "rtc_probe", rtc_probe);
+    options.addOption(bool, "session_lib", session_lib);
     options.addOption(bool, "require_signature", require_signature);
     options.addOption([]const u8, "pubkey_hex", pubkey_hex);
     options.addOption(bool, "clock", clock);

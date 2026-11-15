@@ -39,6 +39,7 @@ const mqtt = @import("mqtt.zig");
 const ota = @import("ota.zig");
 const rtc = @import("rtc.zig");
 const clock = @import("clock.zig");
+const session = @import("session.zig");
 extern fn software_reset() void;
 extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");
@@ -92,6 +93,13 @@ var sessions_done: u32 = 0;
 var conn_seq: u32 = 1;
 /// 可信时钟：连接 #1 取到的 epoch 是否已写入 RTC。
 var clock_fetched = false;
+/// session.zig 驱动路径的状态。
+var mqtt_sess: session.Session = undefined;
+var mqtt_sess_ready = false;
+var mqtt_sess_start_ms: u32 = 0;
+var mqtt_sess_pubacked = false;
+var mqtt_sess_ping_at_ms: u32 = 0;
+var mqtt_sess_ping_sent = false;
 var tls_reader: random.Reader = undefined;
 var tcp_started = false;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
@@ -150,6 +158,14 @@ const Stats = struct {
 var stats: Stats = .{};
 
 /// 发一条 4 字节的 MQTT ack（PUBACK/PUBREC/PUBREL/PUBCOMP）。
+/// session.zig 的发送出口：把会话吐出的明文封成 TLS 记录再发。
+fn sessionSinkWrite(_: *anyopaque, bytes: []const u8) void {
+    var rec: [1600]u8 = undefined;
+    if (tls_client.sealApplication(&rec, 23, bytes)) |m| {
+        _ = tbl.socks[cfd].send(rec[0..m]);
+    } else |e| log.line("mqtt: seal session frame {s}", .{@errorName(e)});
+}
+
 fn sendMqttAck(t: mqtt.PacketType, id: u16, name: []const u8) void {
     var pkt: [8]u8 = undefined;
     const n = mqtt.encodeAck(&pkt, t, id) catch |e| {
@@ -404,7 +420,41 @@ fn feedTlsRecords() void {
                     hw.halt();
                 }
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 9) {
+            if (build_options.mqtt and build_options.session_lib and mqtt_sess_ready) {
+                const now_ms: u32 = @intCast(hw.nowUs() / 1000);
+                const ev = mqtt_sess.onPacket(tls_scratch[0..tls_client.last_payload_len], now_ms) catch |e| blk: {
+                    log.line("mqtt: session onPacket {s}", .{@errorName(e)});
+                    break :blk session.Event.none;
+                };
+                switch (ev) {
+                    .connack => |c| {
+                        log.line("mqtt: session CONNACK session_present={} return_code={d}", .{ c.session_present, c.return_code });
+                        const subs = [_]mqtt.TopicSubscription{.{ .filter = "s31/cmd", .qos = 0 }};
+                        _ = mqtt_sess.subscribe(&subs, now_ms) catch |e| log.line("mqtt: session subscribe {s}", .{@errorName(e)});
+                    },
+                    .suback => |sa| {
+                        log.line("mqtt: session SUBACK id={d} granted0={d}", .{ sa.packet_id, sa.granted[0] });
+                        const pid = mqtt_sess.publish("s31/status", "online", 1, now_ms) catch |e| blk: {
+                            log.line("mqtt: session publish {s}", .{@errorName(e)});
+                            break :blk 0;
+                        };
+                        log.line("mqtt: session PUBLISH qos1 id={d} (inflight={d})", .{ pid, mqtt_sess.inflightCount() });
+                    },
+                    .publish => |d| log.line("mqtt: session PUBLISH in topic={s} payload={s} dup={}", .{ d.packet.topic, d.packet.payload, d.duplicate }),
+                    .puback => |id| {
+                        log.line("mqtt: session PUBACK id={d} (inflight={d})", .{ id, mqtt_sess.inflightCount() });
+                        mqtt_sess_pubacked = true;
+                        mqtt_sess_ping_at_ms = now_ms + 500;
+                    },
+                    .pingresp => {
+                        log.raw("mqtt: session PINGRESP\n");
+                        mqtt_sess.disconnect(now_ms) catch {};
+                        log.raw("mqtt: session DISCONNECT emitted\n");
+                    },
+                    else => {},
+                }
+            }
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 9) {
                 const body = tls_scratch[2..tls_client.last_payload_len]; // 小包：固定头 2 字节
                 if (mqtt.decodeSuback(body)) |sa| {
                     log.line("mqtt: SUBACK id={d} granted0={d}", .{ sa.packet_id, sa.granted[0] });
@@ -420,7 +470,7 @@ fn feedTlsRecords() void {
                     } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
                 }
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 13) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 13) {
                 log.raw("mqtt: PINGRESP received\n");
                 ping_pending = false;
                 var dis2: [2]u8 = .{ 0xE0, 0x00 };
@@ -432,7 +482,7 @@ fn feedTlsRecords() void {
                     mqtt_disconnect_at_us = hw.nowUs();
                 } else |e| log.line("mqtt: seal disconnect {s}", .{@errorName(e)});
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 3) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 3) {
                 if (mqtt.decodePublish(tls_scratch[0..tls_client.last_payload_len])) |msg| {
                     log.line("mqtt: downstream PUBLISH topic={s} payload={s} qos={d} retain={} dup={}", .{
                         msg.topic, msg.payload, msg.qos, msg.retain, msg.dup,
@@ -441,19 +491,19 @@ fn feedTlsRecords() void {
                 } else |e| log.line("mqtt: downstream decode {s}", .{@errorName(e)});
             }
             // QoS2 入向：PUBREL → PUBCOMP
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 6) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 6) {
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
                 log.line("mqtt: PUBREL id={d} received", .{pid});
                 sendMqttAck(.pubcomp, pid, "PUBCOMP");
             }
             // QoS2 出向：PUBREC → PUBREL
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 5) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 5) {
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
                 log.line("mqtt: PUBREC id={d} received", .{pid});
                 sendMqttAck(.pubrel, pid, "PUBREL");
             }
             // QoS2 出向收尾：PUBCOMP → 此时才进保活
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 7) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 7) {
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
                 log.line("mqtt: PUBCOMP id={d} received", .{pid});
                 var ping: [2]u8 = .{ 0xC0, 0x00 };
@@ -465,7 +515,7 @@ fn feedTlsRecords() void {
                     ping_at_us = hw.nowUs();
                 } else |e| log.line("mqtt: seal pingreq {s}", .{@errorName(e)});
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
                 // PUBACK：0x40, len=2, packet id（大端）。QoS1 到这里就完成了；
                 // 保活改由 QoS2 的 PUBCOMP 触发（见 nibble==7）。
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
@@ -481,7 +531,7 @@ fn feedTlsRecords() void {
                     } else |e| log.line("mqtt: seal publish qos2 {s}", .{@errorName(e)});
                 }
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
+            if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
                 log.line("mqtt: CONNACK session_present={} return_code={d}", .{
                     (tls_scratch[2] & 1) != 0, tls_scratch[3],
                 });
@@ -868,7 +918,21 @@ pub export fn main() noreturn {
             if (tls_client.phase == .established and !http_sent) {
                 var tmp: [256]u8 = undefined;
                 http_sent = true;
-                if (build_options.mqtt) {
+                if (build_options.mqtt and build_options.session_lib) {
+                    mqtt_sess = session.Session.init(.{ .keepalive_s = 30, .clean_session = false }, .{
+                        .ctx = undefined,
+                        .write = sessionSinkWrite,
+                    });
+                    mqtt_sess_start_ms = @intCast(hw.nowUs() / 1000);
+                    mqtt_sess.connect("s31-ch23", mqtt_sess_start_ms) catch |e| {
+                        log.line("mqtt: session connect {s}", .{@errorName(e)});
+                        hw.halt();
+                    };
+                    mqtt_sess_ready = true;
+                    log.line("tls: TLS established (cert_trusted={} expiry_checked={}); session.zig CONNECT emitted", .{
+                        tls_client.certificate_trusted, tls_client.expiry_checked,
+                    });
+                } else if (build_options.mqtt) {
                     const n = mqtt.encodeConnect(&tmp, .{ .client_id = "s31-ch23", .keepalive_s = 30, .clean_session = false }) catch |e| {
                         log.line("mqtt: encode {s}", .{@errorName(e)});
                         hw.halt();
@@ -904,6 +968,19 @@ pub export fn main() noreturn {
                 }
             }
             _ = fillWindow(now_us);
+        }
+
+        if (build_options.mqtt and build_options.session_lib and mqtt_sess_ready) {
+            const now_ms: u32 = @intCast(hw.nowUs() / 1000);
+            if (mqtt_sess_pubacked and !mqtt_sess_ping_sent and now_ms >= mqtt_sess_ping_at_ms) {
+                mqtt_sess_ping_sent = true;
+                log.raw("mqtt: session keepalive due (tick will send PINGREQ)\n");
+            }
+            mqtt_sess.tick(now_ms) catch |e| log.line("mqtt: session tick {s}", .{@errorName(e)});
+            if (mqtt_sess.state == .disconnected and mqtt_sess_ping_sent) {
+                log.raw("ch23: session.zig exchange complete, halting\n");
+                hw.halt();
+            }
         }
 
         // 保活超时：PINGREQ 发出后 2 s 内没有 PINGRESP，就认为对端已死。
