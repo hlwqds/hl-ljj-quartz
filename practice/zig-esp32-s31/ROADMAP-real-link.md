@@ -281,7 +281,7 @@ socket 永远进不了 `established`，而现象像“握手没收到”——�
 | R2.3a | 熵源接缝 `random.Reader`（tagged union）+ 测试用 `Deterministic`（SplitMix64，明示非密码学安全）                 | ✅ 固件 `4f6f1ee`                                                                                                                                                                |
 | R2.3a | ClientHello 编码（记录/握手/扩展三层长度、SNI、supported_versions、key_share、RFC 8446 §5.1 的 0x0301 记录版本） | ✅ 同上，net-tls-http 32 → 39                                                                                                                                                    |
 | R2.3b | **硬件熵源** LP TRNG                                                                                             | ✅ 板级 `rng.zig`：地址/序列取自本机 IDF（`DR_REG_TRNG_BASE=0x20814000`、数据 `+0x48`、`LP_PERICLKRST.rng_ctrl@0x2071003c`）；板上冒烟 `rng: distinct=1`（`logs/rng-smoke.log`） |
-| R2.3c | 握手驱动（消费 ServerHello…Finished、密钥调度切换、应用数据）                                                    | 待做                                                                                                                                                                             |
+| R2.3c | 握手驱动（消费 ServerHello…Finished、密钥调度切换、应用数据）                                                    | 进行中：`Transcript` + `parseServerHello` 已进生产组件（固件 `02d7ad0`，net-tls-http 38 → 42）；余下是记录层收发与 Finished 校验                                                 |
 | R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                                                            | 待做                                                                                                                                                                             |
 
 **证据边界（必须写进任何 R2.3 的结论里）**：随机数来自板级 TRNG（`secure = true`）时，
