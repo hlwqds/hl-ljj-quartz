@@ -42,6 +42,9 @@ pub fn build(b: *std.Build) void {
     // 目的是让有效期检查能在真机上**失败**（用未来的 epoch 跑一次会看到
     // CertificateExpired）。日志会写明 clock=build-epoch（untrusted）。
     const epoch = b.option(i64, "epoch", "unix seconds to use as 'now' for certificate expiry (untrusted)") orelse 0;
+    // 应用层：默认 HTTP GET（ch23 主线）；`-Dmqtt=true` 改为 MQTT CONNECT + PUBLISH
+    // （R2.4 的第一段），对端用 tools/mqtt_stub.py。
+    const mqtt = b.option(bool, "mqtt", "send an MQTT CONNECT/PUBLISH instead of an HTTP GET") orelse false;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -55,6 +58,7 @@ pub fn build(b: *std.Build) void {
     options.addOption([]const u8, "pin_cert", pin_cert);
     options.addOption(bool, "trust_chain", trust_chain);
     options.addOption(i64, "epoch", epoch);
+    options.addOption(bool, "mqtt", mqtt);
 
     const app = b.addExecutable(.{
         .name = "app",

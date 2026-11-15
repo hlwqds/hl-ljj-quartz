@@ -69,6 +69,33 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  需要在测试期间放行（本机用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  测试完删除）。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## R2.4 第一段：MQTT over TLS（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dmqtt=true`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 把应用层从 HTTP GET 换成 MQTT CONNECT + PUBLISH（复用</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`app-mqtt-ota`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mqtt.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 快照）。对端是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tools/mqtt_stub.py`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——一个只用</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ssl`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 写的最小 MQTT-over-TLS 服务端，读 CONNECT 回 CONNACK，读 PUBLISH 打印后退出。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sh</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/gen-cert.sh</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python3</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/mqtt_stub.py</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --port</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 8883</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> &#x26;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">zig</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> build</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ...</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -Dpin-cert-hex=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$HEX</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -Dtrust-chain=true</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -Dmqtt=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 板侧（logs/ch23-mqtt-tls.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 4 bytes first=20 2</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: CONNACK session_present=false return_code=0</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH queued 20 bytes</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 桩侧（logs/ch23-mqtt-stub.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: CONNECT client_id='s31-ch23'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH topic='s31/status' payload=b'online'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两侧逐字对上：板侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`return_code=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与桩侧发出的 CONNACK 一致，PUBLISH 的 topic/载荷</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">在桩侧可见。这证明 TLS 记录层承载的不只是 HTTP，应用层可替换。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 信任两种模式（都已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 模式 | 构建                                  | 语义                                                           | 板上证据                                       |</span></span>

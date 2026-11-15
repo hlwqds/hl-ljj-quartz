@@ -48,4 +48,5 @@ test {
     _ = @import("tls_client.zig");
     _ = @import("random.zig");
     _ = @import("http.zig");
+    _ = @import("mqtt.zig");
 }

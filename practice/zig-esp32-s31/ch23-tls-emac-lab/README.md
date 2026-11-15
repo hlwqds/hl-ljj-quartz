@@ -69,6 +69,33 @@ ch23: trust=null (pinned-cert not configured: no identity check)
   需要在测试期间放行（本机用 `iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`，
   测试完删除）。
 
+## R2.4 第一段：MQTT over TLS（已上板）
+
+`-Dmqtt=true` 把应用层从 HTTP GET 换成 MQTT CONNECT + PUBLISH（复用
+`app-mqtt-ota` 的 `mqtt.zig` 快照）。对端是 `tools/mqtt_stub.py`——一个只用
+`ssl` 写的最小 MQTT-over-TLS 服务端，读 CONNECT 回 CONNACK，读 PUBLISH 打印后退出。
+
+```bash
+sh tools/gen-cert.sh
+python3 tools/mqtt_stub.py --port 8883 &
+zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Dmqtt=true
+```
+
+```text
+# 板侧（logs/ch23-mqtt-tls.log）
+tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
+tls: app data 4 bytes first=20 2
+mqtt: CONNACK session_present=false return_code=0
+mqtt: PUBLISH queued 20 bytes
+
+# 桩侧（logs/ch23-mqtt-stub.log）
+mqtt-stub: CONNECT client_id='s31-ch23'
+mqtt-stub: PUBLISH topic='s31/status' payload=b'online'
+```
+
+两侧逐字对上：板侧 `return_code=0` 与桩侧发出的 CONNACK 一致，PUBLISH 的 topic/载荷
+在桩侧可见。这证明 TLS 记录层承载的不只是 HTTP，应用层可替换。
+
 ## 信任两种模式（都已上板）
 
 | 模式 | 构建                                  | 语义                                                           | 板上证据                                       |

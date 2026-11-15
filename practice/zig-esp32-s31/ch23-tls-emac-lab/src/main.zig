@@ -35,6 +35,7 @@ const wire = @import("wire.zig");
 const socket = @import("socket.zig");
 const rng = @import("rng.zig");
 const tls = @import("tls_client.zig");
+const mqtt = @import("mqtt.zig");
 const cert = @import("cert.zig");
 const random = @import("random.zig");
 const build_options = @import("build_options");
@@ -42,7 +43,7 @@ const build_options = @import("build_options");
 const local_mac: [6]u8 = .{ 0x02, 0x00, 0x00, 0x00, 0x23, 0x01 };
 const board_ip: [4]u8 = .{ 10, 42, 0, 240 };
 const host_ip: [4]u8 = .{ 10, 42, 0, 1 };
-const host_port: u16 = 4433;
+var host_port: u16 = 4433;
 var local_port: u16 = 0;
 const mdio_timeout_us: u32 = 2_000;
 const dma_reset_timeout_us: u32 = 100_000;
@@ -302,6 +303,21 @@ fn feedTlsRecords() void {
             log.line("tls: app data {d} bytes first={x} {x}", .{
                 tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
             });
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
+                log.line("mqtt: CONNACK session_present={} return_code={d}", .{
+                    (tls_scratch[2] & 1) != 0, tls_scratch[3],
+                });
+                // 再发一条 PUBLISH（QoS0），然后收工。
+                var pubbuf: [128]u8 = undefined;
+                const n = mqtt.encodePublish(&pubbuf, "s31/status", "online", 0, 0, false, false) catch 0;
+                if (n > 0) {
+                    var rec: [160]u8 = undefined;
+                    if (tls_client.sealApplication(&rec, 23, pubbuf[0..n])) |m2| {
+                        _ = tbl.socks[cfd].send(rec[0..m2]);
+                        log.line("mqtt: PUBLISH queued {d} bytes", .{n});
+                    } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
+                }
+            }
         }
         off += total;
     }
@@ -492,6 +508,7 @@ pub export fn main() noreturn {
     log.raw("ch23-tls-emac-lab | TLS 1.3 client over EMAC\n");
     bringup();
     rng.enable();
+    if (build_options.mqtt) host_port = 8883;
     // ISS 与本地端口都必须每轮不同（RFC 6528）：固定 ISS + 固定 4 元组会让主机上
     // 残留的旧连接（FIN-WAIT 等）把新 SYN 当成重复段，只回 ACK 不回 SYN-ACK，
     // 而板侧只看到 SYN 重传。TRNG 已经在手，直接取。
@@ -609,21 +626,37 @@ pub export fn main() noreturn {
             }
             if (tls_client.phase == .established and !http_sent) {
                 var tmp: [256]u8 = undefined;
-                const req = "GET / HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n";
-                const n = tls_client.sealApplication(&tmp, 23, req) catch |e| {
-                    log.line("tls: seal request {s}", .{@errorName(e)});
-                    hw.halt();
-                };
-                _ = tbl.socks[cfd].send(tmp[0..n]);
                 http_sent = true;
-                log.line("tls: TLS established (cert_trusted={} expiry_checked={} self_signed={}); GET queued {d} bytes", .{
-                    tls_client.certificate_trusted, tls_client.expiry_checked, tls_client.certificate_verified_self_signed, n,
-                });
+                if (build_options.mqtt) {
+                    const n = mqtt.encodeConnect(&tmp, .{ .client_id = "s31-ch23", .keepalive_s = 30 }) catch |e| {
+                        log.line("mqtt: encode {s}", .{@errorName(e)});
+                        hw.halt();
+                    };
+                    var rec: [300]u8 = undefined;
+                    const m = tls_client.sealApplication(&rec, 23, tmp[0..n]) catch |e| {
+                        log.line("mqtt: seal {s}", .{@errorName(e)});
+                        hw.halt();
+                    };
+                    _ = tbl.socks[cfd].send(rec[0..m]);
+                    log.line("tls: TLS established (cert_trusted={} expiry_checked={}); MQTT CONNECT queued {d} bytes", .{
+                        tls_client.certificate_trusted, tls_client.expiry_checked, n,
+                    });
+                } else {
+                    const req = "GET / HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n";
+                    const n = tls_client.sealApplication(&tmp, 23, req) catch |e| {
+                        log.line("tls: seal request {s}", .{@errorName(e)});
+                        hw.halt();
+                    };
+                    _ = tbl.socks[cfd].send(tmp[0..n]);
+                    log.line("tls: TLS established (cert_trusted={} expiry_checked={} self_signed={}); GET queued {d} bytes", .{
+                        tls_client.certificate_trusted, tls_client.expiry_checked, tls_client.certificate_verified_self_signed, n,
+                    });
+                }
             }
             _ = fillWindow(now_us);
         }
 
-        if (http_sent and rx_app_len > 0) {
+        if (http_sent and rx_app_len > 0 and !build_options.mqtt) {
             log.line("ch23: response {d} bytes received, halting", .{rx_app_len});
             log.line("ch23: cost sends={d} loops={d} tls_records={d} tls_bytes={d} handle_us={d} poll_us={d}", .{
                 stats.sends, stats.loops, stats.tls_records, stats.tls_in_bytes, cycToUs(stats.handle_cyc), cycToUs(stats.poll_cyc),
