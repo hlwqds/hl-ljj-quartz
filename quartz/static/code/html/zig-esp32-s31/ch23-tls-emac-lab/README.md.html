@@ -401,6 +401,21 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">属于独立的第四步，需要先确认这块板可牺牲。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### chunked 响应：没有 Content-Length 也能收（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">OTA 的响应体此前只认 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Content-Length`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。服务端换成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Transfer-Encoding: chunked`</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tools/ota_server.py --chunked`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）后，板侧先按终止块 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0\r\n\r\n`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 判结束，再用**生产</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`http.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`decodeChunked`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">** 还原，最后照常回读校验：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">http: chunked body decoded 4096 bytes (raw=4129)     ← 4129 = 4 块 + 每块的长度行/CRLF + 终止块</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: wrote 4096 bytes in 1 sector(s) at 0x310000</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: sha256 stream=3f0fb379… readback=3f0fb379… match=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-http-chunked{,-server}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 真实运行版本：降级判定不再用构建常量（</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`-Dreal_version=true`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">五档判决里的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dcurrent_version=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是编译期常量——它证明"比较逻辑对"，但没证明"比较的是</span></span>

@@ -401,6 +401,21 @@ ota_0 头部: e9 05 02 4f …                   ← 被拒的镜像确实写进�
 "应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），
 属于独立的第四步，需要先确认这块板可牺牲。
 
+### chunked 响应：没有 Content-Length 也能收（已上板）
+
+OTA 的响应体此前只认 `Content-Length`。服务端换成 `Transfer-Encoding: chunked`
+（`tools/ota_server.py --chunked`）后，板侧先按终止块 `0\r\n\r\n` 判结束，再用**生产
+`http.zig` 的 `decodeChunked`** 还原，最后照常回读校验：
+
+```text
+http: chunked body decoded 4096 bytes (raw=4129)     ← 4129 = 4 块 + 每块的长度行/CRLF + 终止块
+ota: wrote 4096 bytes in 1 sector(s) at 0x310000
+ota: sha256 stream=3f0fb379… readback=3f0fb379… match=true
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true
+```
+
+证据：`logs/ch23-http-chunked{,-server}.log`。
+
 ### 真实运行版本：降级判定不再用构建常量（`-Dreal_version=true`）
 
 五档判决里的 `-Dcurrent_version=2` 是编译期常量——它证明"比较逻辑对"，但没证明"比较的是

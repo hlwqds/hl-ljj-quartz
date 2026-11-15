@@ -31,6 +31,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4433)
     ap.add_argument("--bytes", type=int, default=16384)
     ap.add_argument("--file", help="serve this file instead of the synthetic payload")
+    ap.add_argument("--chunked", action="store_true", help="send the body with Transfer-Encoding: chunked")
     ap.add_argument("--cert", default="certs/server-cert.pem", help="server chain (PEM)")
     ap.add_argument("--key", default="certs/server-key.pem", help="leaf private key (PEM)")
     args = ap.parse_args()
@@ -65,6 +66,26 @@ def main() -> int:
         line = req.split(b"\r\n", 1)[0].decode(errors="replace")
         print(f"ota-server: request {line}", flush=True)
 
+        if args.chunked:
+            hdr = (
+                "HTTP/1.1 200 OK\r\n"
+                "Transfer-Encoding: chunked\r\n"
+                "Content-Type: application/octet-stream\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode()
+            s.sendall(hdr)
+            for off in range(0, len(body), 1024):
+                piece = body[off : off + 1024]
+                s.sendall(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
+            s.sendall(b"0\r\n\r\n")
+            print(f"ota-server: sent {len(body)} bytes chunked ({len(range(0, len(body), 1024))} chunks)", flush=True)
+            s.settimeout(5)
+            try:
+                s.recv(1)
+            except Exception:
+                pass
+            print("ota-server: done", flush=True)
+            return 0
         hdr = (
             "HTTP/1.1 200 OK\r\n"
             f"Content-Length: {len(body)}\r\n"

@@ -1707,6 +1707,16 @@ tls: onRecord CertificateChainFailed ct=23 len=855 …
 `CertificateChainFailed` 区分开。
 复现：`sh tools/gen-chain.sh` + `time_server.py --cert certs/chain.pem --key certs/leaf-key.pem`。
 
+**chunked 响应（2026-11-16 上板）**：服务端用 `Transfer-Encoding: chunked` 时没有
+`Content-Length`，板侧按终止块判结束、用生产 `decodeChunked` 还原后再回读校验：
+
+```text
+http: chunked body decoded 4096 bytes (raw=4129)
+ota: wrote 4096 bytes … sha256 stream=… readback=… match=true
+```
+
+证据：`logs/ch23-http-chunked{,-server}.log`。
+
 **降级判定接真实版本（2026-11-16 上板）**：`-Dreal_version` 把"当前版本"从构建常量换成
 nvs 里的持久记录——成功提交后写入清单版本，下一次升级读回来比：
 

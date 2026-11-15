@@ -25,6 +25,7 @@ const log = @import("log.zig");
 const build_options = @import("build_options");
 const prod_ota = @import("prod_ota.zig");
 const kv = @import("kv.zig");
+const http = @import("http.zig");
 
 pub const Sha256 = std.crypto.hash.sha2.Sha256;
 
@@ -69,6 +70,13 @@ var active_sector: u32 = 0;
 var next_seq: u32 = 1;
 /// 最近一次验签通过的清单版本（成功提交时写进 nvs）。
 var verified_version: u32 = 0;
+/// 响应是 `Transfer-Encoding: chunked`：没有 Content-Length，按终止块判结束。
+var chunked = false;
+/// chunked 的原始缓冲与解码结果（本 lab 的 fixture 很小）。
+const chunked_cap: usize = 8192;
+var chunked_raw: [chunked_cap]u8 = undefined;
+var chunked_raw_len: usize = 0;
+var chunked_done = false;
 
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn software_reset() void;
@@ -218,6 +226,10 @@ pub fn onAppData(bytes: []const u8) Error!?Result {
         try feedBody(bytes);
     }
 
+    if (chunked) {
+        if (chunked_done) return try finish();
+        return null;
+    }
     if (expected != 0 and received == expected) return try finish();
     return null;
 }
@@ -233,12 +245,30 @@ fn parseHeader(head: []const u8) Error!void {
             const v = std.mem.trim(u8, line[15..], " \t");
             expected = std.fmt.parseInt(usize, v, 10) catch return Error.NoContentLength;
         }
+        if (line.len > 18 and std.ascii.eqlIgnoreCase(line[0..18], "transfer-encoding:")) {
+            const v = std.mem.trim(u8, line[18..], " \t");
+            if (std.ascii.eqlIgnoreCase(v, "chunked")) chunked = true;
+        }
+    }
+    if (chunked) {
+        // chunked 没有 Content-Length：先按缓冲上限收，遇到终止块再解码。
+        expected = chunked_cap;
+        return;
     }
     if (expected == 0) return Error.NoContentLength;
     if (expected > capacity) return Error.TooLarge;
 }
 
 fn feedBody(bytes: []const u8) Error!void {
+    if (chunked) {
+        if (chunked_raw_len + bytes.len > chunked_raw.len) return Error.TooLarge;
+        @memcpy(chunked_raw[chunked_raw_len..][0..bytes.len], bytes);
+        chunked_raw_len += bytes.len;
+        received = chunked_raw_len;
+        // 终止块 `0\r\n\r\n` 出现即收完。
+        if (std.mem.indexOf(u8, chunked_raw[0..chunked_raw_len], "0\r\n\r\n")) |_| chunked_done = true;
+        return;
+    }
     if (received + bytes.len > expected) return Error.TooLarge;
     if (expected < sig_trailer_len) return Error.BadHeader;
 
@@ -487,6 +517,20 @@ fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
 }
 
 fn finish() Error!Result {
+    if (chunked) {
+        // 先用生产 http.zig 的 decodeChunked 还原，再把它当成普通 body 走后续校验。
+        var decoded: [chunked_cap]u8 = undefined;
+        const n = http.decodeChunked(chunked_raw[0..chunked_raw_len], &decoded) catch |e| {
+            log.line("http: chunked decode {s}", .{@errorName(e)});
+            return Error.BadHeader;
+        };
+        log.line("http: chunked body decoded {d} bytes (raw={d})", .{ n, chunked_raw_len });
+        chunked = false;
+        expected = n;
+        received = 0;
+        // 重新喂：解码后的字节既进哈希也进扇区缓冲。
+        try feedBody(decoded[0..n]);
+    }
     try flushSector(true);
 
     // 回读：按 content_length 截断，逐扇区喂给独立的哈希器。
