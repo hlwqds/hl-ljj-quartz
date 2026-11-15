@@ -382,8 +382,11 @@ ch23: done (2 session(s) over 2 connection(s))
 
 ### 有效期闸门：真机上的正反两例
 
-板侧没有 RTC 墙钟，`-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，让有效期
-检查真的能失败。**两个 epoch 由 `tools/gen-cert.sh` 算出**（写进 `certs/epochs.txt`）：
+板侧没有**已验证可用**的 RTC 墙钟：S31 确实有 `RTC_TIMER`（`0x20800000`，带 `date`
+寄存器、64 位 `counter[2]` 和 `update.xtal_off/sys_stall`），但本工程还没用它——日期寄存器
+是否可写、epoch 基准是 XTAL 还是内部 RC（`RTCLOCKCALI` 校准）都未验证。所以这里用
+`-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，让有效期检查真的能失败。
+**两个 epoch 由 `tools/gen-cert.sh` 算出**（写进 `certs/epochs.txt`）：
 
 | 用途 | 取值                | 板侧结果                                                        |
 | ---- | ------------------- | --------------------------------------------------------------- |
