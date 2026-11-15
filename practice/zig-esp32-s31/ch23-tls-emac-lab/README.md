@@ -691,6 +691,38 @@ CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootload
 效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用
 `esp_ota_mark_app_invalid_rollback_and_reboot()`。
 
+## 证书链：锚 → 中间证书 → 叶（均已上板）
+
+`chain.zig` 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。
+现在用本地生成的两级链（root → intermediate → leaf，全 ECDSA P-256）跑通：
+
+```bash
+sh tools/gen-chain.sh        # certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}
+# 板侧：-Dpin-cert-hex="$(od -An -v -tx1 certs/root.der | tr -d ' \n')" -Dtrust-chain=true
+python3 tools/time_server.py --port 4433 --cert certs/chain.pem --key certs/leaf-key.pem
+```
+
+```text
+# 正例（logs/ch23-chain2-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
+
+# 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）
+tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …
+```
+
+正例里 `chain_len=2` 与 `self_signed=false` 同时出现，说明走的不是"叶直接由锚签发"的捷径；
+反例里板侧在 Certificate 消息处就停下，服务端日志没有 `GET /`；错误名是
+`CertificateUntrustedAnchor`（客户端把 `chain.Error.UntrustedAnchor` 单独映射出来），
+所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 `CertificateChainFailed`。
+
+三个实现要点：
+
+| 点         | 说明                                                                              |
+| ---------- | --------------------------------------------------------------------------------- |
+| 锚         | 只信构建期注入的 root；对端链里的中间证书只作**候选签发者**，不因为"链里有"就信任 |
+| 有效期     | 叶与中间证书都要在窗口内（`validityContains` 各查一次）                           |
+| 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |
+
 ### 三级链：>1 层中间证书（已上板）
 
 `chain.zig` 原先只认"叶直接由锚签发"或"恰好一层中间证书"，两层以上会被误报成
@@ -731,46 +763,7 @@ tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_sig
 生成：`sh tools/gen-chain.sh` 会产出 `certs/revoked.crl.der` 与 `certs/empty.crl.der`
 （由中间证书签发）。生产侧同一实现在固件仓 `4e57930` / `82af440`。
 
-### 为吊销检查留的接缝（序列号）
-
-CRL 按**序列号**匹配，而 `cert.zig` 之前把 serialNumber 解析完就丢掉了（`_ = serial`）。
-现在 `Cert.serial` 保留 INTEGER 的原始字节（可能超过 64 位，所以不做数值化），
-吊销检查可以直接拿它和 CRL 条目做字节比较。生产侧同一改动在固件仓 `58bfd53`。
-
-**吊销本身尚未实现**：CRL 从哪来（构建期嵌入 / 运行时拉取）、以及"握手是否因吊销而失败"
-都需要先定语义，才能像多级链那样给出正反例。
-
-## 多级链：一层中间证书（已上板）
-
-`chain.zig` 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。
-现在用本地生成的两级链（root → intermediate → leaf，全 ECDSA P-256）跑通：
-
-```bash
-sh tools/gen-chain.sh        # certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}
-# 板侧：-Dpin-cert-hex="$(od -An -v -tx1 certs/root.der | tr -d ' \n')" -Dtrust-chain=true
-python3 tools/time_server.py --port 4433 --cert certs/chain.pem --key certs/leaf-key.pem
-```
-
-```text
-# 正例（logs/ch23-chain2-ok.log）
-tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
-
-# 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）
-tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …
-```
-
-正例里 `chain_len=2` 与 `self_signed=false` 同时出现，说明走的不是"叶直接由锚签发"的捷径；
-反例里板侧在 Certificate 消息处就停下，服务端日志没有 `GET /`；错误名是
-`CertificateUntrustedAnchor`（客户端把 `chain.Error.UntrustedAnchor` 单独映射出来），
-所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 `CertificateChainFailed`。
-
-三个实现要点：
-
-| 点         | 说明                                                                              |
-| ---------- | --------------------------------------------------------------------------------- |
-| 锚         | 只信构建期注入的 root；对端链里的中间证书只作**候选签发者**，不因为"链里有"就信任 |
-| 有效期     | 叶与中间证书都要在窗口内（`validityContains` 各查一次）                           |
-| 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |
+叶证书的序列号取自 `Cert.serial`：`cert.zig` 之前解析完即丢（`_ = serial`），上游 `58bd53`/lab 现已保留原始字节供 CRL 比对。
 
 ## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
 

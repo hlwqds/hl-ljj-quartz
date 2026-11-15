@@ -691,6 +691,38 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`esp_ota_mark_app_invalid_rollback_and_reboot()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 证书链：锚 → 中间证书 → 叶（均已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在用本地生成的两级链（root → intermediate → leaf，全 ECDSA P-256）跑通：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sh</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/gen-chain.sh</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">        # certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 板侧：-Dpin-cert-hex="$(od -An -v -tx1 certs/root.der | tr -d ' \n')" -Dtrust-chain=true</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python3</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/time_server.py</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --port</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 4433</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --cert</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> certs/chain.pem</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --key</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> certs/leaf-key.pem</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 正例（logs/ch23-chain2-ok.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">正例里 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain_len=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`self_signed=false`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 同时出现，说明走的不是"叶直接由锚签发"的捷径；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反例里板侧在 Certificate 消息处就停下，服务端日志没有 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`GET /`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；错误名是</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateUntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（客户端把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.Error.UntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 单独映射出来），</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateChainFailed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">三个实现要点：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 点         | 说明                                                                              |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ---------- | --------------------------------------------------------------------------------- |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 锚         | 只信构建期注入的 root；对端链里的中间证书只作</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**候选签发者**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，不因为"链里有"就信任 |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 有效期     | 叶与中间证书都要在窗口内（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`validityContains`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 各查一次）                           |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 三级链：>1 层中间证书（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 原先只认"叶直接由锚签发"或"恰好一层中间证书"，两层以上会被误报成</span></span>
@@ -731,46 +763,7 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">生成：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`sh tools/gen-chain.sh`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 会产出 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`certs/revoked.crl.der`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`certs/empty.crl.der`</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（由中间证书签发）。生产侧同一实现在固件仓 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`4e57930`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`82af440`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 为吊销检查留的接缝（序列号）</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CRL 按</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**序列号**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">匹配，而 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`cert.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 之前把 serialNumber 解析完就丢掉了（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`_ = serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）。</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Cert.serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 保留 INTEGER 的原始字节（可能超过 64 位，所以不做数值化），</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">吊销检查可以直接拿它和 CRL 条目做字节比较。生产侧同一改动在固件仓 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`58bfd53`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**吊销本身尚未实现**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：CRL 从哪来（构建期嵌入 / 运行时拉取）、以及"握手是否因吊销而失败"</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">都需要先定语义，才能像多级链那样给出正反例。</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 多级链：一层中间证书（已上板）</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在用本地生成的两级链（root → intermediate → leaf，全 ECDSA P-256）跑通：</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
-<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sh</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/gen-chain.sh</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">        # certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 板侧：-Dpin-cert-hex="$(od -An -v -tx1 certs/root.der | tr -d ' \n')" -Dtrust-chain=true</span></span>
-<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python3</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tools/time_server.py</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --port</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 4433</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --cert</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> certs/chain.pem</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --key</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> certs/leaf-key.pem</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 正例（logs/ch23-chain2-ok.log）</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">正例里 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain_len=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`self_signed=false`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 同时出现，说明走的不是"叶直接由锚签发"的捷径；</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反例里板侧在 Certificate 消息处就停下，服务端日志没有 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`GET /`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；错误名是</span></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateUntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（客户端把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.Error.UntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 单独映射出来），</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateChainFailed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">三个实现要点：</span></span>
-<span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 点         | 说明                                                                              |</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ---------- | --------------------------------------------------------------------------------- |</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 锚         | 只信构建期注入的 root；对端链里的中间证书只作</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**候选签发者**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，不因为"链里有"就信任 |</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 有效期     | 叶与中间证书都要在窗口内（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`validityContains`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 各查一次）                           |</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">叶证书的序列号取自 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Cert.serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`cert.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 之前解析完即丢（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`_ = serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），上游 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`58bd53`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">/lab 现已保留原始字节供 CRL 比对。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`-Dprod_ota=true`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">）</span></span>
 <span class="line"></span>
