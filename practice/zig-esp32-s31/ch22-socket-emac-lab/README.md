@@ -64,18 +64,21 @@
 # 1. 构建 + 转镜像
 zig build -Dtarget=riscv32-freestanding-eabihf \
   -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
-esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 4MB --flash-freq 80m \
+esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 16MB --flash-freq 80m \
   -o zig-out/bin/app.bin zig-out/bin/app.elf
 
 # 2. 烧录（需要 idf-bootstrap/ 里有一次 IDF 构建产出的 bootloader/分区表）
 sh tools/flash.sh /dev/ttyUSB1
 
-# 3. 抓串口（脚本自己复位板子；别同时用 cat 占口，否则 esptool 打不开）
-python3 tools/capture.py --port /dev/ttyUSB1 --seconds 25 --out ../logs/ch22-socket.log
-
-# 4. 主机作客户端校验
+# 3. 抓串口（脚本自己复位板子；**必须先起抓取、再连客户端**，否则板侧日志里没有这次传输）
+python3 tools/capture.py --port /dev/ttyUSB1 --seconds 25 --out ../logs/ch22-socket.log &
+sleep 3            # 复位后 ~2.6–3.1 s 链路才起来
 python3 tools/verify_client.py | tee ../logs/ch22-socket-host.log
+wait
 ```
+
+抓取与客户端必须**重叠**：`capture.py` 一到 `--seconds` 就退出，之后再 connect 就没人记板侧日志了。
+反过来说，抓取进程运行期间**不能**跑 esptool（端口独占），所以烧录必须在第 2 步先做完。
 
 `capture.py` 用 pyserial 的 DTR/RTS 复位时序，所以要与 esptool 串行使用。
 本机没有一个“默认带 pyserial/esptool”的 python3，命令：

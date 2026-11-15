@@ -27,7 +27,7 @@
 //! 真实 TCP 首部是 20 字节起，这里刻意压到 10：本组件只需要“种类 + 序号 +
 //! 确认号 + 载荷”，其余字段（窗口、校验和、选项）属于 相关组件的范围。
 
-//! 快照来源：`s31-firmware/components/net-sockets/src/netstub.zig` @ 85c2f72。
+//! 快照来源：`s31-firmware/components/net-sockets/src/netstub.zig` @ 8ebcc5d。
 //! 除 import 路径（`net_tcp` → `tcp.zig`）外不改动；改行为请改生产组件再重新快照。
 
 const std = @import("std");

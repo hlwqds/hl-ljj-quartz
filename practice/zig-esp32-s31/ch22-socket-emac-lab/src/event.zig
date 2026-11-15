@@ -24,7 +24,7 @@
 //! `writable()`），本模块只负责“扫谁、按什么顺序扫、扫完给谁”。改语义时
 //! 两边必须一起看。
 
-//! 快照来源：`s31-firmware/components/net-sockets/src/event.zig` @ 85c2f72。
+//! 快照来源：`s31-firmware/components/net-sockets/src/event.zig` @ 8ebcc5d。
 //! 除 import 路径（`net_tcp` → `tcp.zig`）外不改动；改行为请改生产组件再重新快照。
 
 const std = @import("std");

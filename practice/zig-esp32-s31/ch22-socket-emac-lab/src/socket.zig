@@ -26,7 +26,7 @@
 //! 三次握手在这里也只走三步（SYN / ACK / ESTABLISHED），没有 SYN_ACK 的
 //! 回写路径（那是 相关组件的发送侧工作，本组件没有真的发送队列去装它）。
 
-//! 快照来源：`s31-firmware/components/net-sockets/src/socket.zig` @ 85c2f72。
+//! 快照来源：`s31-firmware/components/net-sockets/src/socket.zig` @ 8ebcc5d。
 //! 除 import 路径（`net_tcp` → `tcp.zig`）外不改动；改行为请改生产组件再重新快照。
 
 const std = @import("std");

@@ -117,6 +117,9 @@ fn txInPlace(len: usize) void {
 /// 把 `tcp.Action` 编成帧：数据段的应用字节来自 socket 的待发区。
 fn sendAction(a: tcp.Action) void {
     if (!a.send) return;
+    // 主机可能在板子学到它的 MAC 之前就发 SYN（它先 ARP 到板子、再立刻握手）：
+    // 那时组不出帧，丢掉即可——RTO 会重发 SYN-ACK，而那时 MAC 一定已学到。
+    if (host_mac == null) return;
     const w0 = cycNow();
     defer stats.act_cyc += cycNow() -% w0;
 

@@ -94,4 +94,8 @@ cat "$TMP"
 echo "=================================="
 
 # flash_args 里的相对路径以 build 目录为基准；在 FLASH_DIR 里调用 esptool。
-( cd "$FLASH_DIR" && esptool --chip esp32s31 -p "$PORT" -b 921600 write-flash "@$TMP" )
+# esptool 允许用环境变量覆盖（与固件仓 tests/e2e/run_e2e.py 的约定一致）：
+#   ESPTOOL=/nix/store/.../bin/esptool sh tools/flash.sh /dev/ttyUSB1
+# 本机 nix 的 esptool launcher 会被会话 shell 的 LD_LIBRARY_PATH 弄死，所以还要
+# `env -u LD_LIBRARY_PATH`。
+( cd "$FLASH_DIR" && ${ESPTOOL:-esptool} --chip esp32s31 -p "$PORT" -b 921600 write-flash "@$TMP" )

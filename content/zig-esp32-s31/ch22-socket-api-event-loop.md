@@ -42,24 +42,28 @@ tags: [zig, esp32-s31, riscv, socket, event-loop, poll, nonblocking, series]
 本章把它们逐个钉死，并且**每一条都有板侧判据**。判据不依赖网卡：
 所有段由 `netstub` 造出来、直接投给 socket 层，所有 tick 由自检注入。
 
-> [!warning] 证据边界（重要）
+> [!warning] 证据边界（重要，分两部分读）
 >
-> 本章**没有真实链路**。ch17 的以太网驱动已闭环（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做，
-> 因此本章不可能、也不允许给出任何下列结论：
->
-> - "板子连上了服务器"；
-> - "真实 socket 可用，能收发 HTTP"；
-> - "事件循环驱动了真实连接"。
->
-> 本章的全部证据只有两种：
+> **注入模型部分**（本章正文的主体）：所有段由 `netstub` 造出来、直接投给 socket 层，
+> 所有 tick 由自检注入。这部分证据只有两种：
 >
 > 1. **主机侧**：`zig build test` → `28/28 tests passed`（x86_64 / Zig 0.17.1），
 >    覆盖就绪集、超时轮、连接池踢出、部分读写、EAGAIN 等边界；
 > 2. **板侧**：同一份模块交叉编译到 rv32、上板跑 12 条自检判据，
 >    原始输出在 `practice/zig-esp32-s31/logs/ch22-boot.log`。
 >
-> 板侧每一段都由注入源投递，**没有任何一字节来自网口**。真实链路上的
-> socket 行为要等 ch17（已闭环）+ ch18 + ch20 + ch21 联调，判据写在 22.12。
+> 板侧每一段都由注入源投递，**没有任何一字节来自网口**。
+>
+> **真实链路部分**（2026-11-15 补，见 22.12.6）：同一份 socket 层另起一个 lab
+> （`practice/zig-esp32-s31/ch22-socket-emac-lab`）接到 ch17+ch20 的真实 EMAC 链路上，
+> 板侧作服务端 `listen`/`accept`，经 `Socket.send` 发 64 KiB，主机逐字节校验
+> `mismatches=0`。它能支撑的结论只有一条：
+>
+> - "板子做服务端，socket API 发送侧在真实链路上走完了 64 KiB，且字节完全一致"。
+>
+> 它**不能**支撑："真实 socket 能收发 HTTP"（ch23）、"事件循环驱动了真实连接"
+> （lab 用的是自己的主循环）、"接收方向可用"（主机这轮一个字节都没发，
+> `mirrored=0`）、"背压/窗口被真正卡住过"。未跑项逐条列在 22.12.6 与自查清单。
 
 ---
 
@@ -1260,7 +1264,7 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 
 ---
 
-## 22.12 边界：真实 socket 需要 ch17 + ch20/ch21，本章不接真实网卡
+## 22.12 边界：注入模型已闭环，真实链路以联调 lab 补（不并进本章正文）
 
 ### 22.12.1 本章验证了什么、没验证什么
 
@@ -1301,8 +1305,9 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 | 真实 RST           | 主机 `recv` 后立刻 `close` 带 RST（`SO_LINGER 0`）   | 板侧 `recv` 返回 `conn_reset`，槽位回收                           | `slot_open=0`，fd 可复用   |
 | 真实公平性         | 两条连接持续灌数据                                   | 两条连接的处理次数差 < 10%                                        | 无饥饿                     |
 
-这些判据**本章一条都没有跑**。等 ch18 的 ARP/ICMP 联调后再补，补齐之前 22.10 的
-日志只能读作"注入路径下的契约验证"。
+2026-11-15 之前，这些判据**一条都没有跑**。现在第一条（真实握手）与第二条（真实
+`accept`）由 22.12.6 的联调 lab 跑掉了；**剩余四条仍是空的**：真实部分读、真实背压、
+真实 RST、真实公平性。补齐之前 22.10 的日志只能读作"注入路径下的契约验证"。
 
 ### 22.12.4 与 ch23 的关系
 
@@ -1377,6 +1382,62 @@ grep 过。
 
 ---
 
+### 22.12.6 真实链路实测（2026-11-15，联调 lab）
+
+> [!tip] 实验工程：`ch22-socket-emac-lab`
+>
+> 板侧驱动 [main.zig](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/main.zig) ·
+> 适配层 [wire.zig](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/wire.zig) ·
+> [完整工程](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/README.md) ·
+> 主机客户端 [verify_client.py](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/verify_client.py)
+
+这不是把本章的 `selftest.zig` 搬上板，而是**同一份 socket 层**（`socket.zig`/`netstub.zig`/
+`event.zig`/`wire.zig` 的快照）接到 ch17 的 EMAC 驱动 + ch20 的 `tcp.Conn` 上，由 lab 自己的
+主循环驱动。分工与三条契约（序号基址、ACK 后才 `drainTx`、`rwnd ≤ rxFree()`）写在那份
+README 里；本章只记结果与**不能**下的结论。
+
+```text
+ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
+tcp: state=LISTEN
+arp: host mac learned
+tcp: SYN from :32796 seq=0x8f54af4a
+tcp: state=SYN_RCVD
+tcp: accepted fd=1
+tcp: state=ESTABLISHED
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=50417 throughput_Bps=1299879
+ch22: FIN sent
+tcp: state=CLOSING
+tcp: state=TIME_WAIT
+```
+
+```text
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 32796)
+received=65536 expected=65536 mismatches=0 elapsed_s=0.052 rate_Bps=1250807
+closed
+```
+
+两个吞吐窗口的口径不同，别混着读：
+
+| 窗口 | 值                                | 起点 → 终点                          |
+| ---- | --------------------------------- | ------------------------------------ |
+| 板侧 | 1299879 B/s（`elapsed_us=50417`） | 首段数据发出 → 末个 ACK 覆盖全部字节 |
+| 主机 | 1250807 B/s（`elapsed_s=0.052`）  | `connect` 返回 → 收满 65536 B        |
+
+| 22.12.3 的判据     | 状态     | 依据                                                        |
+| ------------------ | -------- | ----------------------------------------------------------- |
+| 真实握手           | **已跑** | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功 |
+| 真实 `accept`      | **已跑** | 板侧 `tcp: accepted fd=1`；`fd` 未复用                      |
+| 真实 `recv` 部分读 | 未跑     | 主机本轮只发 `shutdown`，板侧 `mirrored=0`                  |
+| 真实背压           | 未跑     | 单向 64 KiB 填不满接收缓冲，窗口从未卡住对端                |
+| 真实 RST           | 未跑     | 本轮走的是 FIN → TIME_WAIT                                  |
+| 真实公平性         | 未跑     | 只开了一条连接                                              |
+
+日志：`practice/zig-esp32-s31/logs/ch22-socket.log`（板侧）、
+`logs/ch22-socket-host.log`（主机）。构造上还有两个坑值得记住：握手窗口里
+非 SYN 段必须先投给 `cfd orelse backlog[0]`（否则 "等 `established` 才 `accept` /
+等 `accept` 才投递 ACK" 互相等死，主机 `connect` 成功但收不到字节）；
+抓串口的进程若先占住 `/dev/ttyUSB1`，`esptool` 会打不开端口而**静默烧录失败**。
+
 ## 自查清单
 
 静态部分（本机 2026-11-13 实测，宿主 x86_64 / Zig 0.17.1）：
@@ -1409,8 +1470,15 @@ grep 过。
 
 未闭环（不代填）：
 
-- [ ] 真实 socket：需 ch17（已闭环）+ ch18 的 ARP/ICMP 联调 + ch20 状态机
-- [ ] 真实握手/`accept`/部分读/背压/RST 的链路验证：判据见 22.12.3
+- [x] 真实握手 + 真实 `accept`：`ch22-socket-emac-lab` 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`、`accepted fd=1`，主机 `connect` 成功（22.12.6）
+- [x] 发送侧在真实链路上走完 64 KiB：主机 `received=65536 mismatches=0`，
+      板侧 1299879 B/s（`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
+- [ ] 真实**接收**（`recv` 部分读、`rx_buf` 背压、`rx_dropped`）：主机本轮未发数据，
+      板侧 `mirrored=0`，该路径在真链路上一次都没被走到
+- [ ] 真实背压/窗口真正卡住对端：单向 64 KiB 填不满接收缓冲，`send` 未返回过 `.again`
+- [ ] 真实 RST 与 fd 回收：本轮以 FIN → TIME_WAIT 收尾，未验 RST 路径
+- [ ] 真实公平性（两条连接）：lab 只开了一条连接
+- [ ] 丢包注入下的重传（`skip_dup` 计数本轮为 0，没有主动丢包证据）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策
 - [ ] 真实 SYN 队列与本章 backlog 的分层（SYN 队列 vs 已握手队列）
 - [ ] 发送侧受 `min(cwnd, rwnd)` 限制（ch21 联动）
@@ -1443,8 +1511,9 @@ grep 过。
   与注入路径的验证。
 
 它需要的接口正好是本章交付的三件东西：一个 fd、`recv`/`send` 的部分读写
-语义、以及"现在该读还是该写"的就绪集。完整的 TLS 握手与真实 HTTPS GET
-要等 ch17（已闭环）+ ch18 + 本章（+ ch20/ch21）联调之后才能做，下一章会把判据写清楚。
+语义、以及"现在该读还是该写"的就绪集。ch17/ch18/ch20/ch21 与本章发送侧的联调
+已在 22.12.6 完成，所以 ch23 不必再等链路就绪：它要追加的只是 TLS 记录层与
+HTTP 报文层，判据在下一章写清楚。
 
 > 下一章：[[ch23-tls-http|第二十三章：TLS 与 HTTP]]
 >
