@@ -118,6 +118,33 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">几十字节所以照常工作，但再发约 1 KB 后 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Socket.send`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 会一直返回 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`.again`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，会话停死。</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在每收到推进 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`snd_una`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 ACK 就按增量消费，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`pending`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 归零。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 保活超时 → 自动重连（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--drop-pingresp-on 1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：第一轮收到 PINGREQ 后</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**保持连接打开但不回 PINGRESP**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">专门用来排除"对端 FIN 触发重连"这个替代解释。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt keepalive timeout (no PINGRESP in 2s), state=ESTABLISHED   ← 没有 FIN，纯计时器</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: connection #2 iss=0xe28f9b55 port=45569 (fresh Client/socket/ISS)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGRESP received</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt session 1 complete pending=0 all_acked=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: done (1 session(s) over 2 connection(s))</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`state=ESTABLISHED`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是关键判据：收到 FIN 时状态会是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CLOSE_WAIT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。超时动作与对端关闭相同——</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`resetSession()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 重建 Client/socket/ISS，而不是在旧连接上继续发。真实 MQTT 的超时值是</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT 里协商的 keepalive 的 1.5 倍（这里用 2 s 便于实验，协议默认 60 s）。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧对应：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 1/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PINGREQ (silent: no PINGRESP, connection held open)`</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">→ 板子自己断开 → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 2/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → 完整会话。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 会话轮数开关</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dsessions=N`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 决定收工前要完成几轮会话（默认 1）。验证"连跑两轮重连"用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dsessions=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">超时重连那组用默认值，收工行会写明 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`1 session(s) over 2 connection(s)`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 断线重连（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">stub 用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--accepts 2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，板侧在第一轮会话收工后</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**不复用任何握手状态**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，而是重建连接：</span></span>
@@ -126,10 +153,10 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: trust=CHAIN anchor=425 B … expiry=unverified (no trusted clock)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: hs_secret s=a945409 c=4d02061 …                 ← 第一轮</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt session 1 complete pending=0 all_acked=true</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: reconnect #2 iss=0x105029bc port=36757</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: connection #2 iss=0x93cef396 port=41033 (fresh Client/socket/ISS)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true …)            ← 第二轮：全新握手</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt session 2 complete pending=0 all_acked=true</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: reconnect verified (two TLS handshakes, two MQTT sessions)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: done (2 session(s) over 2 connection(s))</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧对应：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 1/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → CONNECT → DISCONNECT，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 2/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → CONNECT → DISCONNECT。</span></span>
@@ -143,7 +170,7 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ISS 与本地端口 | 重新从 TRNG 取；否则撞主机侧自身 TIME_WAIT 的四元组              |</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">第一次实现漏了 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tcp_started`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 这个"只发一次 SYN"的局部标志，重连后不发 SYN——现象是</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"日志里出现 reconnect #2 然后再无输出"。它已移入 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`resetSession()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"日志里出现 connection #2 然后再无输出"。它已移入 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`resetSession()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-reconnect.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（板）、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-reconnect-stub.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（桩）。</span></span>
 <span class="line"></span>

@@ -45,6 +45,8 @@ pub fn build(b: *std.Build) void {
     // 应用层：默认 HTTP GET（ch23 主线）；`-Dmqtt=true` 改为 MQTT CONNECT + PUBLISH
     // （R2.4 的第一段），对端用 tools/mqtt_stub.py。
     const mqtt = b.option(bool, "mqtt", "send an MQTT CONNECT/PUBLISH instead of an HTTP GET") orelse false;
+    // 跑几轮完整会话后收工：1 = 只验证单轮（默认），2 = 再验证一次重连（见 README）。
+    const sessions = b.option(u32, "sessions", "how many completed sessions before halting") orelse 1;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -59,6 +61,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "trust_chain", trust_chain);
     options.addOption(i64, "epoch", epoch);
     options.addOption(bool, "mqtt", mqtt);
+    options.addOption(u32, "sessions", sessions);
 
     const app = b.addExecutable(.{
         .name = "app",

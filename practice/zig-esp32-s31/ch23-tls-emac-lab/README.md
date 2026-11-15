@@ -118,6 +118,33 @@ mqtt-stub: DISCONNECT
 几十字节所以照常工作，但再发约 1 KB 后 `Socket.send` 会一直返回 `.again`，会话停死。
 现在每收到推进 `snd_una` 的 ACK 就按增量消费，`pending` 归零。
 
+## 保活超时 → 自动重连（已上板）
+
+桩用 `--drop-pingresp-on 1`：第一轮收到 PINGREQ 后**保持连接打开但不回 PINGRESP**，
+专门用来排除"对端 FIN 触发重连"这个替代解释。
+
+```text
+mqtt: PINGREQ queued
+ch23: mqtt keepalive timeout (no PINGRESP in 2s), state=ESTABLISHED   ← 没有 FIN，纯计时器
+ch23: connection #2 iss=0xe28f9b55 port=45569 (fresh Client/socket/ISS)
+mqtt: PINGREQ queued
+mqtt: PINGRESP received
+ch23: mqtt session 1 complete pending=0 all_acked=true
+ch23: done (1 session(s) over 2 connection(s))
+```
+
+`state=ESTABLISHED` 是关键判据：收到 FIN 时状态会是 `CLOSE_WAIT`。超时动作与对端关闭相同——
+`resetSession()` 重建 Client/socket/ISS，而不是在旧连接上继续发。真实 MQTT 的超时值是
+CONNECT 里协商的 keepalive 的 1.5 倍（这里用 2 s 便于实验，协议默认 60 s）。
+
+桩侧对应：`accepted session 1/2` → `PINGREQ (silent: no PINGRESP, connection held open)`
+→ 板子自己断开 → `accepted session 2/2` → 完整会话。
+
+## 会话轮数开关
+
+`-Dsessions=N` 决定收工前要完成几轮会话（默认 1）。验证"连跑两轮重连"用 `-Dsessions=2`；
+超时重连那组用默认值，收工行会写明 `1 session(s) over 2 connection(s)`。
+
 ## 断线重连（已上板）
 
 stub 用 `--accepts 2`，板侧在第一轮会话收工后**不复用任何握手状态**，而是重建连接：
@@ -126,10 +153,10 @@ stub 用 `--accepts 2`，板侧在第一轮会话收工后**不复用任何握�
 ch23: trust=CHAIN anchor=425 B … expiry=unverified (no trusted clock)
 tls: hs_secret s=a945409 c=4d02061 …                 ← 第一轮
 ch23: mqtt session 1 complete pending=0 all_acked=true
-ch23: reconnect #2 iss=0x105029bc port=36757
+ch23: connection #2 iss=0x93cef396 port=41033 (fresh Client/socket/ISS)
 tls: TLS established (cert_trusted=true …)            ← 第二轮：全新握手
 ch23: mqtt session 2 complete pending=0 all_acked=true
-ch23: reconnect verified (two TLS handshakes, two MQTT sessions)
+ch23: done (2 session(s) over 2 connection(s))
 ```
 
 桩侧对应：`accepted session 1/2` → CONNECT → DISCONNECT，`accepted session 2/2` → CONNECT → DISCONNECT。
@@ -143,7 +170,7 @@ ch23: reconnect verified (two TLS handshakes, two MQTT sessions)
 | ISS 与本地端口 | 重新从 TRNG 取；否则撞主机侧自身 TIME_WAIT 的四元组              |
 
 第一次实现漏了 `tcp_started` 这个"只发一次 SYN"的局部标志，重连后不发 SYN——现象是
-"日志里出现 reconnect #2 然后再无输出"。它已移入 `resetSession()`。
+"日志里出现 connection #2 然后再无输出"。它已移入 `resetSession()`。
 
 证据：`logs/ch23-mqtt-reconnect.log`（板）、`logs/ch23-mqtt-reconnect-stub.log`（桩）。
 

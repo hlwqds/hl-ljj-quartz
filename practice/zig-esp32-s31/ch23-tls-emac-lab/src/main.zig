@@ -78,8 +78,13 @@ var dbg_seg: u32 = 0;
 /// MQTT DISCONNECT 已入队、正在等发送缓冲排空。
 var mqtt_disconnect_pending = false;
 var mqtt_disconnect_at_us: u64 = 0;
+/// 保活计时：发出 PINGREQ 后等 PINGRESP 的截止点（RFC 9293 的 keepalive probe）。
+var ping_pending = false;
+var ping_at_us: u64 = 0;
 /// 本轮已完成多少条 MQTT 会话；`-Dmqtt=true` 时用它决定是否重连而不是收工。
 var sessions_done: u32 = 0;
+/// 第几条连接（超时重连也算一条），只用于日志，不参与判据。
+var conn_seq: u32 = 1;
 var tls_reader: random.Reader = undefined;
 var tcp_started = false;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
@@ -330,6 +335,7 @@ fn feedTlsRecords() void {
             }
             if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 13) {
                 log.raw("mqtt: PINGRESP received\n");
+                ping_pending = false;
                 var dis2: [2]u8 = .{ 0xE0, 0x00 };
                 var drec: [32]u8 = undefined;
                 if (tls_client.sealApplication(&drec, 23, &dis2)) |dm| {
@@ -354,6 +360,8 @@ fn feedTlsRecords() void {
                 if (tls_client.sealApplication(&prec, 23, &ping)) |pm| {
                     _ = tbl.socks[cfd].send(prec[0..pm]);
                     log.raw("mqtt: PINGREQ queued\n");
+                    ping_pending = true;
+                    ping_at_us = hw.nowUs();
                 } else |e| log.line("mqtt: seal pingreq {s}", .{@errorName(e)});
                 // DISCONNECT 延后到收到 PINGRESP 之后（见 nibble==13 分支）。
             }
@@ -597,11 +605,14 @@ fn resetSession() void {
     tls_in_len = 0;
     mqtt_disconnect_pending = false;
     mqtt_disconnect_at_us = 0;
+    ping_pending = false;
+    ping_at_us = 0;
     tcp_started = false;
     dbg_tcp = 0;
     dbg_seg = 0;
     dbg_rec = 0;
-    log.line("ch23: reconnect #{d} iss=0x{x:0>8} port={d}", .{ sessions_done + 1, iss, local_port });
+    conn_seq += 1;
+    log.line("ch23: connection #{d} iss=0x{x:0>8} port={d} (fresh Client/socket/ISS)", .{ conn_seq, iss, local_port });
 }
 
 fn boardFill(_: ?*anyopaque, out: []u8) void {
@@ -760,6 +771,17 @@ pub export fn main() noreturn {
             _ = fillWindow(now_us);
         }
 
+        // 保活超时：PINGREQ 发出后 2 s 内没有 PINGRESP，就认为对端已死。
+        // 真实协议里超时值由 CONNECT 的 keepalive 协商（这里是 60 s 的 1/30，便于实验），
+        // 动作与"对端 FIN"相同：丢掉这条连接、重建 Client/socket/ISS 再来。
+        if (build_options.mqtt and ping_pending and hw.elapsedUs(ping_at_us) > 2_000_000) {
+            ping_pending = false;
+            log.line("ch23: mqtt keepalive timeout (no PINGRESP in 2s), state={s}", .{conn.state.name()});
+            log.raw("ch23: dropping the connection and reconnecting\n");
+            resetSession();
+            continue;
+        }
+
         // 给 DISCONNECT 一个固定的发送窗口：`txPending()` 要等对端 ACK 才归零，
         // 而 stub 读到 DISCONNECT 就退出，ACK 是否被我们处理取决于时序。
         if (mqtt_disconnect_pending and hw.elapsedUs(mqtt_disconnect_at_us) > 1_000_000) {
@@ -767,8 +789,8 @@ pub export fn main() noreturn {
             log.line("ch23: mqtt session {d} complete pending={d} all_acked={}", .{
                 sessions_done, tbl.socks[cfd].txPending(), conn.allAcked(),
             });
-            if (sessions_done >= 2) {
-                log.raw("ch23: reconnect verified (two TLS handshakes, two MQTT sessions)\n");
+            if (sessions_done >= build_options.sessions) {
+                log.line("ch23: done ({d} session(s) over {d} connection(s))", .{ sessions_done, conn_seq });
                 hw.halt();
             }
             resetSession();

@@ -40,7 +40,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False) -> None:
     with ctx.wrap_socket(raw, server_side=True) as s:
         print("mqtt-stub: tls established", flush=True)
         while True:
@@ -81,6 +81,16 @@ def serve(ctx, raw) -> None:
                 s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
                 print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
             elif ptype == 12:  # PINGREQ
+                if drop_pingresp:
+                    # 保持连接打开但不回 PINGRESP：证明板侧是**计时器**超时，
+                    # 不是对端 FIN 触发的重连。板子 2 s 后自己断开，这里最多等 6 s。
+                    print("mqtt-stub: PINGREQ (silent: no PINGRESP, connection held open)", flush=True)
+                    s.settimeout(6)
+                    try:
+                        s.recv(1)
+                    except Exception:
+                        pass
+                    break
                 print("mqtt-stub: PINGREQ", flush=True)
                 s.sendall(b"\xD0\x00")  # PINGRESP
                 print("mqtt-stub: PINGRESP", flush=True)
@@ -93,6 +103,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8883)
     ap.add_argument("--accepts", type=int, default=1, help="how many connections to serve (reconnect test uses 2)")
+    ap.add_argument("--drop-pingresp-on", type=int, nargs="*", default=[],
+                    help="1-based session indexes that never answer PINGREQ (keepalive-timeout test)")
     args = ap.parse_args()
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -108,7 +120,7 @@ def main() -> int:
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on)
     return 0
 
 
