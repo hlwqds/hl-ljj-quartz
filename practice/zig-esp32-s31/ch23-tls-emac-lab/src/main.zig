@@ -460,6 +460,30 @@ fn bringup() void {
     hw.delayUs(1_000_000);
 }
 
+/// Unix 秒 → `cert.UtcTime`（只到日，时刻字段填 0；证书有效期是日精度）。
+/// 算法：1970 起的天数 → civil date（Howard Hinnant 的 days_from_civil 逆运算）。
+fn utcFromUnix(unix: u64) cert.UtcTime {
+    const days: u64 = unix / 86400;
+    const z: u64 = days + 719468;
+    const era: u64 = z / 146097;
+    const doe: u64 = z - era * 146097;
+    const yoe: u64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const y: u64 = yoe + era * 400;
+    const doy: u64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const mp: u64 = (5 * doy + 2) / 153;
+    const d: u64 = doy - (153 * mp + 2) / 5 + 1;
+    const m: u64 = if (mp < 10) mp + 3 else mp - 9;
+    const year: u64 = if (m <= 2) y + 1 else y;
+    return .{
+        .year = @intCast(year),
+        .month = @intCast(m),
+        .day = @intCast(d),
+        .hour = 0,
+        .minute = 0,
+        .second = 0,
+    };
+}
+
 fn boardFill(_: ?*anyopaque, out: []u8) void {
     rng.fill(out);
 }
@@ -483,19 +507,29 @@ pub export fn main() noreturn {
         // PIN 模式下必须逐字节相同。
         .trust_cert_der = if (pinned_cert.len != 0 and !build_options.trust_chain) pinned_cert else null,
         .trust_anchor_der = if (pinned_cert.len != 0 and build_options.trust_chain) pinned_cert else null,
-        // 板侧还没有可信时钟：跳过有效期并让客户端标注（不允许拿构建期常量假装验过）。
-        .now = null,
+        // 板侧没有可信时钟。`-Depoch=<unix>` 显式注入时用它（并标注 untrusted），
+        // 否则为 null：客户端会跳过有效期并把 `expiry_checked` 置 false。
+        .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
     }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{
         host_ip[0], host_ip[1], host_ip[2], host_ip[3], host_port, cfd, iss, reader.cryptographicallySecure(),
     });
+    if (build_options.epoch != 0) {
+        const t0 = utcFromUnix(@intCast(build_options.epoch));
+        log.line("ch23: clock=build-epoch {d}-{d:0>2}-{d:0>2} (UNTRUSTED; expiry can be exercised)", .{ t0.year, t0.month, t0.day });
+    } else {
+        log.raw("ch23: clock=none (expiry will be reported unverified)\n");
+    }
     if (pinned_cert.len == 0) {
         log.raw("ch23: trust=null (no -Dpin-cert: no identity check)\n");
     } else {
         const fp = cert.fingerprint(pinned_cert);
         if (build_options.trust_chain) {
-            log.line("ch23: trust=CHAIN anchor={d} B (sha256 first4={x} {x} {x} {x}) expiry=unverified (no trusted clock)", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
+            log.line("ch23: trust=CHAIN anchor={d} B (sha256 first4={x} {x} {x} {x}) expiry={s}", .{
+                pinned_cert.len, fp[0], fp[1], fp[2], fp[3],
+                if (build_options.epoch == 0) "unverified (no trusted clock)" else "checked against build-epoch (UNTRUSTED clock)",
+            });
         } else {
             log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
         }

@@ -1,0 +1,53 @@
+ch23: connect 10.42.0.1:4433 fd=0 iss=0xed03fc60 rng_secure=true
+ch23: clock=build-epoch 2026-11-15 (UNTRUSTED; expiry can be exercised)
+ch23: trust=CHAIN anchor=426 B (sha256 first4=15 35 f7 ca) expiry=checked against build-epoch (UNTRUSTED clock)
+dbg: tcp 4433->35893 flags=0x11 seq=0xae9521f9 ack=0xc4a609d7 win=64099 hlen=20 len=0
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0xed03fc60 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->38478 flags=0x12 seq=0xf48c440e ack=0xed03fc61 win=64240 hlen=24 len=0
+tcp: established peer_iss=0xf48c440f
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303a05b70103fcdb5a9cde26d36172c1cbe784daa1bd0101fc919fd
+CH[32] 26800ca7079500000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d002065ec16a3f1875a24baa9334cedeeffd449095fdcaa01ec7c
+CH[128] 4987d02d20cb0431
+dbg: tcp 4433->38478 flags=0x10 seq=0xf48c440f ack=0xed03fcee win=64099 hlen=20 len=0
+dbg: tcp 4433->38478 flags=0x18 seq=0xf48c440f ack=0xed03fcee win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 020000560303b376ae295640ae0830c6ee51acaf13a4bbac077ba47f93424860
+SH[32] e39c60c1285600130100002e002b0002030400330024001d0020995b2b09b7f8
+SH[64] d6c7711070affceb3c97330be996c29a19fa49cf4ae1af351f37
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=456 have=105 total=461
+dbg: rec wait off=0 ct=23 len=456 have=105 total=461
+tls: pub=65ec16a3 srvpub=48ddb916
+tls: hs_secret s=f8d8df41 c=ccbee123 shared=48ddb916 th=1264cca9
+dbg: tcp 4433->38478 flags=0x10 seq=0xf48c450f ack=0xed03fcee win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=456 have=361 total=461
+dbg: tcp 4433->38478 flags=0x10 seq=0xf48c460f ack=0xed03fcee win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 4433->38478 flags=0x10 seq=0xf48c460f ack=0xed03fcee win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 4433->38478 flags=0x18 seq=0xf48c470f ack=0xed03fcee win=64099 hlen=20 len=2
+dbg: seg want=768 seq=768 len=2 deliver=true drop=0
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true expiry_checked=true self_signed=true); GET queued 82 bytes
+dbg: seg want=770 seq=770 len=239 deliver=true drop=0
+dbg: seg want=1009 seq=1009 len=256 deliver=true drop=0
+dbg: seg want=1265 seq=1265 len=256 deliver=true drop=0
+dbg: seg want=1521 seq=1521 len=256 deliver=true drop=0
+dbg: seg want=1777 seq=1777 len=256 deliver=true drop=0
+dbg: seg want=2033 seq=2033 len=256 deliver=true drop=0
+dbg: seg want=2289 seq=2289 len=256 deliver=true drop=0
+dbg: seg want=2545 seq=2545 len=256 deliver=true drop=0
+dbg: seg want=2801 seq=2801 len=256 deliver=true drop=0
+tls: app data 3937 bytes first=48 54
+ch23: response 3937 bytes received, halting
+ch23: cost sends=52 loops=45 tls_records=10 tls_bytes=5231 handle_us=671437 poll_us=4948

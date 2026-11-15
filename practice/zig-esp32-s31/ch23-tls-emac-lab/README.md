@@ -76,6 +76,25 @@ ch23: trust=null (pinned-cert not configured: no identity check)
 | PIN  | `-Dpin-cert-hex=…`                    | 叶证书必须与钉住的 DER **逐字节相同**                          | `trust=PIN (426 B der …)`                      |
 | 链   | `-Dpin-cert-hex=… -Dtrust-chain=true` | 注入的 DER 当**信任锚**：叶证书由它签发即可；CV 用叶证书公钥验 | `trust=CHAIN anchor=426 B … expiry=unverified` |
 
+### 有效期闸门：真机上的正反两例
+
+板侧没有 RTC 墙钟，但可以用 `-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，
+让有效期检查真的能失败（否则这条检查永远绿，等于没做）：
+
+```bash
+# 正例：epoch = 2026-11-15（当天）
+zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Depoch=1794700800
+# → ch23: clock=build-epoch 2026-11-15 (UNTRUSTED …)
+# → tls: TLS established (cert_trusted=true expiry_checked=true …)  response 3937 bytes
+
+# 反例：epoch = 2030-01-01（证书已过期）
+zig build ... -Depoch=1893456000
+# → tls: onRecord CertificateExpired ct=23 len=456 …        ← 闸门在板上真的关上了
+```
+
+证据：`logs/ch23-tls-chain-expiry-ok.log`（正例）、`logs/ch23-tls-chain-expired.log`（反例）。
+不传 `-Depoch` 时 `now = null`，日志写 `expiry=unverified (no trusted clock)`。
+
 板侧没有可信时钟，链模式会**跳过有效期并标注**：
 
 ```text

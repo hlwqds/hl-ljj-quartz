@@ -38,6 +38,10 @@ pub fn build(b: *std.Build) void {
     // 同一份 DER 的两种用法：`-Dtrust-chain=true` 当作**信任锚**走链校验，
     // 否则当作 PIN（叶证书必须逐字节相同）。
     const trust_chain = b.option(bool, "trust-chain", "treat the injected DER as a trust anchor (chain mode)") orelse false;
+    // 板侧没有可信时钟。这里允许显式注入一个 **Unix 秒**当作“现在”，
+    // 目的是让有效期检查能在真机上**失败**（用未来的 epoch 跑一次会看到
+    // CertificateExpired）。日志会写明 clock=build-epoch（untrusted）。
+    const epoch = b.option(i64, "epoch", "unix seconds to use as 'now' for certificate expiry (untrusted)") orelse 0;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -50,6 +54,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "rng_smoke", rng_smoke);
     options.addOption([]const u8, "pin_cert", pin_cert);
     options.addOption(bool, "trust_chain", trust_chain);
+    options.addOption(i64, "epoch", epoch);
 
     const app = b.addExecutable(.{
         .name = "app",
