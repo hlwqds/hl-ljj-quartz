@@ -536,7 +536,9 @@ pub export fn main() noreturn {
         }
 
         const tick = conn.tick(now_us);
-        if (tick.retransmit) log.line("ch22: retransmit seq=0x{x:0>8} len={d}", .{ tick.seq, tick.payload_len });
+        if (tick.retransmit) log.line("ch22: retransmit seq=0x{x:0>8} len={d} rto_retries={d} fast={d}", .{
+            tick.seq, tick.payload_len, conn.timer.retries, conn.fast_retransmits,
+        });
         sendAction(tick);
 
         if (fin_sent and (conn.state == .time_wait or conn.state == .closed)) {

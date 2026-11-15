@@ -1,13 +1,14 @@
-//! ch22-socket-emac-lab：主机侧单测入口（驱动 + 协议 + 零拷贝组帧 + socket 层）。
+//! ch22-socket-emac-lab：主机侧单测入口（驱动 + 协议 + 零拷贝组帧 + socket 层 + TCP 快照）。
 //!
 //! `zig build test` 只跑纯逻辑，不碰任何 MMIO。分四组：
 //!
 //!   - **驱动快照**（ch17）：`descs`/`regs`/`phy`/`pins`/`hw`/`apll`/`emac`——
 //!     描述符布局、位域编码、PHY ID 解码、环索引、最小帧填充；
 //!   - **协议快照**（ch18–ch20）：`inet`/`ipv4`/`icmp`/`arp`/`route`/`tcp`/`checksum`；
-//!   - **本章发送记账**（`sender.zig`）：offset↔seq 映射、图案确定性与位置敏感性、
-//!     RTT 表（只在 ACK 覆盖段尾时出样本）、ACK 增量、有界表的覆盖行为；
-//!   - **拥塞控制律**（`cong.zig`）：慢启动/拥塞避免/快重传/RTO/BDP 的定点推演；
+//!   - **ch21 图案源**（`sender.zig`）：本章的应用载荷走 socket 的 `tx_buf`，但
+//!     `frame.zig` 的 `.pattern` 分支和它的用例仍然用这个可再生产图案做对照；
+//!     它**不参与**应用数据路径（没有 RTT/记账职责，也没有 `cong.zig`——本章的
+//!     发送门控是 `main.zig` 里那个加法式 cwnd，不是 ch21 的拥塞控制律）；
 //!   - **生产 socket 层快照**（`netstub`/`socket`/`event`/`wire`）：注入模型自检、
 //!     事件循环、以及本章要接的适配层（序号基址映射、kind 优先级）。
 //!
@@ -32,7 +33,6 @@ test {
     _ = @import("checksum.zig");
     _ = @import("sender.zig");
     _ = @import("frame.zig");
-    _ = @import("cong.zig");
     _ = @import("netstub.zig");
     _ = @import("socket.zig");
     _ = @import("event.zig");

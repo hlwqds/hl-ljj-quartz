@@ -21,23 +21,23 @@ I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
 I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
 I (71) boot:  2 factory          factory app      00 00 00010000 00177000
 I (78) boot: End of partition table
-I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=05600h ( 22016) map
-I (93) esp_image: segment 1: paddr=00015628 vaddr=2f000000 size=0006ch (   108) load
-I (97) esp_image: segment 2: paddr=0001569c vaddr=2f000070 size=02b80h ( 11136) load
-I (106) esp_image: segment 3: paddr=00018224 vaddr=00000000 size=07df4h ( 32244) 
-I (116) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01428h (  5160) map
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=05640h ( 22080) map
+I (93) esp_image: segment 1: paddr=00015668 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=000156dc vaddr=2f000070 size=02b80h ( 11136) load
+I (106) esp_image: segment 3: paddr=00018264 vaddr=00000000 size=07db4h ( 32180) 
+I (116) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01448h (  5192) map
 I (120) boot: Loaded app from partition at offset 0x10000
 I (122) boot: Disabling RNG early entropy source...
 ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2600ms bmsr=0x796d ssr=0xbc40
+link: t=3000ms bmsr=0x796d ssr=0xbc40
 ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
 tcp: state=LISTEN
-tcp: SYN from :45074 seq=0xc6fd575d
+tcp: SYN from :50366 seq=0x5efc5eaf
 tcp: state=SYN_RCVD
 arp: host mac learned
-tcp: SYN from :45074 seq=0xc6fd575d
-ch22: retransmit seq=0x20262222 len=0
+tcp: SYN from :50366 seq=0x5efc5eaf
+ch22: retransmit seq=0x20262222 len=0 rto_retries=1 fast=0
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
 ch22: rx window update free=256 rx_got=256
@@ -57,11 +57,11 @@ ch22: rx window update free=256 rx_got=3584
 ch22: rx window update free=256 rx_got=3840
 ch22: rx window update free=256 rx_got=4096
 ch22: tx drop n=5 seq=0x20263223 len=1024
-ch22: retransmit seq=0x20263223 len=1024
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=2052369 throughput_Bps=31931
+ch22: retransmit seq=0x20263223 len=1024 rto_retries=2 fast=0
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=2054580 throughput_Bps=31897
 ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
 ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
-ch22: cost sends=102 loops=14637 asm_us=9528 tx_us=716 act_us=19794 peek_us=8337 poll_us=2946896 poll_idle=14548 handle_us=5499
+ch22: cost sends=102 loops=14649 asm_us=9518 tx_us=731 act_us=20006 peek_us=8336 poll_us=2949749 poll_idle=14559 handle_us=5557

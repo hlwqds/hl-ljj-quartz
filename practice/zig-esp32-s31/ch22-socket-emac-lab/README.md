@@ -18,8 +18,8 @@
 > tcp: accepted fd=1
 > tcp: state=ESTABLISHED
 > ch22: rx window update free=256 rx_got=4096
-> ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
-> ch22: socket complete bytes=65536 queued=65536 elapsed_us=47740 throughput_Bps=1372769
+> ch22: socket recv bytes=4096/4096 mismatches=0 again=18 rx_free_after=256
+> ch22: socket complete bytes=65536 queued=65536 elapsed_us=47227 throughput_Bps=1387680
 > ch22: FIN sent
 > tcp: state=CLOSING
 > tcp: state=TIME_WAIT
@@ -28,9 +28,9 @@
 >
 > ```text
 > # 主机（logs/ch22-socket-host.log）
-> connected ('10.42.0.240', 40000) local=('10.42.0.1', 53388)
+> connected ('10.42.0.240', 40000) local=('10.42.0.1', 33192)
 > sent=4096 elapsed_s=0.000
-> received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.101 rx_rate_Bps=649579 total_elapsed_s=2.341
+> received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.102 rx_rate_Bps=642588 total_elapsed_s=2.344
 > closed
 > ```
 >
@@ -112,18 +112,19 @@ zig build -Dtarget=riscv32-freestanding-eabihf \
 ```text
 # logs/ch22-socket-loss.log
 ch22: tx drop n=5 seq=0x20263223 len=1024
-ch22: retransmit seq=0x20263223 len=1024
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=2052369 throughput_Bps=31931
+ch22: retransmit seq=0x20263223 len=1024 rto_retries=2 fast=0
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=2054580 throughput_Bps=31897
 ```
 
 ```text
 # logs/ch22-socket-loss-host.log
-received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.106 rx_rate_Bps=31124 total_elapsed_s=4.348
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 total_elapsed_s=4.750
 ```
 
-读法：丢的是第 5 段（1024 B），后续只发了两段、凑不满 3 个 dup-ACK，所以走的是 **RTO**
-（≈2 s），吞吐掉到 31 KB/s 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，
-说明重传的载荷来自 `tx_buf` 而不是可再生图案。这是 lab 侧模拟的丢包，**不是**网络丢包。
+读法：`rto_retries=2 fast=0` 明确说明这次是 **RTO** 恢复，不是快重传——丢的是第 5 段
+（1024 B），之后只发了两段，凑不满 3 个 dup-ACK（小窗口下的必然结果）。吞吐掉到 31 KB/s
+是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，说明重传载荷来自 `tx_buf`
+而不是可再生图案。**快重传路径仍未被验证**。这是 lab 侧模拟的丢包，**不是**网络丢包。
 
 ## 主机侧判据
 
@@ -137,28 +138,28 @@ python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
 
 ## 文件
 
-| 文件                                           | 说明                                                                | 浏览                                                                             |
-| ---------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `src/main.zig`                                 | 板侧驱动：RX 镜像/去重、TX 出口、ACK 后 drain                       | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/main.zig)           |
-| `src/frame.zig`                                | 零拷贝组帧；载荷来源 `union{pattern, bytes}`                        | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/frame.zig)          |
-| `src/tcp.zig` / `checksum.zig`                 | 生产 `net-tcp` 快照（`2dc2ce0`，含 `windowUpdate()`）/ 伪首部校验和 | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/tcp.zig)            |
-| `src/socket.zig` / `netstub.zig` / `event.zig` | 生产 socket 层快照（`s31-firmware/components/net-sockets`）         | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/socket.zig)         |
-| `src/wire.zig`                                 | 适配层：`netstub.Segment` ↔ 真实 `tcp.Segment`（带基址）            | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/wire.zig)           |
-| `src/host_tests.zig`                           | 主机侧单测入口（186 用例）                                          | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/host_tests.zig)     |
-| `tools/capture.py`                             | 串口抓取 + 自己复位（避免占口竞态）                                 | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/capture.py)       |
-| `tools/verify_client.py`                       | 主机客户端：connect → 收 64 KiB → 逐字节校验                        | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/verify_client.py) |
+| 文件                                           | 说明                                                                        | 浏览                                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `src/main.zig`                                 | 板侧驱动：RX 镜像/去重、TX 出口、ACK 后 drain                               | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/main.zig)           |
+| `src/frame.zig`                                | 零拷贝组帧；载荷来源 `union{pattern, bytes}`                                | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/frame.zig)          |
+| `src/tcp.zig` / `checksum.zig`                 | 生产 `net-tcp` 快照（`2dc2ce0`，含 `windowUpdate()`）/ 伪首部校验和         | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/tcp.zig)            |
+| `src/socket.zig` / `netstub.zig` / `event.zig` | 生产 socket 层快照（`s31-firmware/components/net-sockets`）                 | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/socket.zig)         |
+| `src/wire.zig`                                 | 适配层：`netstub.Segment` ↔ 真实 `tcp.Segment`（带基址）                    | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/wire.zig)           |
+| `src/host_tests.zig`                           | 主机侧单测入口（172 用例）                                                  | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/host_tests.zig)     |
+| `tools/capture.py`                             | 串口抓取 + 自己复位（避免占口竞态）                                         | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/capture.py)       |
+| `tools/verify_client.py`                       | 主机客户端：connect → 先发 4096 B（`--send-bytes`）→ 再收 64 KiB → 双向校验 | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/verify_client.py) |
 
 ## 验收判据
 
 - [x] `zig build` 退出 0；`elf2image` 两个 flash 段
-- [x] `zig build test` **186/186** 通过（含生产 socket 层快照与适配层）
+- [x] `zig build test` **172/172** 通过（含生产 socket 层快照与适配层）
 - [x] 板侧 `LISTEN → SYN_RCVD → accepted fd=1 → ESTABLISHED`
 - [x] 板侧 `socket recv bytes=4096/4096 mismatches=0`（**接收路径**首次在真链路上跑通）
 - [x] 板侧 16 次 `rx window update`：主机 4 KiB 被 256 B 窗口切成 16 轮，背压真实生效
-- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1372769`
+- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1387680`
 - [x] 主机 `sent=4096` + `received=65536 mismatches=0`
 - [x] 板侧 `FIN sent → CLOSING → TIME_WAIT`
-- [x] 确定性丢第 5 段 → `retransmit`（RTO）→ 主机仍 `mismatches=0`（`-Ddrop-tx=5`）
+- [x] 确定性丢第 5 段 → `retransmit … rto_retries=2 fast=0`（RTO）→ 主机仍 `mismatches=0`
 
 ## 已知未做
 
