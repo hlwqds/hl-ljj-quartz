@@ -168,8 +168,14 @@ socket 层要发的段变成帧。
   空 `.data` 退化），全仓 **354/354**。
 - **两条契约**（注入模型下看不出来）：`.data` 必须带载荷（空载荷在线上等价于 `.ack`）；
   **序号空间归 socket 层**，接线时把 socket 的 ISS 传给 `Conn.activeOpen`，别让两套序号各走一套。
-- **R2.2b 剩什么**：`ch22-socket-emac-lab` —— 复用生产 `wire.zig`，把 socket 层接到 ch21 的
-  零拷贝组帧 + `Conn` + `cong`，板侧 `connect → send 64 KiB → recv → close`，主机逐字节校验。
+- **R2.2b 进度（2026-11-15，固件仓 `bfc6560`）**：先补了 socket 层**缺的出口**——
+  注入模型下 `tx_buf` 只是汇，没有任何“取出待发字节”的接口。新增 `txPending()` /
+  `txSeqBase()` / `txPeek()`（`drainTx()` 原有），并写死**序号不变量**：`send()` 在缓冲时
+  就推进 `snd_nxt`，待发区间的序号恰为 `[snd_nxt - tx_len, snd_nxt)`，真实 `Conn` 的 ISS
+  必须与之对齐。主机用例 net-sockets 33 → **35**（顺序、折返、基线前移），全仓 356/356。
+- **R2.2b 余下**：`ch22-socket-emac-lab` —— 复用生产 `wire.zig` + 这套出口，把 socket 层接到
+  ch21 的零拷贝组帧 + `Conn` + `cong`，板侧 `connect → send 64 KiB → recv → close`，
+  主机逐字节校验；测量沿用 ch21 那套纪律。
 
 ## R3：无线边界
 
