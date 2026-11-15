@@ -618,12 +618,14 @@ boot 4: I (160) boot: Loaded app from partition at offset 0x310000   ← bootloa
 **已知限制**：demo 在换槽后不重置计数，所以第四次启动会继续判废新槽（直到退回 factory）——
 真实实现应在确认健康时清零（`noteHealthy()` 的语义）并把计数写回 flash。
 
-**边界（必须写清）**：本 demo 证明的是**状态机的决策逻辑**，不是"跨复位的自动回退已闭环"。
-`SlotInfo.boot_attempts` / `failures` **只存在于 RAM**——otadata 的 32 字节条目里只有
-`ota_seq` / `seq_label` / `ota_state` / `crc`，没有放计数的地方。所以真机要让"连续失败 →
-回退"跨复位生效，得靠 RTC/NVS 里的计数器，或应用自己记账后调用
-`esp_ota_mark_app_invalid_rollback_and_reboot()`（IDF 的做法）。真机上的 A/B 与 ABORTED
-回退本身已由 **bootloader** 实测过；本节是同一语义的内存模型与它的交叉对照。
+**边界（区分两节）**：本节的计数器是**自己持久化到 flash** 的（`nvs` 分区的 kv 追加记录，
+CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootloader 依据 otadata 把启动偏移从
+`0x190000` 换到 `0x310000` 就是证据。
+
+上一节那个生产 `Rollback` **内存模型**的 `boot_attempts` / `failures` 仍在 RAM：otadata 的
+32 字节条目只有 `ota_seq` / `seq_label` / `ota_state` / `crc`，放不下计数。生产要达到同样
+效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用
+`esp_ota_mark_app_invalid_rollback_and_reboot()`。
 
 ## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
 
