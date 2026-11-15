@@ -1664,6 +1664,11 @@ ota: refusing to commit an unsigned/invalid image (otadata NOT written)
 `match=true` 与 `bootable=false` 并存才是正确语义：**字节完整 ≠ 可安装**。证据：
 `logs/ch23-ota-sign-{ok,bad}.log`。
 
+**信任库（多根锚，2026-11-16 上板）**：`-Danchors_hex` 传多条 DER 拼接的锚列表，
+"任一路径终结于库中任一锚即信任"。同一份 `rogue-chain.pem`：单锚 `{root}` 下
+`CertificateUntrustedAnchor`，双锚 `{root, rogue-root}` 下握手成功（`chain_len=2`，
+`logs/ch23-anchors-{single,store}.log`）。反例服务端无 `GET /`、正例有。
+
 **三级链（2026-11-16 上板）**：`chain.zig` 现在沿 issuers 逐跳向上走（上限 5 层），
 不再只认一层中间证书：
 

@@ -410,6 +410,34 @@ fn buildCrl() ?[]const u8 {
     return S.buf[0 .. build_options.crl_hex.len / 2];
 }
 
+/// 把 `-Danchors_hex`（多条 DER 拼接的 hex）切成锚列表：每条以 0x30 开头，
+/// 用 `cert.nextTlv` 按 DER 长度逐条切。
+fn buildAnchors() []const []const u8 {
+    const S = struct {
+        var bytes: [2048]u8 = undefined;
+        var ders: [8][]const u8 = undefined;
+        var n: usize = 0;
+    };
+    if (build_options.anchors_hex.len == 0) return &.{};
+    if (build_options.anchors_hex.len % 2 != 0) return &.{};
+    const len = build_options.anchors_hex.len / 2;
+    if (len > S.bytes.len) return &.{};
+    var i: usize = 0;
+    while (i < len) : (i += 1) {
+        const hi = std.fmt.charToDigit(build_options.anchors_hex[i * 2], 16) catch return &.{};
+        const lo = std.fmt.charToDigit(build_options.anchors_hex[i * 2 + 1], 16) catch return &.{};
+        S.bytes[i] = (hi << 4) | lo;
+    }
+    var pos: usize = 0;
+    S.n = 0;
+    while (pos < len and S.n < S.ders.len) {
+        const tlv = cert.nextTlv(S.bytes[0..len], &pos) catch break;
+        S.ders[S.n] = tlv.raw;
+        S.n += 1;
+    }
+    return S.ders[0..S.n];
+}
+
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
@@ -1016,6 +1044,7 @@ fn resetSession() void {
         .trust_anchor_der = if (pinned_cert.len != 0 and build_options.trust_chain) pinned_cert else null,
         .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
         .crl_der = buildCrl(),
+        .anchors_der = buildAnchors(),
     }, tls_reader);
     ch_sent = false;
     fin_sent = false;
@@ -1084,6 +1113,7 @@ pub export fn main() noreturn {
         // 否则为 null：客户端会跳过有效期并把 `expiry_checked` 置 false。
         .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
         .crl_der = buildCrl(),
+        .anchors_der = buildAnchors(),
     }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{

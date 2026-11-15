@@ -723,6 +723,29 @@ tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …
 | 有效期     | 叶与中间证书都要在窗口内（`validityContains` 各查一次）                           |
 | 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |
 
+### 信任库：多根锚（`-Danchors_hex`，已上板）
+
+`-Danchors_hex` 传**多条 DER 拼接**的锚列表（每条以 `0x30` 开头，按 TLV 长度切开）；
+语义是"任一路径终结于库中任一锚即信任"（RFC 5280 的 trust store）。同一份 `rogue-chain.pem`
+在两种配置下结论相反，正好当证据：
+
+```text
+# 单锚 {root}（logs/ch23-anchors-single.log）
+tls: onRecord CertificateUntrustedAnchor ct=23 len=856 …
+# 双锚 {root, rogue-root}（logs/ch23-anchors-store.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
+```
+
+反例的服务端没有 `GET /`，正例有——两端同时成立才算数。生产侧同一实现在固件仓 `c917830`。
+
+三个实现要点：
+
+| 点       | 说明                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------- |
+| 注入格式 | 多条 DER 直接拼接，不需要容器；`cert.nextTlv` 天然能逐条切                                  |
+| 失败语义 | 任一根"找到了签发者但到不了它"→ `CertificateUntrustedAnchor`；否则 `CertificateChainFailed` |
+| 提前返回 | 过期/主机名不符是叶的属性，与锚无关，遇到就立即返回                                         |
+
 ### 三级链：>1 层中间证书（已上板）
 
 `chain.zig` 原先只认"叶直接由锚签发"或"恰好一层中间证书"，两层以上会被误报成

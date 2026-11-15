@@ -69,6 +69,8 @@ pub fn build(b: *std.Build) void {
     const burst = b.option(u32, "burst", "publish N QoS1 messages on SUBACK (window pressure)") orelse 1;
     // 吊销检查：CRL 的 DER 以 hex 注入（构建期），链校验后按序列号查。
     const crl_hex = b.option([]const u8, "crl_hex", "CRL (DER) as hex; empty = no revocation check") orelse "";
+    // 信任库：多条 DER 直接拼接后的 hex（每条以 0x30 开头，可按 TLV 长度切开）。
+    const anchors_hex = b.option([]const u8, "anchors_hex", "concatenated anchor DERs as hex (trust store)") orelse "";
     const current_version = b.option(u32, "current_version", "version reported as currently running (downgrade check)") orelse 0;
     const require_signature = b.option(bool, "require_signature", "refuse images whose ECDSA trailer does not verify") orelse false;
     const pubkey_hex = b.option([]const u8, "pubkey_hex", "ECDSA P-256 public key, 64-byte X||Y as hex") orelse "";
@@ -100,6 +102,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "failcount", failcount);
     options.addOption(u32, "burst", burst);
     options.addOption([]const u8, "crl_hex", crl_hex);
+    options.addOption([]const u8, "anchors_hex", anchors_hex);
     options.addOption(u32, "current_version", current_version);
     options.addOption(bool, "require_signature", require_signature);
     options.addOption([]const u8, "pubkey_hex", pubkey_hex);

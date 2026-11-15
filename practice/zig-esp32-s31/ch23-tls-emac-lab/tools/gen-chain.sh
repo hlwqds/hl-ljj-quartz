@@ -41,6 +41,7 @@ cat "$OUT/leaf.pem" "$OUT/mid.pem" > "$OUT/chain.pem"
 "$@" x509 -req -in "$OUT/mid.csr" -CA "$OUT/rogue-root.pem" -CAkey "$OUT/rogue-root-key.pem" -CAcreateserial \
   -days 1825 -sha256 -extfile "$OUT/mid.ext" -out "$OUT/rogue-mid.pem"
 cat "$OUT/leaf.pem" "$OUT/rogue-mid.pem" > "$OUT/rogue-chain.pem"
+"$@" x509 -in "$OUT/rogue-root.pem" -outform DER -out "$OUT/rogue-root.der"
 
 # CRL：吊销 leaf 的那张（负例）与空 CRL（正例对照）。用 openssl ca -gencrl 生成。
 mkdir -p "$OUT/ca"
