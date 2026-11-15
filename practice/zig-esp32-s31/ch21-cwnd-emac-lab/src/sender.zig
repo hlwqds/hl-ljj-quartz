@@ -121,9 +121,16 @@ pub const Sender = struct {
     /// 按 offset 现算载荷，写进 `dst`（`Conn` 重传时也走这里，保证字节相同）。
     ///
     /// **公式不变**（`pattern` 一字不动，主机脚本用同一个式子逐字节校验）；
-    /// 变的只是实现：低字节在 256 字节窗口内只会递增，于是把中/高字节的部分
-    /// 预先算成 `mask`，每字节只剩一次加、一次异或、一次存储——原来每字节要
-    /// 算三次移位 + 三次异或。板侧 `fill_us` 从 183 µs/段降下来的就是这块。
+    /// 变的只是实现，分三层：
+    ///   1. 按 256 字节段算：段内低字节只递增，中/高字节折成常量 `mask`；
+    ///   2. 头部补到 4 字节对齐，主体**一次写 4 字节**：
+    ///      `(r0 | r1<<8 | r2<<16 | r3<<24) ^ (mask * 0x01010101)`；
+    ///   3. 尾部逐字节收尾。
+    ///
+    /// 关键一点：主体必须用 `*align(4) u32`（见 `@alignCast`）。用 `*align(1) u32`
+    /// 时 LLVM 会把 32 位存取拆成 4 次字节写（rv32 基线 ISA 要求对齐），实测只快 7%；
+    /// 头部的对齐循环保证运行时对齐后，才是真的一条 `sw`（`asm_us` 11626 → 11440）。
+    /// 实测收益：183 → ~73 µs/段（早期段算实现）→ 再因宽度降一截。
     pub fn fill(self: *const Sender, offset: usize, len: usize, dst: []u8) void {
         _ = self;
         std.debug.assert(dst.len >= len);
@@ -140,13 +147,16 @@ pub const Sender = struct {
                 dst[i + j] = (lo +% @as(u8, @truncate(j))) ^ mask;
             }
             // 主体：一次 4 字节。段内 lo+j+3 ≤ 255，所以加 1/2/3 不会回绕。
+            // 打包一次乘法广播 mask：(r0|r1<<8|r2<<16|r3<<24) ^ (mask*0x01010101)。
+            // **指针类型必须是 `align(4)`**：用 `*align(1) u32` 时 LLVM 会把 32 位存取
+            // 拆成 4 次字节写（rv32 基线 ISA 要求对齐），实测只快 7%；上面那段
+            // “补到 4 字节对齐”的循环保证了这里的运行时对齐，所以 @alignCast 是安全的，
+            // 编译出来才是一条 sw。
             while (j + 4 <= run) : (j += 4) {
-                const r0 = lo +% @as(u8, @truncate(j));
-                const w = @as(u32, r0 ^ mask) |
-                    (@as(u32, (r0 +% 1) ^ mask) << 8) |
-                    (@as(u32, (r0 +% 2) ^ mask) << 16) |
-                    (@as(u32, (r0 +% 3) ^ mask) << 24);
-                const p: *align(1) u32 = @ptrCast(&dst[i + j]);
+                const r0: u32 = @as(u8, lo +% @as(u8, @truncate(j)));
+                const w = (r0 | ((r0 +% 1) << 8) | ((r0 +% 2) << 16) | ((r0 +% 3) << 24)) ^
+                    (@as(u32, mask) * 0x0101_0101);
+                const p: *align(4) u32 = @alignCast(@ptrCast(&dst[i + j]));
                 p.* = w;
             }
             // 尾部（run 的余数）
