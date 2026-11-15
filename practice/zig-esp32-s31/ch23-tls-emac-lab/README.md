@@ -229,20 +229,20 @@ ch23-tls-emac-lab | TLS 1.3 client over EMAC
 
 otadata 条目（IDF `esp_ota_select_entry_t`，32 B）三个容易**静默失败**的点：
 
-| 点           | 正确值                                                                                 | 写错的后果                                                              |
-| ------------ | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`                                             | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                         |
-| `ota_state`  | `NEW`(0) / `PENDING_VERIFY`(1) / `VALID`(2) / `ABORTED`(4)（`esp_flash_partitions.h`） | 写入方直接写 `VALID` 会跳过 bootloader 的确认窗口；写成别的数会被判无效 |
-| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0`                                     | `seq=2` 会指向空的 `ota_1` → 启动失败                                   |
+| 点           | 正确值                                                                                 | 写错的后果                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`                                             | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                                                               |
+| `ota_state`  | `NEW`(0) / `PENDING_VERIFY`(1) / `VALID`(2) / `ABORTED`(4)（`esp_flash_partitions.h`） | 写入方直接写 `VALID` 会跳过确认窗口；`INVALID`(3)/`ABORTED`(4) 会被直接判无效，未知值不被拒但永远进不了确认链 |
+| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0`                                     | `seq=2` 会指向空的 `ota_1` → 启动失败                                                                         |
 
 ### 回滚闭环（bootloader 侧，`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`）
 
-| 步骤                                         | 谁做的                      | `ota_state`                       |
-| -------------------------------------------- | --------------------------- | --------------------------------- |
-| 写入新镜像                                   | `ota.zig`（写入方）         | `NEW`(0)                          |
-| 首启：NEW → PENDING_VERIFY，把控制权交给应用 | bootloader                  | `PENDING_VERIFY`(1)               |
-| 自检通过后确认                               | 应用（`ota.confirmBoot()`） | `VALID`(2)                        |
-| 应用没确认就重启                             | bootloader                  | `ABORTED`(4) → 退回上一个可启动槽 |
+| 步骤                                                    | 谁做的                      | `ota_state`                       |
+| ------------------------------------------------------- | --------------------------- | --------------------------------- |
+| 写入新镜像                                              | `ota.zig`（写入方）         | `NEW`(0)                          |
+| 首启：NEW → PENDING_VERIFY，把控制权交给应用            | bootloader                  | `PENDING_VERIFY`(1)               |
+| 启动后确认（本 lab 在链路起来前就确认；IDF 也建议尽早） | 应用（`ota.confirmBoot()`） | `VALID`(2)                        |
+| 应用没确认就重启                                        | bootloader                  | `ABORTED`(4) → 退回上一个可启动槽 |
 
 `-Dota_noconfirm=true` 构建的应用跳过确认，专门用来演示最后一行。
 

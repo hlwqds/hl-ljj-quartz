@@ -1,6 +1,0 @@
-ota-server: payload 216256 bytes (zig-out/bin/app.bin) sha256=33f994c9d19c26cd13bab61cd4d75fbddcc29461488e8396f3c5f5ee9d42cd2f
-ota-server: listening 4433 (tls1.3)
-ota-server: accepted ('10.42.0.240', 37943)
-ota-server: request GET /firmware.bin HTTP/1.1
-ota-server: sent 216256 bytes in 73 chunk(s)
-ota-server: done
