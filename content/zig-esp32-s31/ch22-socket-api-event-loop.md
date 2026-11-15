@@ -1308,6 +1308,7 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 2026-11-15 之前，这些判据**一条都没有跑**。现在真实握手、真实 `accept`、真实
 `recv` 部分读与真实背压四条已由 22.12.6 的联调 lab 跑掉；**剩余两条仍是空的**：
 真实 RST、真实公平性。补齐之前 22.10 的日志只能读作"注入路径下的契约验证"。
+（丢包重传也已跑：lab 侧 `-Ddrop-tx=5` 的确定性丢弃，不是网络丢包。）
 
 ### 22.12.4 与 ch23 的关系
 
@@ -1405,8 +1406,8 @@ tcp: state=SYN_RCVD
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
 ch22: rx window update free=256 rx_got=4096
-ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=47571 throughput_Bps=1377646
+ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=47740 throughput_Bps=1372769
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
@@ -1428,14 +1429,15 @@ closed
 | 主机收方向 | 653423 B/s（`rx_elapsed_s=0.100`） | 主机发完 → 收满 65536 B（含板侧 RX 阶段收尾）            |
 | 主机全程   | 2.237 s                            | `connect` → 结束；其中 4 KiB 发送被 256 B 窗口切成 16 轮 |
 
-| 22.12.3 的判据     | 状态     | 依据                                                                                                                 |
-| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| 真实握手           | **已跑** | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功                                                          |
-| 真实 `accept`      | **已跑** | 板侧 `tcp: accepted fd=1`；`fd` 未复用                                                                               |
-| 真实 `recv` 部分读 | **已跑** | 4096/4096 字节、`mismatches=0`、`again=19`（空缓冲时的 EAGAIN）                                                      |
-| 真实背压           | **已跑** | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲 |
-| 真实 RST           | 未跑     | 两轮都以 FIN → TIME_WAIT 收尾                                                                                        |
-| 真实公平性         | 未跑     | 只开了一条连接                                                                                                       |
+| 22.12.3 的判据     | 状态                 | 依据                                                                                                                                                                                                                      |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 真实握手           | **已跑**             | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功                                                                                                                                                               |
+| 真实 `accept`      | **已跑**             | 板侧 `tcp: accepted fd=1`；`fd` 未复用                                                                                                                                                                                    |
+| 真实 `recv` 部分读 | **已跑**             | 4096/4096 字节、`mismatches=0`、`again=17`（空缓冲时的 EAGAIN）                                                                                                                                                           |
+| 真实背压           | **已跑**             | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲                                                                                                      |
+| 丢包重传           | **已跑（lab 模拟）** | 丢第 5 个数据段：`ch22: tx drop n=5 seq=0x20263223 len=1024` → `ch22: retransmit seq=0x20263223 len=1024`（RTO ≈2 s）→ 主机仍 `mismatches=0`；重传载荷来自 `tx_buf`（`drainTx` 只在 ACK 后调）。本机无 root，不是网络丢包 |
+| 真实 RST           | 未跑                 | 两轮都以 FIN → TIME_WAIT 收尾                                                                                                                                                                                             |
+| 真实公平性         | 未跑                 | 只开了一条连接                                                                                                                                                                                                            |
 
 接收方向的坑（生产组件因此新增 API）：TCP 的接收窗口**不会**因为应用 `recv` 了数据就
 自动变大，必须由下一段带着新窗口出去。缓冲填满时最后通告的是 0 窗口，应用随后读空缓冲，
@@ -1485,12 +1487,13 @@ closed
 
 - [x] 真实握手 + 真实 `accept`：`ch22-socket-emac-lab` 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`、`accepted fd=1`，主机 `connect` 成功（22.12.6）
 - [x] 发送侧在真实链路上走完 64 KiB：主机 `received=65536 mismatches=0`，
-      板侧 1377646 B/s（第二轮；`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
-- [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=19`
+      板侧 1372769 B/s（`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
+- [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=17`
 - [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
 - [ ] 真实 RST 与 fd 回收：本轮以 FIN → TIME_WAIT 收尾，未验 RST 路径
 - [ ] 真实公平性（两条连接）：lab 只开了一条连接
-- [ ] 丢包注入下的重传（`skip_dup` 计数本轮为 0，没有主动丢包证据）
+- [x] 丢包重传（lab 模拟）：`-Ddrop-tx=5` → `retransmit`（RTO）→ 主机 `mismatches=0`；
+      **不是**网络丢包（本机无 root，iptables/netem 用不了）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策
 - [ ] 真实 SYN 队列与本章 backlog 的分层（SYN 队列 vs 已握手队列）
 - [ ] 发送侧受 `min(cwnd, rwnd)` 限制（ch21 联动）

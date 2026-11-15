@@ -18,8 +18,8 @@
 > tcp: accepted fd=1
 > tcp: state=ESTABLISHED
 > ch22: rx window update free=256 rx_got=4096
-> ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
-> ch22: socket complete bytes=65536 queued=65536 elapsed_us=47571 throughput_Bps=1377646
+> ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
+> ch22: socket complete bytes=65536 queued=65536 elapsed_us=47740 throughput_Bps=1372769
 > ch22: FIN sent
 > tcp: state=CLOSING
 > tcp: state=TIME_WAIT
@@ -28,9 +28,9 @@
 >
 > ```text
 > # 主机（logs/ch22-socket-host.log）
-> connected ('10.42.0.240', 40000) local=('10.42.0.1', 33186)
-> sent=4096 elapsed_s=0.001
-> received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.100 rx_rate_Bps=653423 total_elapsed_s=2.237
+> connected ('10.42.0.240', 40000) local=('10.42.0.1', 53388)
+> sent=4096 elapsed_s=0.000
+> received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.101 rx_rate_Bps=649579 total_elapsed_s=2.341
 > closed
 > ```
 >
@@ -97,6 +97,34 @@ env -u LD_LIBRARY_PATH PYTHONPATH=$SP $PY tools/capture.py ...
 `env -u LD_LIBRARY_PATH` 是必需的：会话 shell 的 glibc/GUI 库路径会让 nix 的 esptool launcher
 直接 `stack smashing detected`。
 
+## 重传验证：确定性丢包（不需要 root）
+
+本机 `sudo` 需要密码，`iptables`/`netem` 用不了，所以丢包做成编译期选项：
+`-Ddrop-tx=N` 让第 N 个**数据段**组好帧但故意不交给 DMA（模拟"这段在线上丢了"）。
+Conn 仍把它当在途，主机的 dup-ACK 或 RTO 会触发重发，而重发的字节**仍从 `tx_buf` 取**——
+这正是"`drainTx` 只在 ACK 之后调"那条契约的现场证明。
+
+```bash
+zig build -Dtarget=riscv32-freestanding-eabihf \
+  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall -Ddrop-tx=5
+```
+
+```text
+# logs/ch22-socket-loss.log
+ch22: tx drop n=5 seq=0x20263223 len=1024
+ch22: retransmit seq=0x20263223 len=1024
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=2052369 throughput_Bps=31931
+```
+
+```text
+# logs/ch22-socket-loss-host.log
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.106 rx_rate_Bps=31124 total_elapsed_s=4.348
+```
+
+读法：丢的是第 5 段（1024 B），后续只发了两段、凑不满 3 个 dup-ACK，所以走的是 **RTO**
+（≈2 s），吞吐掉到 31 KB/s 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，
+说明重传的载荷来自 `tx_buf` 而不是可再生图案。这是 lab 侧模拟的丢包，**不是**网络丢包。
+
 ## 主机侧判据
 
 ```bash
@@ -127,14 +155,16 @@ python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
 - [x] 板侧 `LISTEN → SYN_RCVD → accepted fd=1 → ESTABLISHED`
 - [x] 板侧 `socket recv bytes=4096/4096 mismatches=0`（**接收路径**首次在真链路上跑通）
 - [x] 板侧 16 次 `rx window update`：主机 4 KiB 被 256 B 窗口切成 16 轮，背压真实生效
-- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1377646`
+- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1372769`
 - [x] 主机 `sent=4096` + `received=65536 mismatches=0`
 - [x] 板侧 `FIN sent → CLOSING → TIME_WAIT`
+- [x] 确定性丢第 5 段 → `retransmit`（RTO）→ 主机仍 `mismatches=0`（`-Ddrop-tx=5`）
 
 ## 已知未做
 
-- 重传路径靠 `skip_dup` 计数器留痕（本机跑 0 次），没有主动丢包注入的证据。
-- 真实 RST（`SO_LINGER 0`）与 fd 回收未测：本轮以 FIN → TIME_WAIT 收尾。
+- **网络**丢包未测（无 root）：重传用的是 `-Ddrop-tx` 的确定性丢弃，验证了 SACK-less 的
+  RTO 重发与 `tx_buf` 取数，但没有覆盖真实链路乱序/多丢的情况。
+- 真实 RST（`SO_LINGER 0`）与 fd 回收未测：两轮都以 FIN → TIME_WAIT 收尾。
 - 两条连接的公平性未测（只开了一条）。
 - 窗口打开较慢：主机 4 KiB 走了 2.3 s（16 轮 × ≈145 ms）。板侧只在 drain 之后补一个窗口
   更新，叠加主机侧的延迟 ACK 与板侧 200 µs 轮询；**没有优化**，如实记录。

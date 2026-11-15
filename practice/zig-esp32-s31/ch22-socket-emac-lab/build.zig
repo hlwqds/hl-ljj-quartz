@@ -23,9 +23,15 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const skip_mdio = b.option(bool, "skip-mdio", "skip the MDIO/PHY scan stage") orelse false;
+    // 确定性丢包：把第 N 个数据段"忘掉"（组好帧但不交给 DMA）。
+    // 用来在**不需要 root/iptables** 的前提下验证重传路径：Conn 仍把它当在途，
+    // 主机的 dup-ACK 或 RTO 会触发重发，而重发的字节来自 socket 的 tx_buf
+    // （`drainTx` 只在 ACK 之后调，所以数据还在）。
+    const drop_tx = b.option(usize, "drop-tx", "pretend the Nth data segment was lost on the wire (0 = off)") orelse 0;
 
     const options = b.addOptions();
     options.addOption(bool, "skip_mdio", skip_mdio);
+    options.addOption(usize, "drop_tx", drop_tx);
 
     const app = b.addExecutable(.{
         .name = "app",

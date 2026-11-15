@@ -35,6 +35,7 @@ const arp = @import("arp.zig");
 const tcp = @import("tcp.zig");
 const checksum = @import("checksum.zig");
 const data_frame = @import("frame.zig");
+const build_options = @import("build_options");
 const netstub = @import("netstub.zig");
 const wire = @import("wire.zig");
 const socket = @import("socket.zig");
@@ -82,6 +83,8 @@ var rx_phase_done = false;
 /// 最近一次真正送到对端的通告窗口（`socketWindow()` 的返回值）。
 /// 只在窗口变大时补发 ACK，避免每个循环都灌一个纯 ACK。
 var last_window_advertised: usize = 0;
+/// 已组好的数据段计数（含重传），`-Ddrop-tx` 用它定位要丢掉的那一段。
+var tx_data_seen: usize = 0;
 var app_done = false;
 var fin_sent = false;
 var first_send_us: u64 = 0;
@@ -176,6 +179,14 @@ fn sendAction(a: tcp.Action) void {
             return;
         };
         stats.asm_cyc += cycNow() -% asm_t0;
+        // 确定性丢包（`-Ddrop-tx=N`）：帧已经组好，但故意不交给 DMA。
+        // Conn 把它当在途，主机 dup-ACK / RTO 会触发重传；重传的字节仍从 tx_buf 取，
+        // 因为 drainTx 只在 ACK 之后调 —— 这一步就是在验证那条契约。
+        tx_data_seen += 1;
+        if (build_options.drop_tx != 0 and tx_data_seen == build_options.drop_tx) {
+            log.line("ch22: tx drop n={d} seq=0x{x:0>8} len={d}", .{ tx_data_seen, a.seq, a.payload_len });
+            return;
+        }
         txInPlace(flen);
         return;
     }

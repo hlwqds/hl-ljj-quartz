@@ -30,13 +30,13 @@ I (120) boot: Loaded app from partition at offset 0x10000
 I (122) boot: Disabling RNG early entropy source...
 ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2500ms bmsr=0x796d ssr=0xbc40
+link: t=2600ms bmsr=0x796d ssr=0xbc40
 ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
 tcp: state=LISTEN
-tcp: SYN from :33186 seq=0xab6ba31e
+tcp: SYN from :53388 seq=0x485f12d9
 tcp: state=SYN_RCVD
 arp: host mac learned
-tcp: SYN from :33186 seq=0xab6ba31e
+tcp: SYN from :53388 seq=0x485f12d9
 ch22: retransmit seq=0x20262222 len=0
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
@@ -56,10 +56,10 @@ ch22: rx window update free=256 rx_got=3328
 ch22: rx window update free=256 rx_got=3584
 ch22: rx window update free=256 rx_got=3840
 ch22: rx window update free=256 rx_got=4096
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=47571 throughput_Bps=1377646
-ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=47740 throughput_Bps=1372769
+ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
 ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
-ch22: cost sends=102 loops=4943 asm_us=9378 tx_us=724 act_us=19228 peek_us=8210 poll_us=988019 poll_idle=4854 handle_us=5495
+ch22: cost sends=102 loops=4940 asm_us=9383 tx_us=718 act_us=19227 peek_us=8210 poll_us=987745 poll_idle=4850 handle_us=5362

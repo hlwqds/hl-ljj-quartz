@@ -210,7 +210,7 @@ socket 层要发的段变成帧。
 | 指标     | 值                                                           | 证据                           |
 | -------- | ------------------------------------------------------------ | ------------------------------ |
 | 应用字节 | 收 4096/4096 + 发 65536/65536，`mismatches=0`                | `logs/ch22-socket{-host,}.log` |
-| 板侧吞吐 | 1377646 B/s（`elapsed_us=47571`）                            | `logs/ch22-socket.log`         |
+| 板侧吞吐 | 1372769 B/s（`elapsed_us=47740`）                            | `logs/ch22-socket.log`         |
 | 背压     | 16 次 `rx window update`（主机 4 KiB 被 256 B 窗口分 16 轮） | 同上                           |
 | 状态链   | `LISTEN → SYN_RCVD → ESTABLISHED → CLOSING → TIME_WAIT`      | 同上                           |
 | 分组     | 69 帧发完全部 64 KiB（≈1460 B/段）                           | 同上                           |
@@ -228,8 +228,13 @@ socket 层要发的段变成帧。
 `Conn.windowUpdate()`（固件仓 `2dc2ce0`）——TCP 的接收窗口不会因为应用 `recv`
 自动变大，不补发纯 ACK 的话对端永远停在 0 窗口上，而两端日志都“正常”。
 
-余下：重传路径无丢包注入证据、真实 RST 未测、两条连接的公平性未测；
-生产 `net-wire` 还没改用 socket 层（R2.2d 的收口）。
+重传路径已验（同日，lab 模拟丢包）：`-Ddrop-tx=5` 丢弃第 5 个数据段，Conn 走 RTO 重发
+同一 `seq`，而重传载荷仍从 `tx_buf` 取（`drainTx` 只在 ACK 后调）——主机仍旧 `mismatches=0`。
+证据：`logs/ch22-socket-loss{,-host}.log`。本机无 root，所以这是**lab 侧确定性丢弃**，
+不是网络丢包。
+
+余下：真实 RST 未测、两条连接的公平性未测；生产 `net-wire` 还没改用 socket 层
+（R2.2d 的收口）。
 
 #### 驱动必须自己维护的三个量（socket 层不校验它们，实测确认）
 
