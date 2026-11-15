@@ -691,6 +691,20 @@ CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootload
 效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用
 `esp_ota_mark_app_invalid_rollback_and_reboot()`。
 
+### 三级链：>1 层中间证书（已上板）
+
+`chain.zig` 原先只认"叶直接由锚签发"或"恰好一层中间证书"，两层以上会被误报成
+`UntrustedAnchor`。现在改成沿 `issuers` 逐跳向上走（层数上限 5，防环），`chain_len`
+就是真正走过的证书数：
+
+```text
+# root → mid1 → mid2 → leaf3（logs/ch23-chain3-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=3 self_signed=false)
+```
+
+生成：`sh tools/gen-chain.sh` 现在同时产出 `certs/chain3.pem`（leaf3 + mid2 + mid1）；
+服务端 `--cert certs/chain3.pem --key certs/leaf3-key.pem`。生产侧同一改动在固件仓 `095faa9`。
+
 ### 吊销检查：CRL 验签 + 序列号命中（已上板）
 
 `-Dcrl_hex=<CRL DER hex>` 注入一张 CRL；链校验通过后，客户端用**签发叶证书的那张证书**

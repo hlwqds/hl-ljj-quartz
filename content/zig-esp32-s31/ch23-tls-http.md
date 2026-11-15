@@ -1664,6 +1664,16 @@ ota: refusing to commit an unsigned/invalid image (otadata NOT written)
 `match=true` 与 `bootable=false` 并存才是正确语义：**字节完整 ≠ 可安装**。证据：
 `logs/ch23-ota-sign-{ok,bad}.log`。
 
+**三级链（2026-11-16 上板）**：`chain.zig` 现在沿 issuers 逐跳向上走（上限 5 层），
+不再只认一层中间证书：
+
+```text
+# root → mid1 → mid2 → leaf3（logs/ch23-chain3-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=3 self_signed=false)
+```
+
+`chain_len=3` 说明两跳中间证书都真的被走过，而不是"锚直接签叶"的捷径。
+
 **CRL 吊销检查（2026-11-16 上板）**：`-Dcrl_hex` 注入 CRL，链校验后用**签发叶证书的
 证书**验 CRL 签名，再按序列号查表：
 

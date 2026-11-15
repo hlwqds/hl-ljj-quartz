@@ -71,3 +71,15 @@ env -u LD_LIBRARY_PATH "$OS" crl -in "$OUT/empty.crl.pem" -outform DER -out "$OU
 
 echo "generated: certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem,revoked.crl.der,empty.crl.der}"
 echo "anchor hex: -Dpin-cert-hex=$(od -An -v -tx1 certs/root.der | tr -d ' \n')"
+
+# 三级链：root → mid1 → mid2 → leaf3（验证 >1 层中间证书的路径搜索）。
+"$@" ecparam -name prime256v1 -genkey -noout -out "$OUT/mid2-key.pem"
+"$@" req -new -key "$OUT/mid2-key.pem" -out "$OUT/mid2.csr" -subj "/CN=ch23-mid2"
+"$@" x509 -req -in "$OUT/mid2.csr" -CA "$OUT/mid.pem" -CAkey "$OUT/mid-key.pem" -CAcreateserial \
+  -days 1825 -sha256 -extfile "$OUT/mid.ext" -out "$OUT/mid2.pem"
+"$@" ecparam -name prime256v1 -genkey -noout -out "$OUT/leaf3-key.pem"
+"$@" req -new -key "$OUT/leaf3-key.pem" -out "$OUT/leaf3.csr" -subj "/CN=ch23-stub.local"
+"$@" x509 -req -in "$OUT/leaf3.csr" -CA "$OUT/mid2.pem" -CAkey "$OUT/mid2-key.pem" -CAcreateserial \
+  -days 3650 -sha256 -extfile "$OUT/leaf.ext" -out "$OUT/leaf3.pem"
+cat "$OUT/leaf3.pem" "$OUT/mid2.pem" "$OUT/mid.pem" > "$OUT/chain3.pem"
+echo "generated: certs/chain3.pem (leaf3 ← mid2 ← mid1 ← root)"
