@@ -1496,12 +1496,12 @@ ASSERT(_rodata_start % 64 == 0,
 
 ### 23.11.1 本章正文没做、由联调 lab 补上的三件事
 
-| 项                             | 状态           | 证据                                                                                                                                                                                                                                                                                                       |
-| ------------------------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                                                                                                                          |
-| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                                                                                                                      |
-| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                                                                                                                                   |
-| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**有效期已可验证**：两阶段可信时钟取时后 `expiry_checked=true`，拨到 notAfter 之后 `CertificateExpired`（`logs/ch23-clock-{ok,expired}.log`）。**仍缺**：CA 库、多级链、revocation |
+| 项                             | 状态           | 证据                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                                                                                                                                                                                  |
+| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                                                                                                                                                                              |
+| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                                                                                                                                                                                           |
+| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**有效期已可验证**：两阶段可信时钟取时后 `expiry_checked=true`，拨到 notAfter 之后 `CertificateExpired`（`logs/ch23-clock-{ok,expired}.log`）。**多级链已上板**（一层中间证书，`chain_len=2`）；**仍缺**：CA 库、>1 层中间证书、revocation |
 
 ### 23.11.2 真实握手需要的判据（等 ch17 + ch22）
 
@@ -1675,7 +1675,9 @@ tls: onRecord CertificateChainFailed ct=23 len=855 …
 ```
 
 `chain_len=2` 与 `self_signed=false` 同时出现，说明走的是真链而不是"叶直接由锚签发"；
-反例在 Certificate 消息处停下、服务端没有 `GET /`——`UntrustedAnchor` 明确报错，不静默降级。
+反例在 Certificate 消息处停下、服务端没有 `GET /`，错误名是 `CertificateUntrustedAnchor`
+（客户端把 `chain.Error.UntrustedAnchor` 单独映射出来），可与"签名坏了"的
+`CertificateChainFailed` 区分开。
 复现：`sh tools/gen-chain.sh` + `time_server.py --cert certs/chain.pem --key certs/leaf-key.pem`。
 
 **边界**：`CONFIG_SECURE_BOOT` 未启用、efuse 未烧，bootloader 仍接受未签名镜像——

@@ -19,8 +19,6 @@
 //! **信任边界**：`Options.trust_cert_der` 为 null 时只做"证书自洽 + CertificateVerify
 //! 签名"（用对端证书里的公钥验），**不判断这张证书是否可信**（无根 CA、无域名匹配）。
 //! 这时 `certificate_trusted` 保持 false，日志/文档必须照此写。
-
-//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_client.zig` @ 425fb04。
 const std = @import("std");
 const record = @import("tls_record.zig");
 const handshake = @import("tls_handshake.zig");
@@ -49,6 +47,8 @@ pub const Error = error{
     CertificatePinMismatch,
     /// 链校验失败：签发关系/签名/锚不对。
     CertificateChainFailed,
+    /// 链里找到了签发者，但它不被注入的锚信任（`chain.Error.UntrustedAnchor`）。
+    CertificateUntrustedAnchor,
     /// 链校验发现证书过期。
     CertificateExpired,
     /// 链校验发现主机名与 SAN 不匹配。
@@ -114,7 +114,7 @@ pub const Client = struct {
     leaf_len: usize = 0,
     /// 有效期是否真的检查过（`now == null` 时为 false，日志必须照实写）。
     expiry_checked: bool = false,
-    /// 链长度（1 = 叶直接由锚签发，2 = 一层中间证书）。0 = 没走链校验。
+    /// 链长度（1 = 叶直接由锚签发，2 = 一层中间证书）；0 = 没走链校验。
     chain_len: u8 = 0,
 
     alert: ?Alert = null,
@@ -269,6 +269,7 @@ pub const Client = struct {
                         const r = chain.verifyChain(list[0].der, issuers[0..n], anchor, self.opts.now, self.opts.server_name) catch |e| switch (e) {
                             chain.Error.Expired => return Error.CertificateExpired,
                             chain.Error.HostnameMismatch => return Error.CertificateHostnameMismatch,
+                            chain.Error.UntrustedAnchor => return Error.CertificateUntrustedAnchor,
                             else => return Error.CertificateChainFailed,
                         };
                         self.certificate_trusted = true;

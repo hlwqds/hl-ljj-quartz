@@ -707,12 +707,13 @@ python3 tools/time_server.py --port 4433 --cert certs/chain.pem --key certs/leaf
 tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
 
 # 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）
-tls: onRecord CertificateChainFailed ct=23 len=855 …
+tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …
 ```
 
 正例里 `chain_len=2` 与 `self_signed=false` 同时出现，说明走的不是"叶直接由锚签发"的捷径；
-反例里板侧在 Certificate 消息处就停下，服务端日志没有 `GET /`——`UntrustedAnchor` 被映射成
-`CertificateChainFailed`，而不是静默降级成"只验证书自洽"。
+反例里板侧在 Certificate 消息处就停下，服务端日志没有 `GET /`；错误名是
+`CertificateUntrustedAnchor`（客户端把 `chain.Error.UntrustedAnchor` 单独映射出来），
+所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 `CertificateChainFailed`。
 
 三个实现要点：
 

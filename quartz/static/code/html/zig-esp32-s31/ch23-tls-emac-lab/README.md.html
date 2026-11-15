@@ -707,12 +707,13 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateChainFailed ct=23 len=855 …</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateUntrustedAnchor ct=23 len=855 …</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">正例里 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain_len=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`self_signed=false`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 同时出现，说明走的不是"叶直接由锚签发"的捷径；</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反例里板侧在 Certificate 消息处就停下，服务端日志没有 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`GET /`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`UntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 被映射成</span></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateChainFailed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，而不是静默降级成"只验证书自洽"。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反例里板侧在 Certificate 消息处就停下，服务端日志没有 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`GET /`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；错误名是</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateUntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（客户端把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.Error.UntrustedAnchor`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 单独映射出来），</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以日志能区分"锚没签发这张中间证书"与"签名本身坏了"——后者仍报 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CertificateChainFailed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">三个实现要点：</span></span>
 <span class="line"></span>
