@@ -262,6 +262,26 @@ test "sender: done 只在全部确认后为真" {
     try testing.expectEqual(@as(usize, 0), s.outstanding());
 }
 
+test "sender: fill 跨 256 字节边界仍与 pattern 一致" {
+    // 4 字节分组实现最容易在这里写错：低字节回绕后 (o>>8) 变了，mask 也得跟着变。
+    var s = Sender.init(70000, 0x1001);
+    var buf: [32]u8 = undefined;
+    // 250..269：跨 256
+    s.fill(250, 20, buf[0..20]);
+    for (0..20) |i| try testing.expectEqual(Sender.pattern(250 + i), buf[i]);
+    // 65530..65541：跨 65536，(o>>16) 变，mask 变
+    s.fill(65530, 12, buf[0..12]);
+    for (0..12) |i| try testing.expectEqual(Sender.pattern(65530 + i), buf[i]);
+}
+
+test "sender: fill 起止不是 4 的倍数时逐字节收尾正确" {
+    var s = Sender.init(70000, 0x1001);
+    var buf: [9]u8 = undefined;
+    // 53 起、9 字节：3 字节头 + 4 字节对齐段 + 2 字节尾
+    s.fill(53, 9, buf[0..9]);
+    for (0..9) |i| try testing.expectEqual(Sender.pattern(53 + i), buf[i]);
+}
+
 test "sender: fill 与 pattern 逐字节一致（重传取回同一串字节）" {
     var s = Sender.init(1460, 0x1001);
     var buf: [1460]u8 = undefined;

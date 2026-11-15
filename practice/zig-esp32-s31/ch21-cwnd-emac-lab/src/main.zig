@@ -72,6 +72,8 @@ const Stats = struct {
     cyc_total: u64 = 0,
     /// 窗口内（首段发出 → 完成）的分段：tick / fillWindow / 尾部检查 / 回环
     tick_cyc: u64 = 0,
+    /// c1 → fillWindow 入口：状态日志 + `data start` 行 + 完成检查（窗口前的 UART 都在这里）
+    pre_cyc: u64 = 0,
     win_cyc: u64 = 0,
     tail_cyc: u64 = 0,
     back_cyc: u64 = 0,
@@ -473,6 +475,7 @@ pub export fn main() noreturn {
             });
         }
 
+        if (data_started) stats.pre_cyc += cycNow() -% c1;
         if (data_started and !fin_sent) {
             const f0 = cycNow();
             _ = fillWindow(now_us);
@@ -498,9 +501,9 @@ pub export fn main() noreturn {
                     cycToUs(stats.asm_cyc),  cycToUs(stats.action_cyc), cycToUs(stats.handle_cyc),
                     cycToUs(stats.rx_verify_cyc), cycToUs(stats.rx_state_cyc),
                 });
-                log.line("ch21: cyc total_cyc={d} body_us={d} tick_us={d} win_us={d} tail_us={d} back_us={d}", .{
+                log.line("ch21: cyc total_cyc={d} body_us={d} tick_us={d} pre_us={d} win_us={d} tail_us={d} back_us={d}", .{
                     stats.cyc_total,    cycToUs(stats.cyc_total), cycToUs(stats.tick_cyc),
-                    cycToUs(stats.win_cyc), cycToUs(stats.tail_cyc), cycToUs(stats.back_cyc),
+                    cycToUs(stats.pre_cyc), cycToUs(stats.win_cyc), cycToUs(stats.tail_cyc), cycToUs(stats.back_cyc),
                 });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));

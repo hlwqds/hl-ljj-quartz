@@ -1,0 +1,76 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 02:16:25
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (78) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=055c0h ( 21952) map
+I (93) esp_image: segment 1: paddr=000155e8 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=0001565c vaddr=2f000070 size=001a0h (   416) load
+I (104) esp_image: segment 3: paddr=00015804 vaddr=00000000 size=0a814h ( 43028) 
+I (118) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=013e4h (  5092) map
+I (121) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch21: connect 10.42.0.1:9000 from :40000 plan bytes=65536 mss_init=1460
+arp: host mac learned
+tcp: SYN sent
+tcp: state=SYN_SENT
+tcp: state=ESTABLISHED
+ch21: data start seq=0x20262223 total=65536 mss=1460 snd_wnd=64240 cap=14600
+ch21: complete bytes=65536 elapsed_us=21595 throughput_Bps=3034776 cwnd=52560 ssthresh=65536 srtt=2978us samples=3 fast_retx=0 timeouts=0
+ch21: cost sends=50 loops=20 build_us=28 tx_us=692 poll_us=267 poll_idle=0 fill_us=0 cksum_us=35 asm_us=12554 action_us=13388 handle_us=883 rx_verify_us=102 rx_state_us=240
+ch21: cyc total_cyc=1714598 body_us=21432 tick_us=41 pre_us=7516 win_us=13374 tail_us=18 back_us=3
+ch21: ack seq=0x202627d7 acked=1460 cwnd=16060(11MSS) ssthresh=65536 srtt=0us inflight=13140
+ch21: ack seq=0x20262d8b acked=2920 cwnd=17520(12MSS) ssthresh=65536 srtt=0us inflight=14600
+ch21: ack seq=0x2026333f acked=4380 cwnd=18980(13MSS) ssthresh=65536 srtt=0us inflight=16060
+ch21: ack seq=0x202638f3 acked=5840 cwnd=20440(14MSS) ssthresh=65536 srtt=0us inflight=17520
+ch21: ack seq=0x20265b2b acked=14600 cwnd=23360(16MSS) ssthresh=65536 srtt=0us inflight=11680
+ch21: ack seq=0x20266693 acked=17520 cwnd=26280(18MSS) ssthresh=65536 srtt=0us inflight=20440
+ch21: ack seq=0x202671fb acked=20440 cwnd=29200(20MSS) ssthresh=65536 srtt=0us inflight=23360
+ch21: ack seq=0x20267d63 acked=23360 cwnd=32120(22MSS) ssthresh=65536 srtt=0us inflight=26280
+ch21: ack seq=0x202688cb acked=26280 cwnd=35040(24MSS) ssthresh=65536 srtt=0us inflight=29200
+ch21: ack seq=0x2026b66b acked=37960 cwnd=37960(26MSS) ssthresh=65536 srtt=0us inflight=23360
+ch21: ack seq=0x2026cd3b acked=43800 cwnd=40880(28MSS) ssthresh=65536 srtt=0us inflight=21736
+ch21: ack seq=0x2026e40b acked=49640 cwnd=43800(30MSS) ssthresh=65536 srtt=0us inflight=15896
+ch21: ack seq=0x2026fadb acked=55480 cwnd=46720(32MSS) ssthresh=65536 srtt=0us inflight=10056
+ch21: ack seq=0x202711ab acked=61320 cwnd=49640(34MSS) ssthresh=65536 srtt=3403us inflight=4216
+ch21: ack seq=0x20272223 acked=65536 cwnd=52560(36MSS) ssthresh=65536 srtt=3255us inflight=0
+ch21: FIN sent (no 2MSL wait in this lab)
+tcp: state=FIN_WAIT_2
+ch21: halt state=FIN_WAIT_2 elapsed_us=176532
+
+# [host-side annotation: NOT device output]
+# body is now fully tiled by buckets (no residual left):
+#   body_us=21432 = tick 41 + pre 7516 + win 13374 + tail 18 + back 3 + ~480 us of
+#   per-iteration bookkeeping. `pre_us` is the c1 -> fillWindow-entry region, i.e. the
+#   state-transition log plus the `ch21: data start` line and the completion checks:
+#   THE ~7.5 ms 'unattributed residual' chased over several rounds is those two UART lines.
+#   `win_us` 13374 vs action_us 13388 -> fillWindow is exactly sendAction.
+# Two throughput conventions, both real, different windows:
+#   board elapsed_us=21595 -> 3034776 B/s: first data byte -> last ACK processed (includes
+#     the ACK tail, i.e. a lower bound for the sender);
+#   host elapsed_ms=13.16 -> 4980344 B/s: first byte received -> 64 KiB complete (data
+#     arrival rate at the peer).
+# So the transfer's CPU is action 13.4 + handle 0.88 + poll 0.27 = 14.6 ms; the rest of the
+# board window is the ACK tail, and the 7.5 ms of logs sits BEFORE the window.
+# host: done bytes=65536 mismatches=0 verdict=pass

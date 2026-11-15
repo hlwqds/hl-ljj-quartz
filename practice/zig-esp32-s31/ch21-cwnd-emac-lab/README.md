@@ -190,6 +190,17 @@ ch21: PROBE-DONE unaligned_u32=ok value=0xdeadbeef
 `tx_buf` 第 54 字节（2 mod 4）也可以按 4 字节处理，不必改布局、也不必退回 2 字节档
 （`../logs/ch21-cwnd-probe.log` 是那次实验的日志）。
 
+## 吞吐看哪一个数
+
+两个口径都真实，但**量的不是一件事**，报告时必须写出窗口：
+
+| 口径                  | 窗口                                               | 安静环境实测                                    |
+| --------------------- | -------------------------------------------------- | ----------------------------------------------- |
+| 板侧 `throughput_Bps` | 首字节发出 → **处理完最后一个 ACK**（含 ACK 尾巴） | 21.2–21.6 ms → **3.02–3.09 MB/s**（发送侧下界） |
+| 主机 `bps`            | 首字节收到 → 收满 64 KiB（数据到达速率）           | 13.0–13.4 ms → **4.9–5.0 MB/s**                 |
+
+主机侧偶发 6.2 ms（10.6 MB/s），那是收包批次更顺的一轮，不是另一套代码。
+
 ## 计时用 `mcycle`，不用 `hw.nowUs()`
 
 热路径的分段计时已全部改成 `csrr mcycle`（CSR 读，不走 APB），因为 `hw.nowUs()` 要写
@@ -222,8 +233,7 @@ ch21: cyc total_cyc=1711834 body_us=21397 tick_us=42 win_us=13393 tail_us=18 bac
 `ch21: data start` 两条日志（~11 ms UART）算进去造成的假象。`tick`/`tail`/`back` 合计
 **63 µs**，每轮记账可忽略。
 
-剩下 ~7.9 ms 落在 body 里还包含那两条日志的那段——聚合计数器已经区分不开，下次要改成
-**打印少数几轮的逐轮明细**（不是一条聚合），才能看清分布。
+加一个 `pre` 桶（c1 → `fillWindow` 入口）后 body 被**完全铺满**（`../logs/ch21-cwnd-tiled.log`）：
 
 ## 三个会让人误判成“代码坏了”的环境坑
 
@@ -251,7 +261,7 @@ ch21: cyc total_cyc=1711834 body_us=21397 tick_us=42 win_us=13393 tail_us=18 bac
 | `src/cong.zig`       | 拥塞控制律（`net-congestion` 快照）        | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/cong.zig)       |
 | `src/tcp.zig`        | 状态机与多段在途（`net-tcp` 快照）         | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/tcp.zig)        |
 | `src/emac.zig`       | EMAC 驱动（ch17 快照 + `rxPollCopy`）      | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/emac.zig)       |
-| `src/host_tests.zig` | 主机侧单测入口（143 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
+| `src/host_tests.zig` | 主机侧单测入口（149 用例）                 | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/src/host_tests.zig) |
 | `tools/recv_bulk.py` | 主机接收端：逐字节校验 + 吞吐              | [查看](/static/code/#/zig-esp32-s31/ch21-cwnd-emac-lab/tools/recv_bulk.py) |
 
 `src/tcp.zig`、`src/checksum.zig` 与 `s31-firmware/components/net-tcp/src/` 下的同名文件
@@ -260,7 +270,7 @@ ch21: cyc total_cyc=1711834 body_us=21397 tick_us=42 win_us=13393 tail_us=18 bac
 
 ## 验收判据
 
-- [x] `zig build test` **143/143**（驱动 + 协议 + `sender` + `cong`）
+- [x] `zig build test` **149/149**（驱动 + 协议 + `sender` + `cong`）
 - [x] rv32 交叉编译退出 0；`elf2image` 打印 `Merged 2 ELF sections.`
 - [x] 板侧 `cwnd` 从 1460 涨到 66996（1 → 45 MSS），`ssthresh` 未触发（无丢包）
 - [x] 主机收满 65536 字节且 `mismatches=0`（内容校验，不只是字节数）
