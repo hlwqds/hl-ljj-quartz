@@ -691,6 +691,15 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`esp_ota_mark_app_invalid_rollback_and_reboot()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 为吊销检查留的接缝（序列号）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CRL 按</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**序列号**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">匹配，而 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`cert.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 之前把 serialNumber 解析完就丢掉了（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`_ = serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Cert.serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 保留 INTEGER 的原始字节（可能超过 64 位，所以不做数值化），</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">吊销检查可以直接拿它和 CRL 条目做字节比较。生产侧同一改动在固件仓 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`58bfd53`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**吊销本身尚未实现**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：CRL 从哪来（构建期嵌入 / 运行时拉取）、以及"握手是否因吊销而失败"</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">都需要先定语义，才能像多级链那样给出正反例。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 多级链：一层中间证书（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。</span></span>
