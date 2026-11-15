@@ -1415,6 +1415,7 @@ I (116) esp_image: segment 3: paddr=00030020 vaddr=40020020 size=02df8h ( 11768)
 > | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 > | 真实 MQTT 连接/订阅/双向收发（含 QoS1、保活）      | `logs/ch23-mqtt-{tls,stub}.log`                                                                                                                       | 真实 broker（现为 `tools/mqtt_stub.py`）    |
 > | 断线重连与保活超时重连                             | `logs/ch23-mqtt-reconnect*.log`、`logs/ch23-mqtt-keepalive-timeout*.log`                                                                              | —                                           |
+> | QoS2（PUBREC/PUBREL/PUBCOMP 双向）与 retained 位   | `logs/ch23-mqtt-qos2{,-stub}.log`                                                                                                                     | 真实 broker 的 QoS2 状态持久化              |
 > | 下载 → 写 `ota_0` → 回读 → 写 `otadata` → 切槽启动 | `logs/ch23-ota-rollback-ok{,-server}.log`（216448 B、SHA-256 三方一致；复位后 `Loaded app from partition at offset 0x190000`，应用确认成 `VALID(2)`） | 防回滚（anti-rollback）、A/B 轮换、镜像签名 |
 >
 > 本章自己的工程仍然没有 TLS、没有 flash 写入，`single-app-large` 分区表也没变；

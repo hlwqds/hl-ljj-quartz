@@ -441,6 +441,33 @@ CONNECT 里协商 keepalive 的 1.5 倍（与本仓 `app-mqtt-ota/src/session.zi
 `-Dsessions=N` 决定收工前要完成几轮会话（默认 1）。验证"连跑两轮重连"用 `-Dsessions=2`；
 超时重连那组用默认值，收工行会写明 `1 session(s) over 2 connection(s)`。
 
+## QoS2 与 retained（已上板）
+
+QoS1 之外再跑一遍完整的 QoS2 四步握手，两个方向都做，并把 retained 位带上：
+
+```text
+# 板侧（logs/ch23-mqtt-qos2.log）
+mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false
+mqtt: PUBREC id=21 queued            ← 入向：先 PUBREC
+mqtt: PUBREL id=21 received          ← 对端回 PUBREL
+mqtt: PUBCOMP id=21 queued           ← 我们收尾
+mqtt: PUBLISH qos2 id=8 queued 27 bytes
+mqtt: PUBREC id=8 received           ← 出向：对端先 PUBREC
+mqtt: PUBREL id=8 queued
+mqtt: PUBCOMP id=8 received
+mqtt: PINGREQ queued                 ← 保活改由 PUBCOMP 触发（QoS1 的 PUBACK 不再触发）
+```
+
+桩侧逐条对齐（`logs/ch23-mqtt-qos2-stub.log`）：`PUBLISH qos2 retain id=21` → `PUBREC id=21`
+→ `PUBREL id=21` → … → `PUBREC id=8` → `PUBREL id=8` → `PUBCOMP id=8`。
+
+两个实现要点：
+
+| 点              | 说明                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| PUBREL 的固定头 | flags 必须是 `0b0010`（`0x62`），`encodeAck` 已按类型处理；写成 `0x60` 会被对端当协议错误 |
+| 保活触发点      | 从 QoS1 的 PUBACK 挪到 QoS2 的 PUBCOMP——否则 QoS2 还在途就发 PINGREQ，顺序证据会乱        |
+
 ## 断线重连（已上板）
 
 stub 用 `--accepts 2`，板侧在第一轮会话收工后**不复用任何握手状态**，而是重建连接：

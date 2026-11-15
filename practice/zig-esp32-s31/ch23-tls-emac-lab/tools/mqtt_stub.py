@@ -61,6 +61,14 @@ def serve(ctx, raw, drop_pingresp: bool = False) -> None:
                 print(f"mqtt-stub: SUBSCRIBE id={packet_id} filter={filt!r}", flush=True)
                 # SUBACK: 90 03 <id> <granted qos0>
                 s.sendall(b"\x90\x03" + struct.pack(">H", packet_id) + b"\x00")
+                print("mqtt-stub: SUBACK", flush=True)
+                # QoS2 + retained 下推（id=21）：等板子 PUBREC → 回 PUBREL → 等 PUBCOMP
+                topic = b"s31/cmd"
+                payload = b"retained-qos2"
+                body = struct.pack(">H", len(topic)) + topic + struct.pack(">H", 21) + payload
+                flags = 0x05  # qos=2 (bits 2:1 = 10) | retain=1
+                s.sendall(bytes([0x30 | flags, len(body)]) + body)
+                print("mqtt-stub: PUBLISH qos2 retain id=21", flush=True)
                 # 主动推一条下行 PUBLISH(qos0)，验证服务端→板侧方向
                 topic = b"s31/cmd"
                 payload = b"hello-board"
@@ -77,9 +85,25 @@ def serve(ctx, raw, drop_pingresp: bool = False) -> None:
                 packet_id = struct.unpack(">H", body[2 + tlen:4 + tlen])[0]
                 payload = body[4 + tlen:]
                 print(f"mqtt-stub: PUBLISH qos{qos} id={packet_id} topic={topic!r} payload={payload!r}", flush=True)
-                # QoS1：回 PUBACK（0x40, len=2, id）
-                s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
-                print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
+                if qos == 2:
+                    s.sendall(b"\x50\x02" + struct.pack(">H", packet_id))  # PUBREC
+                    print(f"mqtt-stub: PUBREC id={packet_id}", flush=True)
+                else:
+                    s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
+                    print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
+            elif ptype == 5:  # PUBREC（板子收到我们的 QoS2 PUBLISH）
+                pid = struct.unpack(">H", body)[0]
+                print(f"mqtt-stub: PUBREC id={pid}", flush=True)
+                s.sendall(b"\x62\x02" + struct.pack(">H", pid))  # PUBREL
+                print(f"mqtt-stub: PUBREL id={pid}", flush=True)
+            elif ptype == 6:  # PUBREL（板子确认我们的 QoS2 下推）
+                pid = struct.unpack(">H", body)[0]
+                print(f"mqtt-stub: PUBREL id={pid}", flush=True)
+                s.sendall(b"\x70\x02" + struct.pack(">H", pid))  # PUBCOMP
+                print(f"mqtt-stub: PUBCOMP id={pid}", flush=True)
+            elif ptype == 7:  # PUBCOMP（板子的 QoS2 完成）
+                pid = struct.unpack(">H", body)[0]
+                print(f"mqtt-stub: PUBCOMP id={pid}", flush=True)
             elif ptype == 12:  # PINGREQ
                 if drop_pingresp:
                     # 保持连接打开但不回 PINGRESP：证明板侧是**计时器**超时，

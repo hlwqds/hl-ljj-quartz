@@ -441,6 +441,33 @@
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dsessions=N`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 决定收工前要完成几轮会话（默认 1）。验证"连跑两轮重连"用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dsessions=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">超时重连那组用默认值，收工行会写明 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`1 session(s) over 2 connection(s)`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## QoS2 与 retained（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">QoS1 之外再跑一遍完整的 QoS2 四步握手，两个方向都做，并把 retained 位带上：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 板侧（logs/ch23-mqtt-qos2.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBREC id=21 queued            ← 入向：先 PUBREC</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBREL id=21 received          ← 对端回 PUBREL</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBCOMP id=21 queued           ← 我们收尾</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH qos2 id=8 queued 27 bytes</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBREC id=8 received           ← 出向：对端先 PUBREC</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBREL id=8 queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBCOMP id=8 received</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued                 ← 保活改由 PUBCOMP 触发（QoS1 的 PUBACK 不再触发）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧逐条对齐（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-qos2-stub.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBLISH qos2 retain id=21`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREC id=21`</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">→ </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREL id=21`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → … → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREC id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREL id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBCOMP id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两个实现要点：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 点              | 说明                                                                                      |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| --------------- | ----------------------------------------------------------------------------------------- |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| PUBREL 的固定头 | flags 必须是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0b0010`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x62`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`encodeAck`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 已按类型处理；写成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x60`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 会被对端当协议错误 |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 保活触发点      | 从 QoS1 的 PUBACK 挪到 QoS2 的 PUBCOMP——否则 QoS2 还在途就发 PINGREQ，顺序证据会乱        |</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 断线重连（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">stub 用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--accepts 2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，板侧在第一轮会话收工后</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**不复用任何握手状态**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，而是重建连接：</span></span>

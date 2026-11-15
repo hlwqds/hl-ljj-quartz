@@ -149,6 +149,20 @@ const Stats = struct {
 };
 var stats: Stats = .{};
 
+/// 发一条 4 字节的 MQTT ack（PUBACK/PUBREC/PUBREL/PUBCOMP）。
+fn sendMqttAck(t: mqtt.PacketType, id: u16, name: []const u8) void {
+    var pkt: [8]u8 = undefined;
+    const n = mqtt.encodeAck(&pkt, t, id) catch |e| {
+        log.line("mqtt: encode {s} {s}", .{ name, @errorName(e) });
+        return;
+    };
+    var rec: [32]u8 = undefined;
+    if (tls_client.sealApplication(&rec, 23, pkt[0..n])) |m| {
+        _ = tbl.socks[cfd].send(rec[0..m]);
+        log.line("mqtt: {s} id={d} queued", .{ name, id });
+    } else |e| log.line("mqtt: seal {s} {s}", .{ name, @errorName(e) });
+}
+
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
@@ -420,14 +434,28 @@ fn feedTlsRecords() void {
             }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 3) {
                 if (mqtt.decodePublish(tls_scratch[0..tls_client.last_payload_len])) |msg| {
-                    log.line("mqtt: downstream PUBLISH topic={s} payload={s}", .{ msg.topic, msg.payload });
+                    log.line("mqtt: downstream PUBLISH topic={s} payload={s} qos={d} retain={} dup={}", .{
+                        msg.topic, msg.payload, msg.qos, msg.retain, msg.dup,
+                    });
+                    if (msg.qos == 2) sendMqttAck(.pubrec, msg.packet_id, "PUBREC");
                 } else |e| log.line("mqtt: downstream decode {s}", .{@errorName(e)});
             }
-            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
-                // PUBACK：0x40, len=2, packet id（大端）
+            // QoS2 入向：PUBREL → PUBCOMP
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 6) {
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
-                log.line("mqtt: PUBACK id={d}", .{pid});
-                // 保活路径：PINGREQ(0xC0 0x00) → PINGRESP(0xD0 0x00)
+                log.line("mqtt: PUBREL id={d} received", .{pid});
+                sendMqttAck(.pubcomp, pid, "PUBCOMP");
+            }
+            // QoS2 出向：PUBREC → PUBREL
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 5) {
+                const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
+                log.line("mqtt: PUBREC id={d} received", .{pid});
+                sendMqttAck(.pubrel, pid, "PUBREL");
+            }
+            // QoS2 出向收尾：PUBCOMP → 此时才进保活
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 7) {
+                const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
+                log.line("mqtt: PUBCOMP id={d} received", .{pid});
                 var ping: [2]u8 = .{ 0xC0, 0x00 };
                 var prec: [32]u8 = undefined;
                 if (tls_client.sealApplication(&prec, 23, &ping)) |pm| {
@@ -436,7 +464,22 @@ fn feedTlsRecords() void {
                     ping_pending = true;
                     ping_at_us = hw.nowUs();
                 } else |e| log.line("mqtt: seal pingreq {s}", .{@errorName(e)});
-                // DISCONNECT 延后到收到 PINGRESP 之后（见 nibble==13 分支）。
+            }
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
+                // PUBACK：0x40, len=2, packet id（大端）。QoS1 到这里就完成了；
+                // 保活改由 QoS2 的 PUBCOMP 触发（见 nibble==7）。
+                const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
+                log.line("mqtt: PUBACK id={d}", .{pid});
+                // 出向 QoS2：PUBLISH(qos2, id=8) → PUBREC → PUBREL → PUBCOMP
+                var pubbuf3: [128]u8 = undefined;
+                const np2 = mqtt.encodePublish(&pubbuf3, "s31/status", "online-qos2", 2, 8, false, false) catch 0;
+                if (np2 > 0) {
+                    var rec3: [160]u8 = undefined;
+                    if (tls_client.sealApplication(&rec3, 23, pubbuf3[0..np2])) |m3| {
+                        _ = tbl.socks[cfd].send(rec3[0..m3]);
+                        log.line("mqtt: PUBLISH qos2 id=8 queued {d} bytes", .{np2});
+                    } else |e| log.line("mqtt: seal publish qos2 {s}", .{@errorName(e)});
+                }
             }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
                 log.line("mqtt: CONNACK session_present={} return_code={d}", .{
