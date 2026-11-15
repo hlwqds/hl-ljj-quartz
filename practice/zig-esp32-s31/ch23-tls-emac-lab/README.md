@@ -5,7 +5,7 @@
 > [!success] 状态：**已上板跑通（2026-11-15）**
 >
 > 对 `openssl s_server -tls1_3`（ECDSA P-256，证书以 PIN 方式嵌入）完成 TLS 1.3 握手、
-> 发出 HTTP GET、收到 3761 字节响应。
+> 发出 HTTP GET、收到约 3.9 KB 响应（`-www` 页面长度会变）。
 >
 > ```text
 > tcp: state=ESTABLISHED

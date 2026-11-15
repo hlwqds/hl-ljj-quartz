@@ -42,6 +42,7 @@ test {
     _ = @import("x25519.zig");
     _ = @import("aead.zig");
     _ = @import("cert.zig");
+    _ = @import("chain.zig");
     _ = @import("tls_handshake.zig");
     _ = @import("tls_protect.zig");
     _ = @import("tls_client.zig");
