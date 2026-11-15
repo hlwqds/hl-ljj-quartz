@@ -13,8 +13,8 @@
 > tls: hs_secret s=b0889b1e c=239672ba …     # 与 openssl keylog 逐字节一致
 > tls: client Finished 58 bytes queued
 > tls: TLS established (cert_trusted=true self_signed=true); GET queued 82 bytes
-> tls: app data 3761 bytes first=48 54
-> ch23: response 3761 bytes received, halting
+> tls: app data 3937 bytes first=48 54
+> ch23: response 3937 bytes received, halting
 > ```
 >
 > 证据：`logs/ch23-tls-board.log`（板侧）、`logs/ch23-tls-server.log`（服务端）、
@@ -69,39 +69,43 @@ ch23: trust=null (pinned-cert not configured: no identity check)
   需要在测试期间放行（本机用 `iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`，
   测试完删除）。
 
-## 给生产组件的结论
+## 常驻服务端与 PIN（已跑通）
 
-`socket.rx_cap` 的 **256 字节装不下一张 TLS 证书记录**（~450 B）：本 lab 临时改为 1024
-（文件头有标注）。生产值要不要改，需要单独评估——改它要同步 ch22 的窗口证据。
-
-## 常驻服务端（已跑通）
+证书与私钥由脚本现场生成（`certs/` 已 gitignore，仓库不留密钥），固件通过构建期
+`-Dpin-cert-hex` 钉住同一份 DER：
 
 ```bash
-# 每次测试前重启一个新鲜实例（s_server 单线程，卡住就不再 accept）
-sh tools/serve-tls.sh 4433
-```
+sh tools/gen-cert.sh                     # 生成 certs/server-cert.{pem,der} 与测试私钥
+HEX=$(od -An -v -tx1 certs/server-cert.der | tr -d ' \n')
 
-证书与 **TEST-ONLY** 私钥在 `certs/`，`src/testdata/server-cert.der` 是同一份并作为 PIN
-嵌入固件——PIN 要求"叶证书与钉住的 DER 逐字节相同"，所以**不要**现场重新生成证书
-（会停在 `CertificatePinMismatch`）。重新生成流程与指纹命令见 `certs/README.md`。
-
-```bash
-# 板侧
 zig build -Dtarget=riscv32-freestanding-eabihf \
-  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
+  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall \
+  -Dpin-cert-hex="$HEX"
+
 esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 16MB --flash-freq 80m \
   -o zig-out/bin/app.bin zig-out/bin/app.elf
 sh tools/flash.sh /dev/ttyUSB1
 
-# 注意：烧录会自启一次并占用 s_server 的单次 accept；等 8–10 s 再重启服务端，
-# 然后用 capture.py 复位板子，让本轮的连接成为服务端看到的第一个连接。
+# s_server 单线程：烧录自启会占用它唯一的一次 accept。
+# 等 9 s 再起服务端，然后 capture.py 复位板子 → 本轮连接是服务端看到的第一个。
 sleep 9 && sh tools/serve-tls.sh 4433 &
 python3 tools/capture.py --port /dev/ttyUSB1 --seconds 20 --out /tmp/ch23.log
 ```
 
+不传 `-Dpin-cert-hex` 时 PIN 为空，固件打印 `trust=null (no identity check)`，只验证书自洽
+与 Finished——用来先把链路跑通，不能当作身份认证。
+
 判据（实测值）：`tcp: state=ESTABLISHED` → `tls: ClientHello 141 bytes queued` →
 `tls: client Finished 58 bytes queued` → `tls: TLS established (cert_trusted=true …)` →
-`tls: app data 3761 bytes first=48 54` → `ch23: response 3761 bytes received`。
+`tls: app data 3937 bytes first=48 54` → `ch23: response 3937 bytes received`。
+
+## 关于 `rx_cap=256`（更正一次误诊）
+
+早前一轮记录过"生产 `rx_cap=256` 装不下一张 TLS 证书记录（~450 B）"，**那是误诊**：
+当时的真正原因是对端段被去重逻辑丢弃（`want=1024 seq=512`）与 drain 后没有补窗口更新。
+两处修好后，本 lab 用**与生产逐字节相同**的 `socket.zig`（`rx_cap=256`）重跑，
+握手、PIN 验证、GET 与 3937 B 响应全部照常——socket 是**流**，记录层跨 `recv` 重组，
+256 B 只要求驱动在下一段到达前 drain 并及时通告窗口。
 
 ## 约束（来自 ch22 的实测）
 

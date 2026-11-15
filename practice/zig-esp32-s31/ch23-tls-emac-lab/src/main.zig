@@ -48,9 +48,9 @@ const mdio_timeout_us: u32 = 2_000;
 const dma_reset_timeout_us: u32 = 100_000;
 var iss: u32 = 0;
 const server_name = "ch23-stub.local";
-/// 主机的自签证书（ECDSA P-256），构建期嵌入。`trust_cert_der` 是 **PIN** 语义：
-/// 对端出示的叶证书必须与它逐字节相同，CV 用这张证书的密钥验；不做链信任/域名。
-const pinned_cert = @embedFile("testdata/server-cert.der");
+/// PIN 证书：构建期用 `-Dpin-cert=<path>` 注入（证书由 tools/gen-cert.sh 现场生成，
+/// 不入库）。为空则不钉——固件会打 `trust=null` 并只验证书自洽与 Finished。
+const pinned_cert: []const u8 = build_options.pin_cert;
 
 var host_mac: ?[6]u8 = null;
 var arp_logged = false;
@@ -477,14 +477,20 @@ pub export fn main() noreturn {
     local_port = 30000 + (@as(u16, seed[4]) | (@as(u16, seed[5] & 0x3f) << 8)) % 25000;
     bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
     const reader = random.Reader{ .fillFn = boardFill, .secure = true };
-    tls_client = tls.Client.init(.{ .server_name = server_name, .trust_cert_der = pinned_cert }, reader);
+    tls_client = tls.Client.init(.{
+        .server_name = server_name,
+        .trust_cert_der = if (pinned_cert.len == 0) null else pinned_cert,
+    }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{
         host_ip[0], host_ip[1], host_ip[2], host_ip[3], host_port, cfd, iss, reader.cryptographicallySecure(),
     });
-    log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{
-        pinned_cert.len, cert.fingerprint(pinned_cert)[0], cert.fingerprint(pinned_cert)[1], cert.fingerprint(pinned_cert)[2], cert.fingerprint(pinned_cert)[3],
-    });
+    if (pinned_cert.len == 0) {
+        log.raw("ch23: trust=null (no -Dpin-cert: no identity check)\n");
+    } else {
+        const fp = cert.fingerprint(pinned_cert);
+        log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
+    }
     sendArpRequest();
 
     var frame: [1600]u8 = undefined;

@@ -31,11 +31,21 @@ pub fn build(b: *std.Build) void {
     // 熵源冒烟：开机读两次 32 字节，打印十六进制并 halt。用来在板上确认
     // LP TRNG 的使能/读取序列（0x20814000）真的出数，而不是等 TLS 握手时才暴露。
     const rng_smoke = b.option(bool, "rng-smoke", "read two 32-byte TRNG blocks and halt") orelse false;
+    // PIN：证书 DER 以十六进制串传入（`-Dpin-cert-hex=$(xxd -p certs/server-cert.der)`）。
+    // 不走文件读取，是为了不依赖 build.zig 侧 fs API 的版本差异；证书/私钥由
+    // tools/gen-cert.sh 现场生成并 gitignore，仓库里不留密钥。传空则不钉（trust=null）。
+    const pin_hex = b.option([]const u8, "pin-cert-hex", "pinned server cert DER as hex") orelse "";
+    var pin_cert: []const u8 = &.{};
+    if (pin_hex.len > 0) {
+        const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
+        pin_cert = std.fmt.hexToBytes(buf, pin_hex) catch @panic("pin-cert-hex: not valid hex");
+    }
 
     const options = b.addOptions();
     options.addOption(bool, "skip_mdio", skip_mdio);
     options.addOption(usize, "drop_tx", drop_tx);
     options.addOption(bool, "rng_smoke", rng_smoke);
+    options.addOption([]const u8, "pin_cert", pin_cert);
 
     const app = b.addExecutable(.{
         .name = "app",

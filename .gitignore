@@ -112,3 +112,5 @@ practice/onvif-labs/tests/runs/smoke-xml/
 
 # ch01 出厂全片备份（16 MB，含校准数据，不入库）
 practice/zig-esp32-s31/ch01-board-id/s31-factory-16mb.bin
+practice/zig-esp32-s31/ch23-tls-emac-lab/certs/*.pem
+practice/zig-esp32-s31/ch23-tls-emac-lab/certs/*.der

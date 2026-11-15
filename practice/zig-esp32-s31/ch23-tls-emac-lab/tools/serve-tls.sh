@@ -12,6 +12,6 @@ ROOT=$(cd "$HERE/.." && pwd)
 OS=${OPENSSL:-$(ls -d /nix/store/*openssl-3*/bin/openssl 2>/dev/null | head -1)}
 [ -n "$OS" ] || { echo "找不到 openssl；设 OPENSSL=/path/to/openssl" >&2; exit 1; }
 
-exec "$OS" s_server -tls1_3 \
+exec env -u LD_LIBRARY_PATH "$OS" s_server -tls1_3 \
   -cert "$ROOT/certs/server-cert.pem" -key "$ROOT/certs/server-key.pem" \
   -accept "$PORT" -www -naccept 1
