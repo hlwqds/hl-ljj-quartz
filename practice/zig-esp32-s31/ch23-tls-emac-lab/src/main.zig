@@ -75,6 +75,9 @@ var hs_logged = false;
 var rx_drop_logged = false;
 var dbg_rec: u32 = 0;
 var dbg_seg: u32 = 0;
+/// MQTT DISCONNECT 已入队、正在等发送缓冲排空。
+var mqtt_disconnect_pending = false;
+var mqtt_disconnect_at_us: u64 = 0;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
 /// `onSegment` 压入和 `recv()` 交付两处都会 +n，drain 过的字节会让期望值翻倍，
 /// 于是下一段被判成乱序丢弃（实测 want=1024 而 seq=512）。
@@ -313,8 +316,11 @@ fn feedTlsRecords() void {
                     _ = tbl.socks[cfd].send(rec[0..m]);
                     log.raw("mqtt: DISCONNECT queued\n");
                 } else |e| log.line("mqtt: seal disconnect {s}", .{@errorName(e)});
-                log.raw("ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect)\n");
-                hw.halt();
+                // 只入队还不够：帧是在主循环的 fillWindow 里发的，立刻 halt 会让
+                // DISCONNECT 留在 socket 发送缓冲里（对端根本读不到）。置位后让循环
+                // 把待发字节排空再收工。
+                mqtt_disconnect_pending = true;
+                mqtt_disconnect_at_us = hw.nowUs();
             }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
                 log.line("mqtt: CONNACK session_present={} return_code={d}", .{
@@ -670,6 +676,14 @@ pub export fn main() noreturn {
             _ = fillWindow(now_us);
         }
 
+        // 给 DISCONNECT 一个固定的发送窗口：`txPending()` 要等对端 ACK 才归零，
+        // 而 stub 读到 DISCONNECT 就退出，ACK 是否被我们处理取决于时序。
+        if (mqtt_disconnect_pending and hw.elapsedUs(mqtt_disconnect_at_us) > 1_000_000) {
+            log.line("ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending={d} all_acked={}", .{
+                tbl.socks[cfd].txPending(), conn.allAcked(),
+            });
+            hw.halt();
+        }
         if (http_sent and rx_app_len > 0 and !build_options.mqtt) {
             log.line("ch23: response {d} bytes received, halting", .{rx_app_len});
             log.line("ch23: cost sends={d} loops={d} tls_records={d} tls_bytes={d} handle_us={d} poll_us={d}", .{

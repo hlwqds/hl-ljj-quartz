@@ -1,52 +1,53 @@
-ch23: connect 10.42.0.1:8883 fd=0 iss=0x584e3299 rng_secure=true
+ch23: connect 10.42.0.1:8883 fd=0 iss=0xaf0d3b4b rng_secure=true
 ch23: clock=none (expiry will be reported unverified)
 ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
 arp: host mac learned
-dbg: out syn flags=0x02 seq=0x584e3299 ack=0x00000000
+dbg: out syn flags=0x02 seq=0xaf0d3b4b ack=0x00000000
 tcp: SYN sent
 tcp: state=SYN_SENT
-dbg: tcp 8883->33063 flags=0x12 seq=0x5bdd707d ack=0x584e329a win=64240 hlen=24 len=0
-tcp: established peer_iss=0x5bdd707e
+dbg: tcp 8883->46243 flags=0x12 seq=0x649e87e9 ack=0xaf0d3b4c win=64240 hlen=24 len=0
+tcp: established peer_iss=0x649e87ea
 tcp: state=ESTABLISHED
 tls: ClientHello 141 bytes queued
-CH[0] 0100008403030bf9936a3c28406b91f3b789c0047f691d932293102a945b88a6
-CH[32] dae71e4771ed00000213010100005900000014001200000f636832332d737475
+CH[0] 01000084030394e69ce96006a7c2d957d05e535ec72b9f7d1f30b169ad6b5b37
+CH[32] 75d289af9f2000000213010100005900000014001200000f636832332d737475
 CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
-CH[96] 00260024001d0020d6630400c641985df9203174c9746a1cda38e1156dac446c
-CH[128] 614feb7fe90edf50
-dbg: tcp 8883->33063 flags=0x10 seq=0x5bdd707e ack=0x584e3327 win=64099 hlen=20 len=0
-dbg: tcp 8883->33063 flags=0x18 seq=0x5bdd707e ack=0x584e3327 win=64099 hlen=20 len=256
+CH[96] 00260024001d00206fc816de68f9d01e662450574d522c264f65af94a6ca1813
+CH[128] 88506a93f2e90865
+dbg: tcp 8883->46243 flags=0x10 seq=0x649e87ea ack=0xaf0d3bd9 win=64099 hlen=20 len=0
+dbg: tcp 8883->46243 flags=0x18 seq=0x649e87ea ack=0xaf0d3bd9 win=64099 hlen=20 len=256
 dbg: seg want=0 seq=0 len=256 deliver=true drop=0
 dbg: rec ok off=0 ct=22 len=90
-SH[0] 02000056030345c298e364c1fb9724c40ff90ee564159f4be0de44b3a6e3056e
-SH[32] 619c857b26bd00130100002e002b0002030400330024001d002069f9ddb89f8c
-SH[64] 58cae8d765deb496e0de66ad49ae1725eb7962eb5ceeba0d5c76
+SH[0] 0200005603032196caaf7a1b9c662c4f0520605b245acede5a19207d13f1c979
+SH[32] bc0b3fbb01aa00130100002e002b0002030400330024001d0020716145d36bf5
+SH[64] eb7579edfac7955826615669fd8b7058b6ae3ef9ff8062091f73
 dbg: rec ok off=95 ct=20 len=1
 dbg: rec ok off=101 ct=23 len=45
 dbg: rec wait off=151 ct=23 len=455 have=105 total=460
 dbg: rec wait off=0 ct=23 len=455 have=105 total=460
-tls: pub=d66340 srvpub=269f9acd
-tls: hs_secret s=f3b8f46a c=179ecfd8 shared=269f9acd th=8ef1e4a2
-dbg: tcp 8883->33063 flags=0x10 seq=0x5bdd717e ack=0x584e3327 win=64099 hlen=20 len=256
+tls: pub=6fc816de srvpub=265fd9be
+tls: hs_secret s=4c1d56d8 c=c9a3aa12 shared=265fd9be th=6764959f
+dbg: tcp 8883->46243 flags=0x10 seq=0x649e88ea ack=0xaf0d3bd9 win=64099 hlen=20 len=256
 dbg: seg want=256 seq=256 len=256 deliver=true drop=0
 dbg: rec wait off=0 ct=23 len=455 have=361 total=460
-dbg: tcp 8883->33063 flags=0x10 seq=0x5bdd727e ack=0x584e3327 win=64099 hlen=20 len=256
+dbg: tcp 8883->46243 flags=0x10 seq=0x649e89ea ack=0xaf0d3bd9 win=64099 hlen=20 len=256
 dbg: seg want=512 seq=512 len=256 deliver=true drop=0
-dbg: tcp 8883->33063 flags=0x10 seq=0x5bdd727e ack=0x584e3327 win=64099 hlen=20 len=256
+dbg: tcp 8883->46243 flags=0x10 seq=0x649e89ea ack=0xaf0d3bd9 win=64099 hlen=20 len=256
 dbg: seg want=768 seq=512 len=256 deliver=false drop=0
-dbg: tcp 8883->33063 flags=0x18 seq=0x5bdd737e ack=0x584e3327 win=64099 hlen=20 len=2
-dbg: seg want=768 seq=768 len=2 deliver=true drop=0
+dbg: tcp 8883->46243 flags=0x18 seq=0x649e8aea ack=0xaf0d3bd9 win=64099 hlen=20 len=1
+dbg: seg want=768 seq=768 len=1 deliver=true drop=0
 tls: client Finished 58 bytes queued
 tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
-dbg: tcp 8883->33063 flags=0x18 seq=0x5bdd7380 ack=0x584e338d win=64000 hlen=20 len=239
-dbg: seg want=770 seq=770 len=239 deliver=true drop=0
-dbg: seg want=1009 seq=1009 len=256 deliver=true drop=0
-dbg: seg want=1265 seq=1265 len=9 deliver=true drop=0
+dbg: tcp 8883->46243 flags=0x18 seq=0x649e8aeb ack=0xaf0d3c3f win=64000 hlen=20 len=239
+dbg: seg want=769 seq=769 len=239 deliver=true drop=0
+dbg: seg want=1008 seq=1008 len=256 deliver=true drop=0
+dbg: seg want=1264 seq=1264 len=9 deliver=true drop=0
 tls: app data 4 bytes first=20 2
 mqtt: CONNACK session_present=false return_code=0
 mqtt: PUBLISH qos1 id=7 queued 22 bytes
-dbg: seg want=1274 seq=1274 len=26 deliver=true drop=0
+dbg: seg want=1273 seq=1273 len=26 deliver=true drop=0
 tls: app data 4 bytes first=40 2
 mqtt: PUBACK id=7
 mqtt: DISCONNECT queued
-ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect)
+tcp: state=CLOSE_WAIT
+ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending=311 all_acked=true

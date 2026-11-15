@@ -3,3 +3,4 @@ mqtt-stub: tls established
 mqtt-stub: CONNECT client_id='s31-ch23'
 mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
 mqtt-stub: PUBACK id=7
+mqtt-stub: DISCONNECT
