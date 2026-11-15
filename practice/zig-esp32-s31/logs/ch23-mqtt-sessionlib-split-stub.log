@@ -1,0 +1,19 @@
+mqtt-stub: listening 8883 (tls1.3)
+mqtt-stub: accepted session 1/1
+mqtt-stub: tls established
+mqtt-stub: CONNECT client_id='s31-ch23' clean_session=False
+mqtt-stub: CONNACK session_present=0
+mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
+mqtt-stub: SUBACK
+mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)
+mqtt-stub: PUBLISH split part 1 sent
+mqtt-stub: PUBLISH split part 2 sent
+mqtt-stub: PUBLISH qos1 id=2 dup=0 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=2 sent
+mqtt-stub: PUBREC id=21 recv
+mqtt-stub: PUBREL id=21 sent
+mqtt-stub: PUBCOMP id=21 recv
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
+mqtt-stub: DISCONNECT
+mqtt-stub: queued a message for the offline period

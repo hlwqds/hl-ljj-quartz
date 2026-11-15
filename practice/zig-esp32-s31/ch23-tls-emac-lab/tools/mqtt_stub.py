@@ -7,9 +7,11 @@
 用法：python3 tools/mqtt_stub.py [--port 8883]
 """
 import argparse
+import socket
 import ssl
 import struct
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +42,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False, drop_first_puback: bool = False) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False, drop_first_puback: bool = False, coalesce: bool = False, split: bool = False) -> None:
     if retained is None:
         retained = {}
     if state is None:
@@ -105,8 +107,23 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                 # 主动推一条下行 PUBLISH(qos0)，验证服务端→板侧方向
                 topic = b"s31/cmd"
                 payload = b"hello-board"
-                s.sendall(b"\x30" + bytes([2 + len(topic) + len(payload)]) + struct.pack(">H", len(topic)) + topic + payload)
-                print("mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'", flush=True)
+                one = b"\x30" + bytes([2 + len(topic) + len(payload)]) + struct.pack(">H", len(topic)) + topic + payload
+                if split:
+                    # 一个 MQTT 报文拆成两条 TLS record：板侧必须先缓冲半个包。
+                    cut = len(one) // 2
+                    s.sendall(one[:cut])
+                    print("mqtt-stub: PUBLISH split part 1 sent", flush=True)
+                    time.sleep(0.05)
+                    s.sendall(one[cut:])
+                    print("mqtt-stub: PUBLISH split part 2 sent", flush=True)
+                elif coalesce:
+                    payload2 = b"second-in-one-record"
+                    two = b"\x30" + bytes([2 + len(topic) + len(payload2)]) + struct.pack(">H", len(topic)) + topic + payload2
+                    s.sendall(one + two)  # 两个 MQTT 报文 = 一条 TLS record
+                    print("mqtt-stub: PUBLISH x2 coalesced into one record", flush=True)
+                else:
+                    s.sendall(one)
+                    print("mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'", flush=True)
             elif ptype == 3:  # PUBLISH
                 pflags = hdr
                 qos = (hdr >> 1) & 0x3
@@ -170,6 +187,8 @@ def main() -> int:
     ap.add_argument("--accepts", type=int, default=1, help="how many connections to serve (reconnect test uses 2)")
     ap.add_argument("--dup-qos2", action="store_true", help="send the same QoS2 publish twice (dedupe test)")
     ap.add_argument("--drop-first-puback", action="store_true", help="ignore the first QoS1 PUBLISH, ack the retransmission")
+    ap.add_argument("--coalesce", action="store_true", help="send two MQTT packets inside one TLS record")
+    ap.add_argument("--split", action="store_true", help="send one MQTT packet across two TLS records")
     ap.add_argument("--drop-pingresp-on", type=int, nargs="*", default=[],
                     help="1-based session indexes that never answer PINGREQ (keepalive-timeout test)")
     args = ap.parse_args()
@@ -189,7 +208,7 @@ def main() -> int:
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2, drop_first_puback=args.drop_first_puback)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2, drop_first_puback=args.drop_first_puback, coalesce=args.coalesce, split=args.split)
     return 0
 
 

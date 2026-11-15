@@ -1,0 +1,71 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=3000ms bmsr=0x796d ssr=0xbc40
+ch23: connect 10.42.0.1:8883 fd=0 iss=0x31cf8f7b rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0x31cf8f7b ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 8883->37442 flags=0x12 seq=0x6e4fa60b ack=0x31cf8f7c win=64240 hlen=24 len=0
+tcp: established peer_iss=0x6e4fa60c
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303cfc2675ddc4d1b827f091849c66ef529420f4edcfcb657fdb624
+CH[32] 6a1e9afab98b00000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d00202d9e19013bcfc10b391522ea5b05428dec7bebd3d908191c
+CH[128] e1d9795a3a9e9422
+dbg: tcp 8883->37442 flags=0x10 seq=0x6e4fa60c ack=0x31cf9009 win=64099 hlen=20 len=0
+dbg: tcp 8883->37442 flags=0x18 seq=0x6e4fa60c ack=0x31cf9009 win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 020000560303d647176803acbb18156c2c9f44353259bb06464618c862f9d6db
+SH[32] 95ee504ff93100130100002e002b0002030400330024001d0020b375cdf37b75
+SH[64] 48d3ea232f1c7820d91edddea3db6514609544fc985eb3ed8a59
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=2d9e191 srvpub=8a23287
+tls: hs_secret s=76d12b1c c=b418c8ee shared=8a23287 th=71e970c1
+dbg: tcp 8883->37442 flags=0x10 seq=0x6e4fa70c ack=0x31cf9009 win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=455 have=361 total=460
+dbg: tcp 8883->37442 flags=0x10 seq=0x6e4fa80c ack=0x31cf9009 win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 8883->37442 flags=0x10 seq=0x6e4fa80c ack=0x31cf9009 win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 8883->37442 flags=0x18 seq=0x6e4fa90c ack=0x31cf9009 win=64099 hlen=20 len=2
+dbg: seg want=768 seq=768 len=2 deliver=true drop=0
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true expiry_checked=false); session.zig CONNECT emitted
+dbg: tcp 8883->37442 flags=0x18 seq=0x6e4fa90e ack=0x31cf906f win=64000 hlen=20 len=239
+dbg: seg want=770 seq=770 len=239 deliver=true drop=0
+dbg: seg want=1009 seq=1009 len=256 deliver=true drop=0
+dbg: seg want=1265 seq=1265 len=9 deliver=true drop=0
+tls: app data 4 bytes first=20 2
+mqtt: session CONNACK session_present=false return_code=0
+dbg: seg want=1274 seq=1274 len=27 deliver=true drop=0
+tls: app data 5 bytes first=90 3
+mqtt: session SUBACK id=1 granted0=0
+mqtt: session PUBLISH qos1 id=2 (inflight=1)
+dbg: seg want=1301 seq=1301 len=81 deliver=true drop=0
+tls: app data 26 bytes first=35 18
+mqtt: session PUBLISH in topic=s31/cmd payload=retained-qos2 dup=false
+tls: app data 11 bytes first=30 14
+dbg: seg want=1382 seq=1382 len=33 deliver=true drop=0
+tls: app data 11 bytes first=68 65
+mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
+dbg: seg want=1415 seq=1415 len=52 deliver=true drop=0
+tls: app data 4 bytes first=40 2
+mqtt: session PUBACK id=2 (inflight=0)
+tls: app data 4 bytes first=62 2
+mqtt: session keepalive due (tick will send PINGREQ)
+dbg: seg want=1467 seq=1467 len=24 deliver=true drop=0
+tls: app data 2 bytes first=d0 0
+mqtt: session PINGRESP
+mqtt: session DISCONNECT emitted
+ch23: session.zig session 1 complete inflight=0 retransmits=0 qos2_dups=0 pingreq=1
+ch23: done (1 session(s) over 1 connection(s))

@@ -545,9 +545,34 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">判据是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**双向**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">的：板侧计数器 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`retransmits=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是自报，桩侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`dup=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是报文事实——两者</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">同时成立才说明"5 s 没等到 PUBACK 就重发同一个 packet id 并置 DUP"。</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**已知限制**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`onPacket`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 要求"一次喂恰好一个完整报文"，而这里一条 TLS record 正好是</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">一个 MQTT 包（桩的行为）。换真 broker 时会遇到"一 record 多包/一包跨 record"，</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">需要换成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mqtt.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 里已有的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`StreamReader`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 重组。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**字节流重组（已上板）**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`onPacket`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 要求"一次喂恰好一个完整报文"，而一条 TLS record</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">未必正好是一个 MQTT 包。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`session_lib`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 路径现在先把应用数据 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`push`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 进</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mqtt.StreamReader`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，再逐包 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`take`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">/分发/</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`consume`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；桩加 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--coalesce`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 把**两个 MQTT 报文</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">塞进一条 TLS record** 来验证：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 53 bytes first=30 14</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: session PUBLISH in topic=s31/cmd payload=second-in-one-record dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">一条 53 字节的 record 被拆成两次分发，载荷完整。证据：</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-sessionlib-coalesce{,-stub}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反方向（</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**一个报文跨两条 record**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）由桩的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--split`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 验证：先发半个 PUBLISH，50 ms 后发剩下半：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 11 bytes first=30 14      ← 前半包（固定头 + 部分 topic）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 11 bytes first=68 65      ← 后半包（"he" 开头）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">半包不会触发分发，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`StreamReader`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 缓冲到完整才 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`take`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——只分发一次、载荷完整。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-sessionlib-split{,-stub}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">接线时踩到一个坑：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Delivered.packet.payload`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 指向流缓冲内部，**必须在打印之后再</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`consume`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">**——先 consume 会把日志里的载荷移位成下一条报文的内容（第一次跑出来的是</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`second-in-o`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 这种被截断的假象）。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两个接线点：</span></span>
 <span class="line"></span>

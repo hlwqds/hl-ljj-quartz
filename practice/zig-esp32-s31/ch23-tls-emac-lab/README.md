@@ -545,9 +545,34 @@ ch23: session.zig session 1 complete inflight=0 retransmits=1 qos2_dups=0 pingre
 判据是**双向**的：板侧计数器 `retransmits=1` 是自报，桩侧 `dup=1` 是报文事实——两者
 同时成立才说明"5 s 没等到 PUBACK 就重发同一个 packet id 并置 DUP"。
 
-**已知限制**：`onPacket` 要求"一次喂恰好一个完整报文"，而这里一条 TLS record 正好是
-一个 MQTT 包（桩的行为）。换真 broker 时会遇到"一 record 多包/一包跨 record"，
-需要换成 `mqtt.zig` 里已有的 `StreamReader` 重组。
+**字节流重组（已上板）**：`onPacket` 要求"一次喂恰好一个完整报文"，而一条 TLS record
+未必正好是一个 MQTT 包。`session_lib` 路径现在先把应用数据 `push` 进
+`mqtt.StreamReader`，再逐包 `take`/分发/`consume`；桩加 `--coalesce` 把**两个 MQTT 报文
+塞进一条 TLS record** 来验证：
+
+```text
+tls: app data 53 bytes first=30 14
+mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
+mqtt: session PUBLISH in topic=s31/cmd payload=second-in-one-record dup=false
+```
+
+一条 53 字节的 record 被拆成两次分发，载荷完整。证据：
+`logs/ch23-mqtt-sessionlib-coalesce{,-stub}.log`。
+
+反方向（**一个报文跨两条 record**）由桩的 `--split` 验证：先发半个 PUBLISH，50 ms 后发剩下半：
+
+```text
+tls: app data 11 bytes first=30 14      ← 前半包（固定头 + 部分 topic）
+tls: app data 11 bytes first=68 65      ← 后半包（"he" 开头）
+mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
+```
+
+半包不会触发分发，`StreamReader` 缓冲到完整才 `take`——只分发一次、载荷完整。
+证据：`logs/ch23-mqtt-sessionlib-split{,-stub}.log`。
+
+接线时踩到一个坑：`Delivered.packet.payload` 指向流缓冲内部，**必须在打印之后再
+`consume`**——先 consume 会把日志里的载荷移位成下一条报文的内容（第一次跑出来的是
+`second-in-o` 这种被截断的假象）。
 
 两个接线点：
 

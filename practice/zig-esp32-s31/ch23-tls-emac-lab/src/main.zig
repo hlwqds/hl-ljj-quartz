@@ -105,6 +105,10 @@ var mqtt_sess_start_ms: u32 = 0;
 var mqtt_sess_pubacked = false;
 var mqtt_sess_ping_at_ms: u32 = 0;
 var mqtt_sess_ping_sent = false;
+/// session_lib 模式的字节流重组：一条 TLS record 可能含多个报文（或半个）。
+var mqtt_stream: mqtt.StreamReader = undefined;
+var mqtt_stream_buf: [2048]u8 = undefined;
+var mqtt_stream_init = false;
 var tls_reader: random.Reader = undefined;
 var tcp_started = false;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
@@ -633,11 +637,23 @@ fn feedTlsRecords() void {
             }
             if (build_options.mqtt and build_options.session_lib and mqtt_sess_ready) {
                 const now_ms: u32 = @intCast(hw.nowUs() / 1000);
-                const ev = mqtt_sess.onPacket(tls_scratch[0..tls_client.last_payload_len], now_ms) catch |e| blk: {
-                    log.line("mqtt: session onPacket {s}", .{@errorName(e)});
-                    break :blk session.Event.none;
+                // 一条 TLS record 里可能塞了多个 MQTT 报文（真 broker 会这样），
+                // 也可能只有半个——先 push 进 StreamReader，再逐包分发。
+                mqtt_stream.push(tls_scratch[0..tls_client.last_payload_len]) catch |e| {
+                    log.line("mqtt: stream push {s}", .{@errorName(e)});
+                    mqtt_stream_init = false;
+                    return;
                 };
-                switch (ev) {
+                while (mqtt_stream_init) {
+                    const pkt = (mqtt_stream.take() catch |e| {
+                        log.line("mqtt: stream take {s}", .{@errorName(e)});
+                        break;
+                    }) orelse break;
+                    const ev = mqtt_sess.onPacket(pkt, now_ms) catch |e| blk: {
+                        log.line("mqtt: session onPacket {s}", .{@errorName(e)});
+                        break :blk session.Event.none;
+                    };
+                    switch (ev) {
                     .connack => |c| {
                         log.line("mqtt: session CONNACK session_present={} return_code={d}", .{ c.session_present, c.return_code });
                         const subs = [_]mqtt.TopicSubscription{.{ .filter = "s31/cmd", .qos = 0 }};
@@ -657,12 +673,16 @@ fn feedTlsRecords() void {
                         mqtt_sess_pubacked = true;
                         mqtt_sess_ping_at_ms = now_ms + 500;
                     },
-                    .pingresp => {
-                        log.raw("mqtt: session PINGRESP\n");
-                        mqtt_sess.disconnect(now_ms) catch {};
-                        log.raw("mqtt: session DISCONNECT emitted\n");
-                    },
-                    else => {},
+                        .pingresp => {
+                            log.raw("mqtt: session PINGRESP\n");
+                            mqtt_sess.disconnect(now_ms) catch {};
+                            log.raw("mqtt: session DISCONNECT emitted\n");
+                        },
+                        else => {},
+                    }
+                    // 必须在打印之后再 consume：Delivered.packet.payload 指向流缓冲内部，
+                    // 先 consume 会把日志里的载荷移位成下一条报文的内容。
+                    mqtt_stream.consume(pkt.len);
                 }
             }
             if (build_options.mqtt and !build_options.session_lib and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 9) {
@@ -1142,6 +1162,8 @@ pub export fn main() noreturn {
                         .ctx = undefined,
                         .write = sessionSinkWrite,
                     });
+                    mqtt_stream = mqtt.StreamReader.init(&mqtt_stream_buf);
+                    mqtt_stream_init = true;
                     mqtt_sess_start_ms = @intCast(hw.nowUs() / 1000);
                     mqtt_sess.connect("s31-ch23", mqtt_sess_start_ms) catch |e| {
                         log.line("mqtt: session connect {s}", .{@errorName(e)});
