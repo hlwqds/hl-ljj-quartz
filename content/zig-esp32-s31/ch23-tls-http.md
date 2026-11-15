@@ -1621,7 +1621,19 @@ INVALID=3 / ABORTED=4。写错会静默失败：写入方直接写 `VALID` 会**
 确认窗口（回滚永远不会发生）；写成未知值不会被拒——选择只看 CRC 与 `ota_seq`——
 但也就失去了回滚语义。
 
-**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全仍未做；
+**断电安全（2026-11-15 上板）**：`-Dota_fail_after_sectors=N` 在第 N 个扇区擦写完成后、
+写 otadata 之前复位，用来代替"抢时机"：
+
+```text
+ota: power-loss injection after 3 sector(s) at 0x192000; otadata NOT written
+I (179) boot: Loaded app from partition at offset 0x10000
+```
+
+复位后 otadata 的 32 字节仍全是 `0xFF`（esptool 读回验证），bootloader 继续选 factory；
+`ota_0` 里的半截镜像没有被任何条目指向，永远不会被选中。这条性质来自**顺序**——
+先写镜像、回读校验，最后才写 otadata。证据：`logs/ch23-ota-powerloss.log`。
+
+**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换仍未做；
 镜像体是未签名的本工程 `app.bin`。
 
 ### 23.11.6 为什么现在不做“半个握手”

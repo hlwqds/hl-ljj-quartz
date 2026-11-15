@@ -280,12 +280,32 @@
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PENDING_VERIFY`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 判成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ABORTED`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，未确认的条目会被一直当成可启动——本切片最初就是这样，</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以"能启动"并不等于"有回滚"。</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 边界：签名、A/B 轮换与断电安全仍未做</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 断电安全：确定性注入（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">不靠"抢时机"，而是加一个构建期注入点：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dota_fail_after_sectors=N`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 在第 N 个扇区</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">擦写完成后、</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**写 otadata 之前**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">立刻复位。判据是"复位后启动槽没变"：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: response header 98 bytes content_length=216576</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: power-loss injection after 3 sector(s) at 0x192000; otadata NOT written</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">I (179) boot: Loaded app from partition at offset 0x10000        ← 仍启动 factory</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295))</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">复位后用 esptool 读 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x310000`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 32 字节：</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**全是 </span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`0xFF`</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——otadata 一个字节都没被写过，</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">所以 bootloader 继续选 factory。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 里留着 3 个扇区的半截镜像，但它没有被任何条目</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">指向，永远不会被选中。证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-ota-powerloss.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">这条性质来自顺序而不是运气：</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**先写镜像、回读校验，最后才写 otadata**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。把 otadata 提前</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">写，半截镜像就会被选中——这正是 IDF 要求"写非活动槽、最后翻 otadata"的原因。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 边界：镜像签名与 A/B 轮换仍未做</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在已经做到：下载 → 写 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → 回读校验 → 写 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`otadata`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`NEW`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）→ 复位后</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">bootloader 标 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PENDING_VERIFY`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 并从新槽启动 → 应用确认成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`VALID`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；不确认则</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">bootloader 标 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ABORTED`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 并退回 factory。</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**没有**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">做：镜像签名与 secure boot、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 A/B 轮换、断电安全（擦写中途掉电的恢复）。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">bootloader 标 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ABORTED`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 并退回 factory；擦写中途掉电也不会改变启动槽（见上一节）。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**没有**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">做：镜像签名与 secure boot、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 A/B 轮换。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 保活超时 → 自动重连（已上板）</span></span>
 <span class="line"></span>

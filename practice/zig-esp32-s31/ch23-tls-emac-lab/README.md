@@ -280,12 +280,32 @@ ota: no pending entry to confirm (sector0 seq=1 state=ABORTED(4))               
 `PENDING_VERIFY` 判成 `ABORTED`，未确认的条目会被一直当成可启动——本切片最初就是这样，
 所以"能启动"并不等于"有回滚"。
 
-### 边界：签名、A/B 轮换与断电安全仍未做
+### 断电安全：确定性注入（已上板）
+
+不靠"抢时机"，而是加一个构建期注入点：`-Dota_fail_after_sectors=N` 在第 N 个扇区
+擦写完成后、**写 otadata 之前**立刻复位。判据是"复位后启动槽没变"：
+
+```text
+ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
+ota: response header 98 bytes content_length=216576
+ota: power-loss injection after 3 sector(s) at 0x192000; otadata NOT written
+I (179) boot: Loaded app from partition at offset 0x10000        ← 仍启动 factory
+ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295))
+```
+
+复位后用 esptool 读 `0x310000` 的 32 字节：**全是 `0xFF`**——otadata 一个字节都没被写过，
+所以 bootloader 继续选 factory。`ota_0` 里留着 3 个扇区的半截镜像，但它没有被任何条目
+指向，永远不会被选中。证据：`logs/ch23-ota-powerloss.log`。
+
+这条性质来自顺序而不是运气：**先写镜像、回读校验，最后才写 otadata**。把 otadata 提前
+写，半截镜像就会被选中——这正是 IDF 要求"写非活动槽、最后翻 otadata"的原因。
+
+### 边界：镜像签名与 A/B 轮换仍未做
 
 现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata`（`NEW`）→ 复位后
 bootloader 标 `PENDING_VERIFY` 并从新槽启动 → 应用确认成 `VALID`；不确认则
-bootloader 标 `ABORTED` 并退回 factory。
-**没有**做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全（擦写中途掉电的恢复）。
+bootloader 标 `ABORTED` 并退回 factory；擦写中途掉电也不会改变启动槽（见上一节）。
+**没有**做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换。
 
 ## 保活超时 → 自动重连（已上板）
 

@@ -21,6 +21,7 @@ const std = @import("std");
 const flash = @import("flash.zig");
 const partition = @import("partition.zig");
 const log = @import("log.zig");
+const build_options = @import("build_options");
 
 pub const Sha256 = std.crypto.hash.sha2.Sha256;
 
@@ -62,6 +63,7 @@ var otadata_off: u32 = 0;
 
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn software_reset() void;
+extern fn esp_rom_delay_us(us: u32) void;
 
 var hdr: [512]u8 = undefined;
 var hdr_len: usize = 0;
@@ -214,6 +216,14 @@ fn flushSector(pad: bool) Error!void {
     try flash.write(off, words);
     sectors += 1;
     sector_used = 0;
+
+    // 断电安全的确定性注入：擦写完成、**otadata 还没写**的时候复位。
+    // 期望：bootloader 仍选旧槽（factory），ota_0 里的半截镜像永远不被选中。
+    if (build_options.ota_fail_after_sectors != 0 and sectors == build_options.ota_fail_after_sectors) {
+        log.line("ota: power-loss injection after {d} sector(s) at 0x{x}; otadata NOT written", .{ sectors, off });
+        esp_rom_delay_us(100_000);
+        software_reset();
+    }
 }
 
 /// 写 otadata 的一条记录，把启动槽指向 ota_0。

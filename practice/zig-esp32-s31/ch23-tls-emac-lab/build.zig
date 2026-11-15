@@ -51,6 +51,9 @@ pub fn build(b: *std.Build) void {
     const ota = b.option(bool, "ota", "download the response body into the storage partition") orelse false;
     // 失败侧演示：不确认 PENDING_VERIFY，下一次复位应被 bootloader 判 ABORTED 并回滚。
     const ota_noconfirm = b.option(bool, "ota_noconfirm", "skip the boot-time otadata confirmation") orelse false;
+    // 断电安全的确定性注入：第 N 个扇区擦写完成后立刻复位（0 = 关闭）。
+    // 用它代替"抢时机"，判据是复位后启动槽**没变**（otadata 还没写）。
+    const ota_fail_after_sectors = b.option(u32, "ota_fail_after_sectors", "reset after writing N sectors (0 = off)") orelse 0;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -68,6 +71,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(u32, "sessions", sessions);
     options.addOption(bool, "ota", ota);
     options.addOption(bool, "ota_noconfirm", ota_noconfirm);
+    options.addOption(u32, "ota_fail_after_sectors", ota_fail_after_sectors);
 
     const app = b.addExecutable(.{
         .name = "app",
