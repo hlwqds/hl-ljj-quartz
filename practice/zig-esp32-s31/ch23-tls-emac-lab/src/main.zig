@@ -281,6 +281,30 @@ fn sector_of_active(od_offset: u32, active_seq: u32) u32 {
     return 0;
 }
 
+/// 从 otadata 读出当前活动 OTA 槽（0/1）；无有效条目时返回 0。
+fn activeOtaSlot() u32 {
+    const od = partition.find("otadata") orelse return 0;
+    var best_seq: u32 = 0;
+    var best_slot: u32 = 0;
+    var sector: u32 = 0;
+    while (sector < 2) : (sector += 1) {
+        var back: [8]u32 align(4) = undefined;
+        flash.read(od.offset + sector * flash.sector_size, &back) catch continue;
+        const raw = std.mem.asBytes(&back);
+        const seq = std.mem.readInt(u32, raw[0..4], .little);
+        const state = std.mem.readInt(u32, raw[24..28], .little);
+        const crc = std.mem.readInt(u32, raw[28..32], .little);
+        if (seq == 0xFFFFFFFF) continue;
+        if (state == 3 or state == 4) continue;
+        if (esp_rom_crc32_le(0xFFFFFFFF, raw[0..4].ptr, 4) != crc) continue;
+        if (seq > best_seq) {
+            best_seq = seq;
+            best_slot = (seq - 1) % 2;
+        }
+    }
+    return best_slot;
+}
+
 /// 跨复位的失败计数：值存在 nvs 分区的 kv 追加日志里（CRC 保护），
 /// 到预算就把当前 otadata 条目判 ABORTED，让 bootloader 换到另一个槽。
 fn failcountStep() void {
@@ -296,8 +320,18 @@ fn failcountStep() void {
         log.line("failcount: scan {s}", .{@errorName(e)});
         return;
     };
-    const failures: u32 = if (st.records > 0) st.last_value else 0;
-    log.line("failcount: persisted failures={d} (records={d})", .{ failures, st.records });
+    // 记录里同时存"槽位"与"失败次数"：value = (slot << 16) | failures。
+    // 槽位变了说明 bootloader 换过槽，计数必须从 0 重新开始——否则新槽会被
+    // 上一槽的失败次数直接判废。
+    const slot_now = activeOtaSlot();
+    const raw_value: u32 = if (st.records > 0) st.last_value else 0;
+    const slot_then = raw_value >> 16;
+    var failures: u32 = raw_value & 0xFFFF;
+    if (st.records > 0 and slot_then != slot_now) {
+        log.line("failcount: slot changed ota_{d} -> ota_{d}, counter reset", .{ slot_then, slot_now });
+        failures = 0;
+    }
+    log.line("failcount: persisted failures={d} slot=ota_{d} (records={d})", .{ failures, slot_now, st.records });
 
     // 把持久计数喂给生产状态机，看它的决策（模型部分）。
     var rb = prod_ota.Rollback.init(.{});
@@ -318,7 +352,7 @@ fn failcountStep() void {
         software_reset();
     }
 
-    _ = kv.append(nvs.offset, st, failures + 1) catch |e| {
+    _ = kv.append(nvs.offset, st, (slot_now << 16) | (failures + 1)) catch |e| {
         log.line("failcount: append {s}", .{@errorName(e)});
         return;
     };

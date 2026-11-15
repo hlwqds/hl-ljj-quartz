@@ -24,14 +24,14 @@ I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
 I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
 I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
 I (98) boot: End of partition table
-I (102) esp_image: segment 0: paddr=00190020 vaddr=40000020 size=023a0h (  9120) map
-I (111) esp_image: segment 1: paddr=001923c8 vaddr=2f000000 size=0006ch (   108) load
-I (116) esp_image: segment 2: paddr=0019243c vaddr=00000000 size=0dbdch ( 56284) 
-I (132) esp_image: segment 3: paddr=001a0020 vaddr=40030020 size=01188h (  4488) map
+I (102) esp_image: segment 0: paddr=00190020 vaddr=40000020 size=02540h (  9536) map
+I (111) esp_image: segment 1: paddr=00192568 vaddr=2f000000 size=0006ch (   108) load
+I (116) esp_image: segment 2: paddr=001925dc vaddr=00000000 size=0da3ch ( 55868) 
+I (132) esp_image: segment 3: paddr=001a0020 vaddr=40030020 size=011c8h (  4552) map
 I (135) boot: Loaded app from partition at offset 0x190000
 I (136) boot: Disabling RNG early entropy source...
 ch23-tls-emac-lab | TLS 1.3 client over EMAC
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2500ms bmsr=0x796d ssr=0xbc40
-failcount: persisted failures=1 (records=1)
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+failcount: persisted failures=1 slot=ota_0 (records=1)
 failcount: persisted 1 -> 2, halting (reset to continue)

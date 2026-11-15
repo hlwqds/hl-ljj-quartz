@@ -615,8 +615,24 @@
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-failcount-{1,2,3}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**已知限制**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：demo 在换槽后不重置计数，所以第四次启动会继续判废新槽（直到退回 factory）——</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">真实实现应在确认健康时清零（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`noteHealthy()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的语义）并把计数写回 flash。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**计数带槽位、换槽即清零**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：记录里存的是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`(slot &#x3C;&#x3C; 16) | failures`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，所以 bootloader 换过槽</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">之后计数会归零，而不是把上一槽的失败次数算到新槽头上：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">boot 4: I (160) boot: Loaded app from partition at offset 0x310000</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">        failcount: slot changed ota_0 -> ota_1, counter reset</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">        failcount: persisted failures=0 slot=ota_1 (records=2)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">        failcount: persisted 0 -> 1, halting (reset to continue)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**复现前要擦 nvs**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：计数存在 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`nvs`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 分区（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x9000`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），而 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tools/flash.sh`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 只写</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">bootloader / 分区表 / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_data_initial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> / 应用——不碰 nvs。想从零开始计数：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">esptool</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --chip</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> esp32s31</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --port</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> /dev/ttyUSB1</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> erase-region</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x9000</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x6000</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">否则上一次的计数会让"第一次启动就超预算"。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**边界（区分两节）**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：本节的计数器是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**自己持久化到 flash**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`nvs`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 分区的 kv 追加记录，</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootloader 依据 otadata 把启动偏移从</span></span>

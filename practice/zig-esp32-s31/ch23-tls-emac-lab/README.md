@@ -615,8 +615,24 @@ boot 4: I (160) boot: Loaded app from partition at offset 0x310000   ← bootloa
 
 证据：`logs/ch23-failcount-{1,2,3}.log`。
 
-**已知限制**：demo 在换槽后不重置计数，所以第四次启动会继续判废新槽（直到退回 factory）——
-真实实现应在确认健康时清零（`noteHealthy()` 的语义）并把计数写回 flash。
+**计数带槽位、换槽即清零**：记录里存的是 `(slot << 16) | failures`，所以 bootloader 换过槽
+之后计数会归零，而不是把上一槽的失败次数算到新槽头上：
+
+```text
+boot 4: I (160) boot: Loaded app from partition at offset 0x310000
+        failcount: slot changed ota_0 -> ota_1, counter reset
+        failcount: persisted failures=0 slot=ota_1 (records=2)
+        failcount: persisted 0 -> 1, halting (reset to continue)
+```
+
+**复现前要擦 nvs**：计数存在 `nvs` 分区（`0x9000`），而 `tools/flash.sh` 只写
+bootloader / 分区表 / `ota_data_initial` / 应用——不碰 nvs。想从零开始计数：
+
+```bash
+esptool --chip esp32s31 --port /dev/ttyUSB1 erase-region 0x9000 0x6000
+```
+
+否则上一次的计数会让"第一次启动就超预算"。
 
 **边界（区分两节）**：本节的计数器是**自己持久化到 flash** 的（`nvs` 分区的 kv 追加记录，
 CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootloader 依据 otadata 把启动偏移从

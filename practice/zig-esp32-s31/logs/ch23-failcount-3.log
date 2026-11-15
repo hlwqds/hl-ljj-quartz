@@ -24,23 +24,23 @@ I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
 I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
 I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
 I (98) boot: End of partition table
-I (102) esp_image: segment 0: paddr=00190020 vaddr=40000020 size=023a0h (  9120) map
-I (111) esp_image: segment 1: paddr=001923c8 vaddr=2f000000 size=0006ch (   108) load
-I (116) esp_image: segment 2: paddr=0019243c vaddr=00000000 size=0dbdch ( 56284) 
-I (132) esp_image: segment 3: paddr=001a0020 vaddr=40030020 size=01188h (  4488) map
+I (102) esp_image: segment 0: paddr=00190020 vaddr=40000020 size=02540h (  9536) map
+I (111) esp_image: segment 1: paddr=00192568 vaddr=2f000000 size=0006ch (   108) load
+I (116) esp_image: segment 2: paddr=001925dc vaddr=00000000 size=0da3ch ( 55868) 
+I (132) esp_image: segment 3: paddr=001a0020 vaddr=40030020 size=011c8h (  4552) map
 I (135) boot: Loaded app from partition at offset 0x190000
 I (136) boot: Disabling RNG early entropy source...
 ch23-tls-emac-lab | TLS 1.3 client over EMAC
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2600ms bmsr=0x796d ssr=0xbc40
-failcount: persisted failures=2 (records=2)
+link: t=2500ms bmsr=0x796d ssr=0xbc40
+failcount: persisted failures=2 slot=ota_0 (records=2)
 failcount: state machine decided state=valid active=b rollbacks=1
 failcount: otadata seq=3 in sector=0 -> ABORTED
 failcount: budget reached, active otadata entry marked ABORTED; resetting
 ESP-ROM:esp32s31-20251218
 Build:Dec 18 2025
 rst:0x3 (SW_SYS_RESET),boot:0x58 (SPI_FAST_FLASH_BOOT)
-Core0 Saved PC:0x400006ea
+Core0 Saved PC:0x40000884
 SPI mode:DIO, clock div:1
 load:0x2f0740c0,len:0x168c
 load:0x2f06a2b0,len:0xc7c
@@ -64,92 +64,15 @@ I (102) boot:  3 ota_0            OTA app          00 10 00190000 00180000
 I (108) boot:  4 ota_1            OTA app          00 11 00310000 00180000
 I (115) boot:  5 otadata          OTA data         01 00 00490000 00002000
 I (123) boot: End of partition table
-I (127) esp_image: segment 0: paddr=00310020 vaddr=40000020 size=023a0h (  9120) map
-I (136) esp_image: segment 1: paddr=003123c8 vaddr=2f000000 size=0006ch (   108) load
-I (141) esp_image: segment 2: paddr=0031243c vaddr=00000000 size=0dbdch ( 56284) 
-I (157) esp_image: segment 3: paddr=00320020 vaddr=40030020 size=01188h (  4488) map
+I (127) esp_image: segment 0: paddr=00310020 vaddr=40000020 size=02540h (  9536) map
+I (136) esp_image: segment 1: paddr=00312568 vaddr=2f000000 size=0006ch (   108) load
+I (141) esp_image: segment 2: paddr=003125dc vaddr=00000000 size=0da3ch ( 55868) 
+I (157) esp_image: segment 3: paddr=00320020 vaddr=40030020 size=011c8h (  4552) map
 I (160) boot: Loaded app from partition at offset 0x310000
 I (161) boot: Disabling RNG early entropy source...
 ch23-tls-emac-lab | TLS 1.3 client over EMAC
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2800ms bmsr=0x796d ssr=0xbc40
-failcount: persisted failures=2 (records=2)
-failcount: state machine decided state=valid active=b rollbacks=1
-failcount: otadata seq=2 in sector=1 -> ABORTED
-failcount: budget reached, active otadata entry marked ABORTED; resetting
-ESP-ROM:esp32s31-20251218
-Build:Dec 18 2025
-rst:0x3 (SW_SYS_RESET),boot:0x58 (SPI_FAST_FLASH_BOOT)
-Core0 Saved PC:0x400006ea
-SPI mode:DIO, clock div:1
-load:0x2f0740c0,len:0x168c
-load:0x2f06a2b0,len:0xc7c
-load:0x2f06cfb0,len:0x33ec
-entry 0x2f06a2ba
-I (50) boot: ESP-IDF v6.1 2nd stage bootloader
-I (51) boot: compile time Nov 15 2026 22:13:06
-I (51) boot: Multicore bootloader
-I (53) boot: chip revision: v0.0
-I (54) boot: efuse block revision: v0.2
-I (57) boot.esp32s31: SPI Speed      : 80MHz
-I (61) boot.esp32s31: SPI Mode       : DIO
-I (65) boot.esp32s31: SPI Flash Size : 16MB
-I (69) boot: Enabling RNG early entropy source...
-I (73) boot: Partition Table:
-I (76) boot: ## Label            Usage          Type ST Offset   Length
-I (82) boot:  0 nvs              WiFi data        01 02 00009000 00006000
-I (89) boot:  1 phy_init         RF data          01 01 0000f000 00001000
-I (95) boot:  2 factory          factory app      00 00 00010000 00180000
-I (102) boot:  3 ota_0            OTA app          00 10 00190000 00180000
-I (108) boot:  4 ota_1            OTA app          00 11 00310000 00180000
-I (115) boot:  5 otadata          OTA data         01 00 00490000 00002000
-I (123) boot: End of partition table
-I (126) boot: Defaulting to factory image
-I (129) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=023a0h (  9120) map
-I (139) esp_image: segment 1: paddr=000123c8 vaddr=2f000000 size=0006ch (   108) load
-I (145) esp_image: segment 2: paddr=0001243c vaddr=00000000 size=0dbdch ( 56284) 
-I (161) esp_image: segment 3: paddr=00020020 vaddr=40030020 size=01188h (  4488) map
-I (164) boot: Loaded app from partition at offset 0x10000
-I (165) boot: Disabling RNG early entropy source...
-ch23-tls-emac-lab | TLS 1.3 client over EMAC
-yt8531: rgmii 0x00f1->0x00dd
-link: t=2800ms bmsr=0x796d ssr=0xbc40
-failcount: persisted failures=2 (records=2)
-failcount: state machine decided state=valid active=b rollbacks=1
-failcount: budget reached, active otadata entry marked ABORTED; resetting
-ESP-ROM:esp32s31-20251218
-Build:Dec 18 2025
-rst:0x3 (SW_SYS_RESET),boot:0x58 (SPI_FAST_FLASH_BOOT)
-Core0 Saved PC:0x400006ea
-SPI mode:DIO, clock div:1
-load:0x2f0740c0,len:0x168c
-load:0x2f06a2b0,len:0xc7c
-load:0x2f06cfb0,len:0x33ec
-entry 0x2f06a2ba
-I (50) boot: ESP-IDF v6.1 2nd stage bootloader
-I (51) boot: compile time Nov 15 2026 22:13:06
-I (51) boot: Multicore bootloader
-I (53) boot: chip revision: v0.0
-I (54) boot: efuse block revision: v0.2
-I (57) boot.esp32s31: SPI Speed      : 80MHz
-I (61) boot.esp32s31: SPI Mode       : DIO
-I (65) boot.esp32s31: SPI Flash Size : 16MB
-I (69) boot: Enabling RNG early entropy source...
-I (73) boot: Partition Table:
-I (76) boot: ## Label            Usage          Type ST Offset   Length
-I (82) boot:  0 nvs              WiFi data        01 02 00009000 00006000
-I (89) boot:  1 phy_init         RF data          01 01 0000f000 00001000
-I (95) boot:  2 factory          factory app      00 00 00010000 00180000
-I (102) boot:  3 ota_0            OTA app          00 10 00190000 00180000
-I (108) boot:  4 ota_1            OTA app          00 11 00310000 00180000
-I (115) boot:  5 otadata          OTA data         01 00 00490000 00002000
-I (123) boot: End of partition table
-I (126) boot: Defaulting to factory image
-I (129) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=023a0h (  9120) map
-I (139) esp_image: segment 1: paddr=000123c8 vaddr=2f000000 size=0006ch (   108) load
-I (145) esp_image: segment 2: paddr=0001243c vaddr=00000000 size=0dbdch ( 56284) 
-I (161) esp_image: segment 3: paddr=00020020 vaddr=40030020 size=01188h (  4488) map
-I (164) boot: Loaded app from partition at offset 0x10000
-I (165) boot: Disabling RNG early entropy source...
-ch23-tls-emac-lab | TLS 1.3 client over EMAC
-yt8531: rgmii 0x00f1->0x00dd
+link: t=3100ms bmsr=0x796d ssr=0xbc40
+failcount: slot changed ota_0 -> ota_1, counter reset
+failcount: persisted failures=0 slot=ota_1 (records=2)
+failcount: persisted 0 -> 1, halting (reset to continue)
