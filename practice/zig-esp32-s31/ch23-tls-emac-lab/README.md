@@ -402,22 +402,27 @@ clock: rtc now=1794758922 date=1794758918 advanced=true (counter drives now)
 clock: connection #2 now=1794758922 (read back from RTC, expiry now checkable)
 ```
 
-**速率以标定值为准**：`RTC_TIMER` 探针那次测到的 ~710k tick/s 被 100 ms 预等待与
-`update` 锁存污染了；标定（2 s 对墙钟）稳定给出 **≈137 kHz**，与 RTC 慢时钟量级一致。
+**速率以标定值为准**：探针那次算出 ~710k tick/s，但那次**没有可信尺子**（用
+`esp_rom_delay_us` 估间隔），710366 只能证明"计数器会走"，换不成速率。标定用
+`hw.nowUs()` 当参考、跨 2 s 取样，稳定给出 **≈137 kHz**，与 RTC 慢时钟量级一致。
+注意它只是**相对 `nowUs` 的比值**（`nowUs` 来自 APB÷40 的 1 MHz timer），误差继承
+`nowUs` 的时钟误差；绝对锚点仍是主机取回的 epoch。
 
 仍未做：掉电保时（`date` 与 `counter` 在复位后都不可靠，需要 RTC 域供电或每次取时），
 以及 `counter` 32 位低位在 ~137 kHz 下约 8.7 小时回绕（`nowSecs()` 用 `-%`，跨回绕仍正确，
 但跨越多个回绕的长会话未实测）。
 
 ```text
-# 正例（logs/ch23-clock-ok.log）
+# 正例（logs/ch23-clock-ok.log；epoch 每次跑都不同，按形状对照）
 tls: TLS established (cert_trusted=true expiry_checked=false …); GET queued 82 bytes
-clock: fetched epoch=1794758163 skew_days=0 -> rtc date=0x6af9d613
-clock: connection #2 now=1794758163 (read back from RTC, expiry now checkable)
+clock: fetched epoch=<N> skew_days=0 -> rtc date=0x…
+clock: counter tick_hz=137271 (calibrated over 2 s)
+clock: rtc now=<N+4> date=<N> advanced=true (counter drives now)
+clock: connection #2 now=<N+4> (read back from RTC, expiry now checkable)
 tls: TLS established (cert_trusted=true expiry_checked=true …); GET queued 82 bytes
 
 # 反例（-Dclock_skew_days=4000，logs/ch23-clock-expired.log）
-clock: connection #2 now=2140358225 (read back from RTC, expiry now checkable)
+clock: connection #2 now=<N+4000d> (read back from RTC, expiry now checkable)
 tls: onRecord CertificateExpired ct=23 len=455 …        ← 握手停在证书
 ```
 
@@ -447,12 +452,12 @@ rtc: date with clk_en=1 = 0x82508050                    ← 写回原值 + bit31
 
 四条结论：
 
-| 事实                                 | 含义                                                                    |
-| ------------------------------------ | ----------------------------------------------------------------------- |
-| `date` 复位值 `38830160`，1 s 内不变 | 它不是"日历秒"，是软件负责维护的 31 位字段（可当 epoch 秒存）           |
-| `date` 写入 `0x1234567` 读回同值     | **可写**，能把可信时间写进去                                            |
-| `clk_en=0` 时 `counter[2]` 完全不走  | 必须先置 `date.bit31`，否则计数器是死的                                 |
-| `clk_en=1` 后约 1 s 涨 `710366` tick | 单调时基可用；这个数被预等待/锁存污染，**速率以标定值为准（≈137 kHz）** |
+| 事实                                 | 含义                                                             |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `date` 复位值 `38830160`，1 s 内不变 | 它不是"日历秒"，是软件负责维护的 31 位字段（可当 epoch 秒存）    |
+| `date` 写入 `0x1234567` 读回同值     | **可写**，能把可信时间写进去                                     |
+| `clk_en=0` 时 `counter[2]` 完全不走  | 必须先置 `date.bit31`，否则计数器是死的                          |
+| `clk_en=1` 后约 1 s 涨 `710366` tick | 单调时基可用；该数没有可信尺子，**速率以标定值为准（≈137 kHz）** |
 
 所以"可信时钟"的可行结构是：**用一次 PIN 认证的 TLS 通道取回主机时间 → 写进
 `date` → 之后用 `counter` 推进**。证书有效期校验必须在这之后、在第二条连接上做，

@@ -1643,12 +1643,19 @@ I (179) boot: Loaded app from partition at offset 0x10000
 `RTC_TIMER.date`，RST 后新建连接 #2，用运行期 epoch 重握手：
 
 ```text
-clock: fetched epoch=1794756904 skew_days=0 -> rtc date=0x6af9d128
-clock: connection #2 now=1794756904 (expiry now checkable)
+# 正例（logs/ch23-clock-ok.log；epoch 每次跑都不同，按形状对照）
+clock: fetched epoch=<N> skew_days=0 -> rtc date=0x…
+clock: counter tick_hz=137271 (calibrated over 2 s)
+clock: rtc now=<N+4> date=<N> advanced=true (counter drives now)
+clock: connection #2 now=<N+4> (read back from RTC, expiry now checkable)
 tls: TLS established (cert_trusted=true expiry_checked=true …)
-# 反例 -Dclock_skew_days=4000（epoch=2140357064，超过 notAfter=2036-11-12）
+# 反例（-Dclock_skew_days=4000 → 2037，超过 notAfter=2036-11-12）
 tls: onRecord CertificateExpired ct=23 len=455 …
 ```
+
+`now` 不是快照：`nowSecs() = date + (counter - base_counter) / tick_hz`，`tick_hz`
+用 `hw.nowUs()` 跨 2 s 标定（≈137 kHz，相对 `nowUs` 的比值，绝对锚点仍是主机 epoch）。
+`counter` 是 32 位低位，137 kHz 下约 8.7 小时回绕；`-%` 保证单次回绕正确。
 
 反例的判据是双重的：板侧 `CertificateExpired`，且服务端第二条连接只有握手、没有 `GET /`。
 两个坑：`resetSession()` 会重新 `Client.init` 并把 `opts.now` 覆盖回构建期值（必须在 reset
@@ -1732,7 +1739,7 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 - [x] 握手流量密钥与 `openssl -keylogfile` 逐字节一致（ECDHE/转录/HKDF 在真机成立）
 - [x] 未修改任何索引、套件 README 或既有章节工程
 - [x] 主机名匹配（SAN dNSName，单级通配符）与链签名校验：`chain.zig`，板侧跑通锚模式
-- [x] 可信时钟：两阶段取时（连接 #1 取回 epoch 写 `RTC_TIMER.date`）→ 连接 #2 用运行期 epoch 验有效期，`expiry_checked=true`；反例 `CertificateExpired` 且不发 GET
+- [x] 可信时钟：两阶段取时（连接 #1 取回 epoch 写 `RTC_TIMER.date`）→ `counter` 标定后折秒推进 `now` → 连接 #2 用运行期时间验有效期，`expiry_checked=true`；反例 `CertificateExpired` 且不发 GET
 - [ ] CA 库（根证书集合）
 - [ ] 多级链（>1 个中间证书）与 revocation
 
