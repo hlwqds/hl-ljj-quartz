@@ -458,8 +458,34 @@ mqtt: PUBCOMP id=8 received
 mqtt: PINGREQ queued                 ← 保活改由 PUBCOMP 触发（QoS1 的 PUBACK 不再触发）
 ```
 
-桩侧逐条对齐（`logs/ch23-mqtt-qos2-stub.log`）：`PUBLISH qos2 retain id=21` → `PUBREC id=21`
-→ `PUBREL id=21` → … → `PUBREC id=8` → `PUBREL id=8` → `PUBCOMP id=8`。
+桩侧带方向、逐条对齐（`logs/ch23-mqtt-qos2-stub.log`）：
+
+```text
+PUBLISH qos2 retain id=21 sent (stored)      ← 下推并存进 retained 字典
+PUBREC id=21 recv                            ← 收到板子的 PUBREC
+PUBREL id=21 sent                            ← 回 PUBREL
+PUBREC id=8 sent                             ← 板子发布 QoS2，桩回 PUBREC
+PUBCOMP id=21 recv                           ← 收到板子的 PUBCOMP（入向完成）
+PUBREL id=8 recv                             ← 收到板子的 PUBREL
+PUBCOMP id=8 sent                            ← 回 PUBCOMP（出向完成）
+```
+
+### retained 的语义：跨连接投递（已上板）
+
+板侧用 `-Dsessions=2` 跑两轮，桩把 `retain=1` 的消息存进字典，**第二轮不再 fresh
+publish**，只从存储投递：
+
+```text
+# session 1
+mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)
+mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false
+# session 2（新连接、新 TLS 握手）
+mqtt-stub: PUBLISH qos2 retain id=21 sent (delivered from retained store)
+mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false
+```
+
+两轮的 `retained-qos2` 都到达板侧，且第二轮**没有** `(stored)` 那行——这才证明
+retained 的跨连接语义，而不是"每次都无条件重发"。
 
 两个实现要点：
 

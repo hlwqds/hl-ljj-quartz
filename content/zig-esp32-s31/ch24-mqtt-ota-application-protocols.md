@@ -1411,17 +1411,17 @@ I (116) esp_image: segment 3: paddr=00030020 vaddr=40020020 size=02df8h ( 11768)
 >
 > 兄弟章节的联调工程 `ch23-tls-emac-lab` 已经在真板上跑通了本章“等 ch17/ch09”要验证的各段（MQTT 连接 / 重连 / 落盘+切槽 / 回滚 / 断电安全）：
 >
-> | 项                                                 | 现在的证据                                                                                                                                            | 仍差什么                                    |
-> | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-> | 真实 MQTT 连接/订阅/双向收发（含 QoS1、保活）      | `logs/ch23-mqtt-{tls,stub}.log`                                                                                                                       | 真实 broker（现为 `tools/mqtt_stub.py`）    |
-> | 断线重连与保活超时重连                             | `logs/ch23-mqtt-reconnect*.log`、`logs/ch23-mqtt-keepalive-timeout*.log`                                                                              | —                                           |
-> | QoS2（PUBREC/PUBREL/PUBCOMP 双向）与 retained 位   | `logs/ch23-mqtt-qos2{,-stub}.log`                                                                                                                     | 真实 broker 的 QoS2 状态持久化              |
-> | 下载 → 写 `ota_0` → 回读 → 写 `otadata` → 切槽启动 | `logs/ch23-ota-rollback-ok{,-server}.log`（216448 B、SHA-256 三方一致；复位后 `Loaded app from partition at offset 0x190000`，应用确认成 `VALID(2)`） | 防回滚（anti-rollback）、A/B 轮换、镜像签名 |
+> | 项                                                            | 现在的证据                                                                                                                                            | 仍差什么                                    |
+> | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+> | 真实 MQTT 连接/订阅/双向收发（含 QoS1、QoS2、retained、保活） | `logs/ch23-mqtt-{tls,stub}.log`                                                                                                                       | 真实 broker（现为 `tools/mqtt_stub.py`）    |
+> | 断线重连与保活超时重连                                        | `logs/ch23-mqtt-reconnect*.log`、`logs/ch23-mqtt-keepalive-timeout*.log`                                                                              | —                                           |
+> | QoS2（PUBREC/PUBREL/PUBCOMP 双向）与 retained 位              | `logs/ch23-mqtt-qos2{,-stub}.log`                                                                                                                     | 真实 broker 的 QoS2 状态持久化              |
+> | 下载 → 写 `ota_0` → 回读 → 写 `otadata` → 切槽启动            | `logs/ch23-ota-rollback-ok{,-server}.log`（216448 B、SHA-256 三方一致；复位后 `Loaded app from partition at offset 0x190000`，应用确认成 `VALID(2)`） | 防回滚（anti-rollback）、A/B 轮换、镜像签名 |
 >
 > 本章自己的工程仍然没有 TLS、没有 flash 写入，`single-app-large` 分区表也没变；
 > 上表说明“协议、落盘与切槽启动”这几段已在别处验证过——24.11.3 的“切槽启动”判据
 > （启动日志的 offset 变成新槽）已在 ch23 lab 上成立；确认（应用写 `VALID`）、回滚（未确认退回旧槽）、
-> 断电安全（扇区边界注入后启动槽不变）也已成立；验签与 anti-rollback 仍未做，且本章自身仍无 TLS 与 flash 写入。
+> 断电安全（扇区边界注入后启动槽不变）也已成立；应用层验签已做（未烧 efuse，bootloader 仍接受未签名镜像），secure boot 与 anti-rollback 仍未做，且本章自身仍无 TLS 与 flash 写入。
 
 ### 24.11.1 本章明确没有做的四件事
 

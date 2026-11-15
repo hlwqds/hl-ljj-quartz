@@ -458,8 +458,34 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued                 ← 保活改由 PUBCOMP 触发（QoS1 的 PUBACK 不再触发）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧逐条对齐（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-qos2-stub.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBLISH qos2 retain id=21`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREC id=21`</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">→ </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREL id=21`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → … → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREC id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBREL id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBCOMP id=8`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧带方向、逐条对齐（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-qos2-stub.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH qos2 retain id=21 sent (stored)      ← 下推并存进 retained 字典</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBREC id=21 recv                            ← 收到板子的 PUBREC</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBREL id=21 sent                            ← 回 PUBREL</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBREC id=8 sent                             ← 板子发布 QoS2，桩回 PUBREC</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBCOMP id=21 recv                           ← 收到板子的 PUBCOMP（入向完成）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBREL id=8 recv                             ← 收到板子的 PUBREL</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBCOMP id=8 sent                            ← 回 PUBCOMP（出向完成）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### retained 的语义：跨连接投递（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">板侧用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dsessions=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 跑两轮，桩把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`retain=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的消息存进字典，**第二轮不再 fresh</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">publish**，只从存储投递：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># session 1</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># session 2（新连接、新 TLS 握手）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH qos2 retain id=21 sent (delivered from retained store)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: downstream PUBLISH topic=s31/cmd payload=retained-qos2 qos=2 retain=true dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两轮的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`retained-qos2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 都到达板侧，且第二轮</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**没有**</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> `(stored)`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 那行——这才证明</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">retained 的跨连接语义，而不是"每次都无条件重发"。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两个实现要点：</span></span>
 <span class="line"></span>

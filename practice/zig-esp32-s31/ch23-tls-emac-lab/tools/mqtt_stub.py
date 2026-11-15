@@ -40,7 +40,9 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1) -> None:
+    if retained is None:
+        retained = {}
     with ctx.wrap_socket(raw, server_side=True) as s:
         print("mqtt-stub: tls established", flush=True)
         while True:
@@ -62,13 +64,22 @@ def serve(ctx, raw, drop_pingresp: bool = False) -> None:
                 # SUBACK: 90 03 <id> <granted qos0>
                 s.sendall(b"\x90\x03" + struct.pack(">H", packet_id) + b"\x00")
                 print("mqtt-stub: SUBACK", flush=True)
-                # QoS2 + retained 下推（id=21）：等板子 PUBREC → 回 PUBREL → 等 PUBCOMP
-                topic = b"s31/cmd"
-                payload = b"retained-qos2"
-                body = struct.pack(">H", len(topic)) + topic + struct.pack(">H", 21) + payload
-                flags = 0x05  # qos=2 (bits 2:1 = 10) | retain=1
-                s.sendall(bytes([0x30 | flags, len(body)]) + body)
-                print("mqtt-stub: PUBLISH qos2 retain id=21", flush=True)
+                if session == 1:
+                    # 第一轮：发布一条 retained 消息（QoS2, id=21），同时存进 retained 字典。
+                    topic = b"s31/cmd"
+                    payload = b"retained-qos2"
+                    retained[topic] = payload
+                    body = struct.pack(">H", len(topic)) + topic + struct.pack(">H", 21) + payload
+                    flags = 0x05  # qos=2 (bits 2:1 = 10) | retain=1
+                    s.sendall(bytes([0x30 | flags, len(body)]) + body)
+                    print("mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)", flush=True)
+                else:
+                    # 第二轮：不再 fresh publish，只从存储投递——这才是 retained 的语义。
+                    for topic, payload in retained.items():
+                        body = struct.pack(">H", len(topic)) + topic + struct.pack(">H", 21) + payload
+                        flags = 0x05
+                        s.sendall(bytes([0x30 | flags, len(body)]) + body)
+                        print(f"mqtt-stub: PUBLISH qos2 retain id=21 sent (delivered from retained store)", flush=True)
                 # 主动推一条下行 PUBLISH(qos0)，验证服务端→板侧方向
                 topic = b"s31/cmd"
                 payload = b"hello-board"
@@ -87,23 +98,23 @@ def serve(ctx, raw, drop_pingresp: bool = False) -> None:
                 print(f"mqtt-stub: PUBLISH qos{qos} id={packet_id} topic={topic!r} payload={payload!r}", flush=True)
                 if qos == 2:
                     s.sendall(b"\x50\x02" + struct.pack(">H", packet_id))  # PUBREC
-                    print(f"mqtt-stub: PUBREC id={packet_id}", flush=True)
+                    print(f"mqtt-stub: PUBREC id={packet_id} sent", flush=True)
                 else:
                     s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
-                    print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
+                    print(f"mqtt-stub: PUBACK id={packet_id} sent", flush=True)
             elif ptype == 5:  # PUBREC（板子收到我们的 QoS2 PUBLISH）
                 pid = struct.unpack(">H", body)[0]
-                print(f"mqtt-stub: PUBREC id={pid}", flush=True)
+                print(f"mqtt-stub: PUBREC id={pid} recv", flush=True)
                 s.sendall(b"\x62\x02" + struct.pack(">H", pid))  # PUBREL
-                print(f"mqtt-stub: PUBREL id={pid}", flush=True)
+                print(f"mqtt-stub: PUBREL id={pid} sent", flush=True)
             elif ptype == 6:  # PUBREL（板子确认我们的 QoS2 下推）
                 pid = struct.unpack(">H", body)[0]
-                print(f"mqtt-stub: PUBREL id={pid}", flush=True)
+                print(f"mqtt-stub: PUBREL id={pid} recv", flush=True)
                 s.sendall(b"\x70\x02" + struct.pack(">H", pid))  # PUBCOMP
-                print(f"mqtt-stub: PUBCOMP id={pid}", flush=True)
-            elif ptype == 7:  # PUBCOMP（板子的 QoS2 完成）
+                print(f"mqtt-stub: PUBCOMP id={pid} sent", flush=True)
+            elif ptype == 7:  # PUBCOMP（板子对我们下推的 QoS2 完成）
                 pid = struct.unpack(">H", body)[0]
-                print(f"mqtt-stub: PUBCOMP id={pid}", flush=True)
+                print(f"mqtt-stub: PUBCOMP id={pid} recv", flush=True)
             elif ptype == 12:  # PINGREQ
                 if drop_pingresp:
                     # 保持连接打开但不回 PINGRESP：证明板侧是**计时器**超时，
@@ -141,10 +152,11 @@ def main() -> int:
     ls.bind(("0.0.0.0", args.port))
     ls.listen(1)
     print(f"mqtt-stub: listening {args.port} (tls1.3)", flush=True)
+    retained: dict[bytes, bytes] = {}
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1)
     return 0
 
 
