@@ -1,0 +1,92 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch23: connect 10.42.0.1:8883 fd=0 iss=0xaca48a48 rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0xaca48a48 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 8883->39130 flags=0x12 seq=0xb97b7545 ack=0xaca48a49 win=64240 hlen=24 len=0
+tcp: established peer_iss=0xb97b7546
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303abbbd9fac3a27293ac60eb52a60e315cc4e998accee0e7afe6a1
+CH[32] 319b239610ec00000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d00204b2ad7b1ff34275ce9dad83c45ab46f1dccf859233323e06
+CH[128] e4c424be5fb9c246
+dbg: tcp 8883->39130 flags=0x10 seq=0xb97b7546 ack=0xaca48ad6 win=64099 hlen=20 len=0
+dbg: tcp 8883->39130 flags=0x18 seq=0xb97b7546 ack=0xaca48ad6 win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 020000560303f88d1794e4dc86899688acbf7db2c7f52a07ab57c5bf9861247c
+SH[32] 5898813096db00130100002e002b0002030400330024001d00207a2468792b42
+SH[64] e82649c26363940ae5e1090f2791e32e217ee784d4488e1e3945
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=4b2ad7b1 srvpub=679d352
+tls: hs_secret s=3583f14 c=2a4bbe20 shared=679d352 th=21d37f9
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+dbg: tcp 8883->39130 flags=0x10 seq=0xb97b7646 ack=0xaca48ad6 win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: tcp 8883->39130 flags=0x10 seq=0xb97b7746 ack=0xaca48ad6 win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 8883->39130 flags=0x10 seq=0xb97b7746 ack=0xaca48ad6 win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 8883->39130 flags=0x18 seq=0xb97b7846 ack=0xaca48ad6 win=64099 hlen=20 len=2
+dbg: seg want=768 seq=768 len=2 deliver=true drop=0
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true expiry_checked=false); session.zig CONNECT emitted
+dbg: tcp 8883->39130 flags=0x18 seq=0xb97b7848 ack=0xaca48b3c win=64000 hlen=20 len=239
+dbg: seg want=770 seq=770 len=239 deliver=true drop=0
+dbg: seg want=1009 seq=1009 len=256 deliver=true drop=0
+dbg: seg want=1265 seq=1265 len=9 deliver=true drop=0
+tls: app data 4 bytes first=20 2
+mqtt: session CONNACK session_present=false return_code=0
+dbg: seg want=1274 seq=1274 len=27 deliver=true drop=0
+tls: app data 5 bytes first=90 3
+mqtt: session SUBACK id=1 granted0=0
+mqtt: session PUBLISH qos1 id=2 (inflight=1)
+dbg: seg want=1301 seq=1301 len=71 deliver=true drop=0
+tls: app data 26 bytes first=35 18
+mqtt: session PUBLISH in topic=s31/cmd payload=retained-qos2 dup=false
+tls: app data 1 bytes first=30 17
+dbg: seg want=1372 seq=1372 len=23 deliver=true drop=0
+tls: app data 1 bytes first=14 17
+dbg: seg want=1395 seq=1395 len=23 deliver=true drop=0
+tls: app data 1 bytes first=0 17
+dbg: seg want=1418 seq=1418 len=23 deliver=true drop=0
+tls: app data 1 bytes first=7 17
+dbg: seg want=1441 seq=1441 len=23 deliver=true drop=0
+tls: app data 1 bytes first=73 17
+tls: app data 1 bytes first=33 17
+tls: app data 1 bytes first=31 17
+tls: app data 1 bytes first=2f 17
+tls: app data 1 bytes first=63 17
+tls: app data 1 bytes first=6d 17
+tls: app data 1 bytes first=64 17
+tls: app data 1 bytes first=68 17
+tls: app data 1 bytes first=65 17
+tls: app data 1 bytes first=6c 17
+tls: app data 1 bytes first=6c 17
+tls: app data 1 bytes first=6f 17
+tls: app data 1 bytes first=2d 17
+tls: app data 1 bytes first=62 17
+tls: app data 1 bytes first=6f 17
+tls: app data 1 bytes first=61 17
+tls: app data 1 bytes first=72 17
+tls: app data 1 bytes first=64 17
+mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
+tls: app data 4 bytes first=40 2
+mqtt: session PUBACK id=2 (inflight=0)
+tls: app data 4 bytes first=62 2
+mqtt: session keepalive due (tick will send PINGREQ)
+tls: app data 2 bytes first=d0 0
+mqtt: session PINGRESP
+mqtt: session DISCONNECT emitted
+ch23: session.zig session 1 complete inflight=0 retransmits=0 qos2_dups=0 pingreq=1
+ch23: done (1 session(s) over 1 connection(s))

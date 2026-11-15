@@ -42,7 +42,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False, drop_first_puback: bool = False, coalesce: bool = False, split: bool = False) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False, drop_first_puback: bool = False, coalesce: bool = False, split: bool = False, split_bytes: int = 0) -> None:
     if retained is None:
         retained = {}
     if state is None:
@@ -108,7 +108,13 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                 topic = b"s31/cmd"
                 payload = b"hello-board"
                 one = b"\x30" + bytes([2 + len(topic) + len(payload)]) + struct.pack(">H", len(topic)) + topic + payload
-                if split:
+                if split_bytes > 0:
+                    # 极端分片：把整包按 N 字节切成多条 record，考验缓冲逻辑。
+                    for off in range(0, len(one), split_bytes):
+                        s.sendall(one[off:off + split_bytes])
+                        time.sleep(0.02)
+                    print(f"mqtt-stub: PUBLISH dripped in {-(-len(one)//split_bytes)} record(s) of {split_bytes} B", flush=True)
+                elif split:
                     # 一个 MQTT 报文拆成两条 TLS record：板侧必须先缓冲半个包。
                     cut = len(one) // 2
                     s.sendall(one[:cut])
@@ -189,6 +195,7 @@ def main() -> int:
     ap.add_argument("--drop-first-puback", action="store_true", help="ignore the first QoS1 PUBLISH, ack the retransmission")
     ap.add_argument("--coalesce", action="store_true", help="send two MQTT packets inside one TLS record")
     ap.add_argument("--split", action="store_true", help="send one MQTT packet across two TLS records")
+    ap.add_argument("--split-bytes", type=int, default=0, help="drip the downstream publish N bytes per TLS record")
     ap.add_argument("--drop-pingresp-on", type=int, nargs="*", default=[],
                     help="1-based session indexes that never answer PINGREQ (keepalive-timeout test)")
     args = ap.parse_args()
@@ -208,7 +215,7 @@ def main() -> int:
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2, drop_first_puback=args.drop_first_puback, coalesce=args.coalesce, split=args.split)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2, drop_first_puback=args.drop_first_puback, coalesce=args.coalesce, split=args.split, split_bytes=args.split_bytes)
     return 0
 
 

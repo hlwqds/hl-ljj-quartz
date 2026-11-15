@@ -570,6 +570,16 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">半包不会触发分发，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`StreamReader`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 缓冲到完整才 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`take`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——只分发一次、载荷完整。</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-sessionlib-split{,-stub}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">极端分片也测了：桩 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`--split-bytes 1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 把 22 字节的 PUBLISH </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**按 1 字节一条 record**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 滴 22 次，</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">板侧仍然只分发一次：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH dripped in 22 record(s) of 1 B</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-mqtt-sessionlib-drip{,-stub}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">接线时踩到一个坑：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Delivered.packet.payload`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 指向流缓冲内部，**必须在打印之后再</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`consume`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">**——先 consume 会把日志里的载荷移位成下一条报文的内容（第一次跑出来的是</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`second-in-o`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 这种被截断的假象）。</span></span>

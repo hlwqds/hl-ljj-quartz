@@ -570,6 +570,16 @@ mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
 半包不会触发分发，`StreamReader` 缓冲到完整才 `take`——只分发一次、载荷完整。
 证据：`logs/ch23-mqtt-sessionlib-split{,-stub}.log`。
 
+极端分片也测了：桩 `--split-bytes 1` 把 22 字节的 PUBLISH **按 1 字节一条 record** 滴 22 次，
+板侧仍然只分发一次：
+
+```text
+mqtt-stub: PUBLISH dripped in 22 record(s) of 1 B
+mqtt: session PUBLISH in topic=s31/cmd payload=hello-board dup=false
+```
+
+证据：`logs/ch23-mqtt-sessionlib-drip{,-stub}.log`。
+
 接线时踩到一个坑：`Delivered.packet.payload` 指向流缓冲内部，**必须在打印之后再
 `consume`**——先 consume 会把日志里的载荷移位成下一条报文的内容（第一次跑出来的是
 `second-in-o` 这种被截断的假象）。
