@@ -559,6 +559,38 @@ ch23: session.zig session 1 complete inflight=0 retransmits=1 qos2_dups=0 pingre
 顺带把 `clean_session` 参数化并**同步回生产仓**（默认 `true`，行为不变）：lab 的会话
 恢复能力现在出货客户端也有，而不是"lab 领先于生产"。
 
+## 生产 `Rollback` 状态机在板上做决策（`-Drollback_demo=true`）
+
+清单校验回答"能不能信"，回滚状态机回答"信了但跑不起来怎么办"。生产
+`prod_ota.zig` 的 `Rollback` 是**纯内存模型**（`active` + 两个 `SlotInfo` + `AbConfig`，
+不碰 flash），这一节把它的输入换成**真实 otadata**，看它给出什么决策：
+
+```text
+rollback: otadata active=ota_0 seq=3 state=2        ← 输入来自板上真实条目
+rollback: onBoot #1 state=pending_verify active=a
+rollback: onBoot #2 state=pending_verify active=a
+rollback: onBoot #3 state=valid active=b            ← 超过 max_boot_attempts(2) → aborted + 回滚
+rollback: scenario A decided active=b rollbacks=1
+rollback: noteFailure #1 state=pending_verify active=a
+rollback: noteFailure #2 state=pending_verify active=a
+rollback: noteFailure #3 state=valid active=b       ← 连续失败 3 次 → invalid + 回滚
+rollback: scenario B decided active=b rollbacks=1
+rollback: applied decision -> otadata seq=4 slot=ota_1 sector=0
+```
+
+随后 esptool 读回：`sector0 seq=4 VALID` / `sector1 seq=3 VALID`——决策被写进
+**另一个扇区**，旧的好条目（seq=3）保留，与 A/B 的写入规则一致。
+
+两个语义要点（来自状态机本身）：
+
+| 点                                     | 说明                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| `onBoot()` 只在 `pending_verify` 计数  | `valid` 槽位不计数，所以正常启动不会把自己"数"成 aborted                             |
+| `noteFailure()` 只在**连续**失败时升级 | 中间调用 `noteHealthy()`（或 `markValid()`）会清零，避免偶发一次超时就把好固件回滚掉 |
+
+注意：demo 每次启动都会把决策落到 otadata（这是它的目的），跑完想复位就重刷一次
+`tools/flash.sh`（会写入 `ota_data_initial.bin`）。
+
 ## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
 
 lab 自己的 `ota.zig` 做的是"写非活动槽 + otadata 状态机"；生产

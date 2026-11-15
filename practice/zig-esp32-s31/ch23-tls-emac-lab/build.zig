@@ -61,6 +61,8 @@ pub fn build(b: *std.Build) void {
     const session_lib = b.option(bool, "session_lib", "drive MQTT through the production session.zig") orelse false;
     // 生产 OTA 模块（Ed25519 清单 + A/B 回滚）在板上跑：OTA 模式下额外校验 manifest。
     const prod_ota = b.option(bool, "prod_ota", "verify the downloaded blob with the production ota.zig manifest") orelse false;
+    // 生产 Rollback 状态机在板上做决策（输入来自真实 otadata）。
+    const rollback_demo = b.option(bool, "rollback_demo", "run the production A/B rollback state machine on boot") orelse false;
     const current_version = b.option(u32, "current_version", "version reported as currently running (downgrade check)") orelse 0;
     const require_signature = b.option(bool, "require_signature", "refuse images whose ECDSA trailer does not verify") orelse false;
     const pubkey_hex = b.option([]const u8, "pubkey_hex", "ECDSA P-256 public key, 64-byte X||Y as hex") orelse "";
@@ -88,6 +90,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "rtc_probe", rtc_probe);
     options.addOption(bool, "session_lib", session_lib);
     options.addOption(bool, "prod_ota", prod_ota);
+    options.addOption(bool, "rollback_demo", rollback_demo);
     options.addOption(u32, "current_version", current_version);
     options.addOption(bool, "require_signature", require_signature);
     options.addOption([]const u8, "pubkey_hex", pubkey_hex);

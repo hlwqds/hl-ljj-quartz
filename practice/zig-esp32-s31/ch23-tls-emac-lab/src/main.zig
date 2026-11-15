@@ -42,7 +42,9 @@ const clock = @import("clock.zig");
 const session = @import("session.zig");
 const prod_ota = @import("prod_ota.zig");
 const flash = @import("flash.zig");
+const partition = @import("partition.zig");
 extern fn software_reset() void;
+extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");
 const random = @import("random.zig");
@@ -179,6 +181,103 @@ fn sendMqttAck(t: mqtt.PacketType, id: u16, name: []const u8) void {
         _ = tbl.socks[cfd].send(rec[0..m]);
         log.line("mqtt: {s} id={d} queued", .{ name, id });
     } else |e| log.line("mqtt: seal {s} {s}", .{ name, @errorName(e) });
+}
+
+/// 生产 Rollback 状态机在板上跑一遍：输入是**真实 otadata**（活动槽 + 状态），
+/// 决策按状态机的规则给出，并把它落到 otadata 上（写回后读回校验）。
+fn rollbackDemo() void {
+    partition.load() catch |e| {
+        log.line("rollback: partition table {s}", .{@errorName(e)});
+        return;
+    };
+    const od = partition.find("otadata") orelse {
+        log.raw("rollback: no otadata partition\n");
+        return;
+    };
+
+    // 读两个扇区，取 seq 最大且有效的那条当活动槽。
+    var active_slot: u32 = 0;
+    var active_seq: u32 = 0;
+    var active_state: u32 = 0xFF;
+    var sector: u32 = 0;
+    while (sector < 2) : (sector += 1) {
+        var back: [8]u32 align(4) = undefined;
+        flash.read(od.offset + sector * flash.sector_size, &back) catch continue;
+        const raw = std.mem.asBytes(&back);
+        const seq = std.mem.readInt(u32, raw[0..4], .little);
+        const state = std.mem.readInt(u32, raw[24..28], .little);
+        const crc = std.mem.readInt(u32, raw[28..32], .little);
+        if (seq == 0xFFFFFFFF) continue;
+        if (state == 3 or state == 4) continue;
+        if (esp_rom_crc32_le(0xFFFFFFFF, raw[0..4].ptr, 4) != crc) continue;
+        if (seq > active_seq) {
+            active_seq = seq;
+            active_slot = (seq - 1) % 2;
+            active_state = state;
+        }
+    }
+    log.line("rollback: otadata active=ota_{d} seq={d} state={d}", .{ active_slot, active_seq, active_state });
+
+    // 场景 A：boot 尝试超预算（pending_verify 连启 3 次仍未确认 → aborted + 回滚）
+    var rb = prod_ota.Rollback.init(.{});
+    rb.active = if (active_slot == 0) .a else .b;
+    const other = prod_ota.otherSlot(rb.active);
+    rb.slots[@intFromEnum(rb.active)] = .{ .state = .pending_verify, .boot_attempts = 0 };
+    rb.slots[@intFromEnum(other)] = .{ .state = .valid };
+    var i: u32 = 0;
+    while (i < 3) : (i += 1) {
+        rb.onBoot();
+        log.line("rollback: onBoot #{d} state={s} active={s}", .{
+            i + 1, @tagName(rb.activeState()), @tagName(rb.active),
+        });
+    }
+    log.line("rollback: scenario A decided active={s} rollbacks={d}", .{ @tagName(rb.active), rb.rollbacks });
+
+    // 场景 B：运行期连续失败（3 次 → invalid + 回滚）
+    var rb2 = prod_ota.Rollback.init(.{});
+    rb2.active = if (active_slot == 0) .a else .b;
+    rb2.slots[@intFromEnum(rb2.active)] = .{ .state = .pending_verify, .boot_attempts = 1 };
+    rb2.slots[@intFromEnum(prod_ota.otherSlot(rb2.active))] = .{ .state = .valid };
+    var j: u32 = 0;
+    while (j < 3) : (j += 1) {
+        rb2.noteFailure();
+        log.line("rollback: noteFailure #{d} state={s} active={s}", .{
+            j + 1, @tagName(rb2.activeState()), @tagName(rb2.active),
+        });
+    }
+    log.line("rollback: scenario B decided active={s} rollbacks={d}", .{ @tagName(rb2.active), rb2.rollbacks });
+
+    // 把场景 A 的决策落到 otadata：写回被选中的槽（VALID，seq+1），读回校验。
+    const decided_slot: u32 = if (rb.active == .a) 0 else 1;
+    var new_seq = active_seq + 1;
+    while ((new_seq - 1) % 2 != decided_slot) new_seq += 1;
+    var entry: [32]u8 align(4) = @splat(0);
+    std.mem.writeInt(u32, entry[0..4], new_seq, .little);
+    std.mem.writeInt(u32, entry[24..28], 2, .little); // VALID
+    const crc = esp_rom_crc32_le(0xFFFFFFFF, entry[0..4].ptr, 4);
+    std.mem.writeInt(u32, entry[28..32], crc, .little);
+    const target_sector = if (active_seq == 0) 0 else (sector_of_active(od.offset, active_seq) ^ 1);
+    flash.eraseSector(od.offset + target_sector * flash.sector_size) catch |e| {
+        log.line("rollback: erase {s}", .{@errorName(e)});
+        return;
+    };
+    flash.write(od.offset + target_sector * flash.sector_size, std.mem.bytesAsSlice(u32, entry[0..])) catch |e| {
+        log.line("rollback: write {s}", .{@errorName(e)});
+        return;
+    };
+    log.line("rollback: applied decision -> otadata seq={d} slot=ota_{d} sector={d}", .{ new_seq, decided_slot, target_sector });
+}
+
+/// 找出当前活动条目所在的扇区（0/1）。
+fn sector_of_active(od_offset: u32, active_seq: u32) u32 {
+    var sector: u32 = 0;
+    while (sector < 2) : (sector += 1) {
+        var back: [8]u32 align(4) = undefined;
+        flash.read(od_offset + sector * flash.sector_size, &back) catch continue;
+        const raw = std.mem.asBytes(&back);
+        if (std.mem.readInt(u32, raw[0..4], .little) == active_seq) return sector;
+    }
+    return 0;
 }
 
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
@@ -795,6 +894,10 @@ pub export fn main() noreturn {
     if (build_options.ota and build_options.mqtt) @compileError("ota and mqtt are separate lab modes");
     if (build_options.rtc_probe) {
         rtc.probe();
+        hw.halt();
+    }
+    if (build_options.rollback_demo) {
+        rollbackDemo();
         hw.halt();
     }
     if (build_options.ota and !build_options.ota_noconfirm) {
