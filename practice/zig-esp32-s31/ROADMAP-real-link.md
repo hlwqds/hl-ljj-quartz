@@ -105,13 +105,13 @@ UART（改成只打一次后 **1012 µs**，`logs/ch21-cwnd-cost2.log`），所�
 
 ## R2：传输与服务
 
-| 项    | 内容                                | 前置        | 状态              |
-| ----- | ----------------------------------- | ----------- | ----------------- |
-| R2.1a | ch21 多段在途 + cwnd 曲线（无丢包） | R1          | 已完成 2026-11-15 |
-| R2.1b | ch21 注入丢包 → 快重传 / cwnd 减半  | R2.1a       | 已完成 2026-11-15 |
-| R2.2  | ch22 socket/事件循环接真实链路      | R1          | 待做              |
-| R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        | 待做              |
-| R2.4  | ch24 MQTT 连接 / OTA 下载写 flash   | R2.3 + ch09 | 待做              |
+| 项    | 内容                                | 前置        | 状态                     |
+| ----- | ----------------------------------- | ----------- | ------------------------ |
+| R2.1a | ch21 多段在途 + cwnd 曲线（无丢包） | R1          | 已完成 2026-11-15        |
+| R2.1b | ch21 注入丢包 → 快重传 / cwnd 减半  | R2.1a       | 已完成 2026-11-15        |
+| R2.2  | ch22 socket/事件循环接真实链路      | R1          | R2.2a 已完成；R2.2b 待做 |
+| R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        | 待做                     |
+| R2.4  | ch24 MQTT 连接 / OTA 下载写 flash   | R2.3 + ch09 | 待做                     |
 
 **进度（2026-11-15）**：第一步已完成——`s31-firmware` 的 `net-tcp` 落地有界多段在途
 （多段队列现为 32 槽、只重传队首、Karn 按 flight 复位、主机用例 27→32，板级 `net` profile
@@ -156,6 +156,20 @@ socket 层要发的段变成帧。
 | R2.2c    | 证据与文档：日志、章节 §22 的实测节、README 深链                                                                                                                                                                                         | 与 ch21 同一套报告口径（两个吞吐窗口、样本数、`mismatches`）                                                                                           |
 
 测量纪律直接沿用 ch21 那套：`mcycle` 计时、日志进 trace 环、安静环境连跑两轮。
+
+### R2.2a 已完成（2026-11-15）：适配层在生产组件里
+
+- **接缝**：RX 唯一入口是 `Table.deliver(fd, netstub.Segment)`；**TX 侧原本没有钩子**——
+  注入模式下“网络”是脚本，没人把 socket 层要发的段变成帧。这就是 R2.2b 要补的那一段。
+- **产物**：固件仓 `components/net-sockets/src/wire.zig`（`f6431ec` + `f345a2a`）：
+  `fromTcp` / `toHeader` / `kindOf` / `flagsOf`，双向转换、载荷零拷贝；
+  `firmware/build.zig` 给 net group 的 host-test 目标补了 `net_tcp` 导入。
+  主机用例 net-sockets 28 → **33**（六种 kind 往返、kind 优先级、flags 全覆盖、载荷视图、
+  空 `.data` 退化），全仓 **354/354**。
+- **两条契约**（注入模型下看不出来）：`.data` 必须带载荷（空载荷在线上等价于 `.ack`）；
+  **序号空间归 socket 层**，接线时把 socket 的 ISS 传给 `Conn.activeOpen`，别让两套序号各走一套。
+- **R2.2b 剩什么**：`ch22-socket-emac-lab` —— 复用生产 `wire.zig`，把 socket 层接到 ch21 的
+  零拷贝组帧 + `Conn` + `cong`，板侧 `connect → send 64 KiB → recv → close`，主机逐字节校验。
 
 ## R3：无线边界
 
