@@ -1,7 +1,7 @@
-time-server: serving X-Unix-Time: 1794758163 for 2 connection(s)
+time-server: serving X-Unix-Time: 1794758918 for 2 connection(s)
 time-server: listening 4433
-time-server: accepted session 1/2 ('10.42.0.240', 35013)
+time-server: accepted session 1/2 ('10.42.0.240', 30142)
 time-server: request GET / HTTP/1.1
-time-server: accepted session 2/2 ('10.42.0.240', 43682)
+time-server: accepted session 2/2 ('10.42.0.240', 36115)
 time-server: request GET / HTTP/1.1
 time-server: done

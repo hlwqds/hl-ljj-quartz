@@ -337,10 +337,19 @@ fn feedTlsRecords() void {
                         hw.halt();
                     }
                     const adjusted: u32 = @intCast(adjusted64);
-                    rtc.setEpoch(adjusted);
+                    rtc.setEpochAt(adjusted);
+                    const hz = rtc.calibrate(2_000_000);
                     clock_fetched = true;
                     log.line("clock: fetched epoch={d} skew_days={d} -> rtc date=0x{x}", .{
                         epoch, build_options.clock_skew_days, rtc.epochSecs(),
+                    });
+                    log.line("clock: counter tick_hz={d} (calibrated over 2 s)", .{hz});
+                    esp_rom_delay_us(2_000_000);
+                    // 不写死"应该 +N 秒"：这段时间包含标定 2 s + 等待 2 s，
+                    // 断言的是"now 比 date 大"和"date 本身没动"。
+                    const rtc_now = rtc.nowSecs();
+                    log.line("clock: rtc now={d} date={d} advanced={} (counter drives now)", .{
+                        rtc_now, rtc.epochSecs(), rtc_now > rtc.epochSecs(),
                     });
                     // 断开 #1：给对端 RST，然后重建连接；#2 用运行期 epoch 验有效期。
                     sendAction(.{
@@ -356,7 +365,7 @@ fn feedTlsRecords() void {
                     // 把 opts.now 覆盖回 `-Depoch`（默认 null）。
                     // 从 RTC **读回**再用：这样"写进去 → 读出来 → 拿它验有效期"是一条闭合的链，
                     // 而不是拿内存里的变量冒充时钟。
-                    const from_rtc = rtc.epochSecs();
+                    const from_rtc = rtc.nowSecs();
                     tls_client.opts.now = utcFromUnix(@intCast(from_rtc));
                     log.line("clock: connection #2 now={d} (read back from RTC, expiry now checkable)", .{from_rtc});
                     continue;

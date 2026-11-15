@@ -100,16 +100,35 @@ pub fn counter() u32 {
     return rd(off_counter0_lo);
 }
 
-/// 用 `hw.nowUs()` 的墙钟间隔标定 tick 速率（微秒级）。
-pub fn calibrate(now_us: u64, elapsed_us: u64) u32 {
+/// 标定 `counter` 的 tick 速率：用 `hw.nowUs()` 的墙钟间隔当尺子。
+/// 返回 tick/s；同时记下"基准 counter"，之后 `nowSecs()` 用它把 tick 折成秒。
+pub fn calibrate(elapsed_us: u64) u32 {
+    const hw = @import("hw.zig");
     const t0 = counter();
-    const start = now_us;
-    while (true) {
-        const now = @import("hw.zig").nowUs();
-        if (now -% start >= elapsed_us) break;
-    }
+    const start_us = hw.nowUs();
+    while (hw.nowUs() -% start_us < elapsed_us) {}
     const t1 = counter();
-    const us = @import("hw.zig").nowUs() -% start;
+    const us = hw.nowUs() -% start_us;
     const ticks = t1 -% t0;
-    return @intCast(@as(u64, ticks) * 1_000_000 / us);
+    tick_hz = @intCast(@as(u64, ticks) * 1_000_000 / us);
+    return tick_hz;
 }
+
+/// 把 epoch 写进 `date` 并记录基准（counter + epoch），之后时间由 counter 推进。
+pub fn setEpochAt(secs: u32) void {
+    setEpoch(secs);
+    base_epoch = secs;
+    base_counter = counter();
+}
+
+/// 当前 epoch 秒：`date` 里的基准 + counter 折算的秒。
+/// `tick_hz == 0`（没标定）时退化成只读 `date`。
+pub fn nowSecs() u32 {
+    if (tick_hz == 0) return epochSecs();
+    const ticks = counter() -% base_counter;
+    return base_epoch +% ticks / tick_hz;
+}
+
+var tick_hz: u32 = 0;
+var base_epoch: u32 = 0;
+var base_counter: u32 = 0;
