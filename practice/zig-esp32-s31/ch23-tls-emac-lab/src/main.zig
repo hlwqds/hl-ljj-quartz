@@ -381,7 +381,7 @@ fn feedTlsRecords() void {
                     });
                     if (res.match) log.raw("ch23: readback verified (sha256 of flash == sha256 of stream)\n");
                     if (res.bootable) {
-                        log.raw("ch23: resetting; bootloader should boot ota_0\n");
+                        log.line("ch23: resetting; bootloader should boot the slot just written (base=0x{x})", .{res.base});
                         // 复位前留一点时间让 UART 把最后几行发完，否则日志会在
                         // "bootable=true" 处被截断（实测发生过）。
                         esp_rom_delay_us(100_000);

@@ -1,15 +1,16 @@
 //! OTA 落盘层：把 TLS 上收到的 HTTP 响应体写进 flash，边收边算 SHA-256，
-//! 最后整段回读比对；目标分区表里有 `ota_0` 时再写 `otadata` 并复位，让
-//! bootloader 从新槽启动。
+//! 最后整段回读比对；表里有 OTA 槽时再写 `otadata` 并复位，让 bootloader 从新槽启动。
 //!
 //! 两条路径：
-//!   - **可启动**：`ota_0` + `otadata` 都在表里 → 写 `ota_0`（当前 0x190000/1.5 MiB），
-//!     校验通过后写 otadata（seq=1 / `NEW`(0)）并 `software_reset`；
-//!   - **仅落盘**：没有 `ota_0`（旧 single-app-large 表）→ 写表外无主 flash
+//!   - **可启动（A/B）**：`ota_0`/`ota_1` + `otadata` 都在表里 → 读 otadata 选出当前
+//!     活动槽，写**另一个**槽；`seq+1` 写进**另一个** otadata 扇区，上一条好记录保留
+//!     作回滚目标；校验通过后 `software_reset`。槽位 = `(seq-1) % 2`。
+//!   - **仅落盘**：表里没有 OTA 槽（旧 single-app-large 表）→ 写表外无主 flash
 //!     （`align_up(max(offset+size), 4 KiB)`），不参与启动。
 //!
-//! 仍未做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全（回滚闭环已上板：
-//! 写入方写 `NEW`，bootloader 首启改 `PENDING_VERIFY`，应用确认成 `VALID`，不确认则 `ABORTED`）。
+//! 回滚闭环已上板：写入方写 `NEW`，bootloader 首启改 `PENDING_VERIFY`，应用确认成
+//! `VALID`，不确认则 `ABORTED` 并回退到**另一个槽**；扇区边界掉电不改变启动槽。
+//! 仍未做：镜像签名与 secure boot、防降级（anti-rollback）。
 //!
 //! 三个设计点：
 //!   1. 只在扇区攒满（4 KiB）时擦+写一次，避免每来一个 TLS record 就擦一遍；

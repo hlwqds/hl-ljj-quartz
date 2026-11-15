@@ -1580,10 +1580,11 @@ ota: sha256 readback=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e5
 | `Content-Length` 必给           | 没有它板侧不知道"收完"，回读也无从截断（补齐的 `0xFF` 不能进哈希）                    |
 | 头部与 body 可能同处一条 record | 落在头部缓冲里的那段 body 必须立刻喂进去，否则永远差一截、直到超时                    |
 
-### 23.11.5 可启动 OTA：写 `ota_0` + `otadata`，复位后从新槽启动（2026-11-15）
+### 23.11.5 可启动 OTA 与 A/B 轮换（2026-11-15/16）
 
-把分区表换成 `factory` / `ota_0` / `otadata`（`gen_esp32part.py` 生成、随 flash 脚本烧到
-`0x8000`）后，同一条下载路径改为写**可启动槽**，收工前写 otadata 并复位：
+把分区表换成 `factory` / `ota_0` / `ota_1` / `otadata`（`gen_esp32part.py` 生成、随 flash
+脚本烧到 `0x8000`；初版只有单槽，A/B 见本节末）后，同一条下载路径改为写**非活动槽**，
+收工前写 otadata 并复位：
 
 ```text
 ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
@@ -1594,14 +1595,15 @@ ch23: resetting; bootloader should boot ota_0
 I (176) boot: Loaded app from partition at offset 0x190000
 ```
 
-判据不是"写成功"，而是 bootloader 复位后**从 `0x190000` 启动**。otadata 条目有三个
-静默失败点：CRC 只覆盖 `ota_seq` 4 字节（初值 `0xFFFFFFFF`）、`ota_state` 的取值
-（下一段的状态机）、槽位 `(ota_seq - 1) % ota_app_count`（`seq=1` → `ota_0`）。证据：`logs/ch23-ota-rollback-ok{,-server}.log`。
+判据不是"写成功"，而是 bootloader 复位后**从新槽启动**。otadata 条目有三个静默失败点：
+CRC 只覆盖 `ota_seq` 4 字节（初值 `0xFFFFFFFF`）、`ota_state` 的取值（下一段的状态机）、
+槽位 `(ota_seq - 1) % ota_app_count`（`seq=1/3…` → `ota_0`，`seq=2/4…` → `ota_1`）。
+A/B 下新条目写进**另一个** otadata 扇区，旧的好条目保留作回滚目标。证据：`logs/ch23-ota-rollback-ok{,-server}.log`。
 
 **回滚闭环（2026-11-15 上板）**：写入方只写 `ota_state = NEW(0)`；bootloader
 （`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`）首启把 NEW 改成 `PENDING_VERIFY(1)`
 并把控制权交给应用；应用自检通过后写回 `VALID(2)`，没确认就重启则被判
-`ABORTED(4)` 并退回 factory。两次运行的证据：
+`ABORTED(4)`——单槽表下退回 factory，A/B 表下回退到**另一个槽**（见本节末）。两次运行的证据：
 
 ```text
 # 成功侧（logs/ch23-ota-rollback-ok.log）
@@ -1612,7 +1614,7 @@ ota: boot confirmed seq=1 state=PENDING_VERIFY(1) -> VALID(2)
 ota: no pending entry to confirm (sector0 seq=1 state=VALID(2))
 
 # 失败侧（logs/ch23-ota-rollback-fail.log）
-I (154) boot: Loaded app from partition at offset 0x10000
+I (154) boot: Loaded app from partition at offset 0x10000   ← 单槽表下的那次
 ota: no pending entry to confirm (sector0 seq=1 state=ABORTED(4))
 ```
 

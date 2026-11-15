@@ -101,7 +101,7 @@ python $IDF_PYTHON_ENV_PATH/bin/python $IDF_PATH/tools/idf.py --preview set-targ
 python $IDF_PYTHON_ENV_PATH/bin/python $IDF_PATH/tools/idf.py build
 ```
 
-新的 `build/flash_args` 会多一行 `0x310000 ota_data_initial.bin`（`tools/flash.sh` 原样保留，
+新的 `build/flash_args` 会多一行 `0x490000 ota_data_initial.bin`（`tools/flash.sh` 原样保留，
 只替换 `0x10000` 那行），于是每次烧录都会把 otadata 复位成空白。
 
 ## R2.4 第一段：MQTT over TLS（已上板）
@@ -201,11 +201,12 @@ ota-server: sent 16381 bytes in 6 chunk(s)
 | --------- | ---------- | ---------- |
 | `factory` | `0x10000`  | `0x180000` |
 | `ota_0`   | `0x190000` | `0x180000` |
-| `otadata` | `0x310000` | `0x2000`   |
+| `ota_1`   | `0x310000` | `0x180000` |
+| `otadata` | `0x490000` | `0x2000`   |
 
-`ota.zig` 现在优先找 `ota_0`：找到就把镜像体写进去（回读校验同前），然后写一条
-otadata 记录并调用 ROM `software_reset`（`0x2f800094`）。bootloader 复位后按 otadata
-选槽，从 `0x190000` 启动。
+`ota.zig` 读 otadata 选出当前活动槽，写**另一个**槽（回读校验同前），再把 `seq+1`
+写进**另一个** otadata 扇区，然后调用 ROM `software_reset`（`0x2f800094`）。bootloader
+复位后按 otadata 选槽——单槽表下是 `0x190000`，A/B 表下两个槽交替（见本节末）。
 
 实测（一次启动内完成升级并复位启动）：
 
@@ -293,8 +294,8 @@ I (179) boot: Loaded app from partition at offset 0x10000        ← 仍启动 f
 ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295))
 ```
 
-复位后用 esptool 读 `0x310000` 的 32 字节：**全是 `0xFF`**——otadata 一个字节都没被写过，
-所以 bootloader 继续选 factory。`ota_0` 里留着 3 个扇区的半截镜像，但它没有被任何条目
+复位后用 esptool 读 otadata 的 32 字节（**旧表**在 `0x310000`，A/B 表在 `0x490000`）：
+**全是 `0xFF`**——一个字节都没被写过，所以 bootloader 继续选 factory。`ota_0` 里留着 3 个扇区的半截镜像，但它没有被任何条目
 指向，永远不会被选中。证据：`logs/ch23-ota-powerloss.log`。
 
 这条性质来自顺序而不是运气：**先写镜像、回读校验，最后才写 otadata**。把 otadata 提前
