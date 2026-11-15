@@ -1112,7 +1112,9 @@ ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fil
 `asm`/`action` 与用 nowUs 的轮次几乎一致（12550/13394 vs 12580/13577），**说明 nowUs
 并没有在总线忙时变慢**——真正让几轮数字从 21 ms 漂到 34 ms 的，是主机上同时跑着
 `gen-code-site`（生成器占满 CPU）。安静环境下连续两轮是 **21.7 / 21.2 ms、3.02 / 3.09 MB/s**
-（`logs/ch21-cwnd-mcyc{,2}.log`），残差 ~6.6–7.1 ms 仍未归因。
+（`logs/ch21-cwnd-mcyc{,2}.log`）。窗口内再布 `mcycle` 检查点后（`logs/ch21-cwnd-checkpoint.log`）：
+`win_us` 13393 ≈ `action_us` 13417，说明 **`fillWindow` 里没有额外开销**，而 `tick`/`tail`/`back`
+合计只有 63 µs；剩下的 ~7.9 ms 落在与两条启动日志同段的位置，聚合计数器已无法再分。
 
 **第 2 轮优化（零拷贝组帧，已验证）**：数据段直接组进 `emac.tx_buf`（ETH 14 + IPv4 20 +
 TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），两次整帧拷贝一起消失。

@@ -211,9 +211,19 @@ ch21: PROBE-DONE unaligned_u32=ok value=0xdeadbeef
 **测量纪律**：之前那些 23–34 ms 的轮次是与 `gen-code-site.mjs` 并行跑出来的（生成器占满
 CPU），**已被污染**，不能当作回归。任何优化结论都要在安静环境下连跑两轮。
 
-残差：21.2–21.7 ms 减去（`action` 13.4 + `handle` 0.9 + `poll` 0.3–0.6）仍有 **~6.6–7.1 ms
-未归因**；下一层在窗口内布 `mcycle` 检查点（首段发出 → 每次 `fillWindow` 前后 → `poll` 前后
-→ `handle` 前后），把残差切到具体区间。
+窗口内的检查点（`../logs/ch21-cwnd-checkpoint.log`）：
+
+```text
+ch21: cyc total_cyc=1711834 body_us=21397 tick_us=42 win_us=13393 tail_us=18 back_us=3
+```
+
+`win_us`(13393) ≈ `action_us`(13417) → **`fillWindow` 里没有任何 `sendAction` 之外的开销**；
+之前那个"7.5 ms 在 fillWindow 里"是桶从 `data_started` 置位就开始计、把 `tcp: state=` 与
+`ch21: data start` 两条日志（~11 ms UART）算进去造成的假象。`tick`/`tail`/`back` 合计
+**63 µs**，每轮记账可忽略。
+
+剩下 ~7.9 ms 落在 body 里还包含那两条日志的那段——聚合计数器已经区分不开，下次要改成
+**打印少数几轮的逐轮明细**（不是一条聚合），才能看清分布。
 
 ## 三个会让人误判成“代码坏了”的环境坑
 

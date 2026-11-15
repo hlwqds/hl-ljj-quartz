@@ -68,8 +68,13 @@ const Stats = struct {
     rx_verify_cyc: u64 = 0, // 其中：IPv4/TCP 解析 + 校验和验证
     rx_state_cyc: u64 = 0, // 其中：conn.onSegment + snd.onAck + cwnd.onAck + record
     loops: u32 = 0,
-    /// 主循环体的总周期数（mcycle 差值，自由运行、无 MMIO）——用来把 elapsed 的账闭合。
+    /// 主循环体的总周期数（mcycle 差值，自由运行、无 MMIO）。
     cyc_total: u64 = 0,
+    /// 窗口内（首段发出 → 完成）的分段：tick / fillWindow / 尾部检查 / 回环
+    tick_cyc: u64 = 0,
+    win_cyc: u64 = 0,
+    tail_cyc: u64 = 0,
+    back_cyc: u64 = 0,
 };
 
 /// 读 `mcycle` 低 32 位。CSR 读，**不走 APB 总线**——DMA 忙时也不会被拖慢，
@@ -427,8 +432,12 @@ pub export fn main() noreturn {
 
     var frame: [1600]u8 = undefined;
     const start_us = hw.nowUs();
+    var prev_end: u32 = 0;
+    var prev_in_window = false;
     while (true) {
         const cyc0 = cycNow();
+        // 回环：上一轮 handle 结束 → 本轮循环体开始
+        if (prev_end != 0 and prev_in_window) stats.back_cyc += cyc0 -% prev_end;
         const now_us = hw.nowUs();
 
         if (host_mac != null and !syn_sent) {
@@ -444,6 +453,7 @@ pub export fn main() noreturn {
             record(.rto, tick.seq);
         }
         sendAction(tick);
+        const c1 = cycNow();
 
         // 状态迁移先打印：这行 UART 只有 ~25 B，但仍必须排在计时窗口之前。
         if (conn.state != last_state) {
@@ -464,7 +474,9 @@ pub export fn main() noreturn {
         }
 
         if (data_started and !fin_sent) {
+            const f0 = cycNow();
             _ = fillWindow(now_us);
+            stats.win_cyc += cycNow() -% f0;
             if (snd.done() and conn.allAcked()) {
                 fin_sent = true;
                 const elapsed = hw.elapsedUs(first_send_us);
@@ -486,17 +498,18 @@ pub export fn main() noreturn {
                     cycToUs(stats.asm_cyc),  cycToUs(stats.action_cyc), cycToUs(stats.handle_cyc),
                     cycToUs(stats.rx_verify_cyc), cycToUs(stats.rx_state_cyc),
                 });
-                log.line("ch21: cyc total_cyc={d} body_us={d}", .{
-                    stats.cyc_total, cycToUs(stats.cyc_total),
-                });
-                log.line("ch21: cyc total_cyc={d} body_us={d}", .{
-                    stats.cyc_total, stats.cyc_total / 80,
+                log.line("ch21: cyc total_cyc={d} body_us={d} tick_us={d} win_us={d} tail_us={d} back_us={d}", .{
+                    stats.cyc_total,    cycToUs(stats.cyc_total), cycToUs(stats.tick_cyc),
+                    cycToUs(stats.win_cyc), cycToUs(stats.tail_cyc), cycToUs(stats.back_cyc),
                 });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));
                 log.raw("ch21: FIN sent (no 2MSL wait in this lab)\n");
             }
         }
+
+        const c2 = cycNow();
+        if (data_started) stats.tick_cyc += c1 -% cyc0;
 
         // 收完 FIN 的 ACK 就收工：本章不验 2MSL。
         if (fin_sent and (conn.state == .time_wait or conn.state == .closed or conn.state == .fin_wait_2)) {
@@ -512,6 +525,8 @@ pub export fn main() noreturn {
         }
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
+        const c3 = cycNow();
+        if (data_started) stats.tail_cyc += c3 -% c2;
         stats.loops += 1;
         stats.cyc_total += cycNow() -% cyc0;
         // 注：曾试过在这里再包一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加后
@@ -527,6 +542,8 @@ pub export fn main() noreturn {
         if (r) |len| {
             if (len <= frame.len) handleFrame(frame[0..len], now_us);
         } else stats.poll_idle += 1;
+        prev_end = cycNow();
+        prev_in_window = data_started and !fin_sent;
         if (!syn_sent) sendArpRequest();
     }
 }
