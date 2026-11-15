@@ -90,8 +90,10 @@ mqtt: SUBACK id=1 granted0=0
 mqtt: PUBLISH qos1 id=7 queued 22 bytes
 mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board
 mqtt: PUBACK id=7
+mqtt: PINGREQ queued
+mqtt: PINGRESP received
 mqtt: DISCONNECT queued
-ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending=0 all_acked=true
+ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/pingreq/pingresp/disconnect) pending=0 all_acked=true
 
 # 桩侧（logs/ch23-mqtt-stub.log）
 mqtt-stub: CONNECT client_id='s31-ch23'
@@ -99,8 +101,13 @@ mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
 mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
 mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
 mqtt-stub: PUBACK id=7
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
 mqtt-stub: DISCONNECT
 ```
+
+**保活路径**也走了一遍：板侧 `PINGREQ`（0xC0 0x00）→ 桩侧 `PINGRESP`（0xD0 0x00）
+→ 板侧收到后才发 DISCONNECT，两端日志都记到了这一对包。
 
 **双向**都验证了：板侧订阅 `s31/cmd` 收到 SUBACK（`granted0=0`），桩侧主动下推的
 `PUBLISH s31/cmd/hello-board` 被板侧用 `mqtt.decodePublish` 解出 topic 与载荷；

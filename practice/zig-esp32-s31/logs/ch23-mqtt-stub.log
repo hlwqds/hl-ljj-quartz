@@ -5,4 +5,6 @@ mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
 mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
 mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
 mqtt-stub: PUBACK id=7
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
 mqtt-stub: DISCONNECT

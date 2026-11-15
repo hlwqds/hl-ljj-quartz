@@ -95,6 +95,10 @@ def main() -> int:
                 # QoS1：回 PUBACK（0x40, len=2, id）
                 s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
                 print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
+            elif ptype == 12:  # PINGREQ
+                print("mqtt-stub: PINGREQ", flush=True)
+                s.sendall(b"\xD0\x00")  # PINGRESP
+                print("mqtt-stub: PINGRESP", flush=True)
             elif ptype == 14:  # DISCONNECT
                 print("mqtt-stub: DISCONNECT", flush=True)
                 break

@@ -90,8 +90,10 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH qos1 id=7 queued 22 bytes</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBACK id=7</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGRESP received</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: DISCONNECT queued</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending=0 all_acked=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/pingreq/pingresp/disconnect) pending=0 all_acked=true</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 桩侧（logs/ch23-mqtt-stub.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: CONNECT client_id='s31-ch23'</span></span>
@@ -99,8 +101,13 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBACK id=7</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PINGREQ</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PINGRESP</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: DISCONNECT</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**保活路径**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">也走了一遍：板侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PINGREQ`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（0xC0 0x00）→ 桩侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PINGRESP`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（0xD0 0x00）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">→ 板侧收到后才发 DISCONNECT，两端日志都记到了这一对包。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**双向**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">都验证了：板侧订阅 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`s31/cmd`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 收到 SUBACK（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`granted0=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），桩侧主动下推的</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBLISH s31/cmd/hello-board`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 被板侧用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mqtt.decodePublish`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 解出 topic 与载荷；</span></span>

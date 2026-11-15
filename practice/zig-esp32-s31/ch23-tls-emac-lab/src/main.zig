@@ -324,6 +324,17 @@ fn feedTlsRecords() void {
                     } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
                 }
             }
+            if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 13) {
+                log.raw("mqtt: PINGRESP received\n");
+                var dis2: [2]u8 = .{ 0xE0, 0x00 };
+                var drec: [32]u8 = undefined;
+                if (tls_client.sealApplication(&drec, 23, &dis2)) |dm| {
+                    _ = tbl.socks[cfd].send(drec[0..dm]);
+                    log.raw("mqtt: DISCONNECT queued\n");
+                    mqtt_disconnect_pending = true;
+                    mqtt_disconnect_at_us = hw.nowUs();
+                } else |e| log.line("mqtt: seal disconnect {s}", .{@errorName(e)});
+            }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 3) {
                 if (mqtt.decodePublish(tls_scratch[0..tls_client.last_payload_len])) |msg| {
                     log.line("mqtt: downstream PUBLISH topic={s} payload={s}", .{ msg.topic, msg.payload });
@@ -333,17 +344,14 @@ fn feedTlsRecords() void {
                 // PUBACK：0x40, len=2, packet id（大端）
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
                 log.line("mqtt: PUBACK id={d}", .{pid});
-                var dis: [2]u8 = .{ 0xE0, 0x00 }; // DISCONNECT
-                var rec: [32]u8 = undefined;
-                if (tls_client.sealApplication(&rec, 23, &dis)) |m| {
-                    _ = tbl.socks[cfd].send(rec[0..m]);
-                    log.raw("mqtt: DISCONNECT queued\n");
-                } else |e| log.line("mqtt: seal disconnect {s}", .{@errorName(e)});
-                // 只入队还不够：帧是在主循环的 fillWindow 里发的，立刻 halt 会让
-                // DISCONNECT 留在 socket 发送缓冲里（对端根本读不到）。置位后让循环
-                // 把待发字节排空再收工。
-                mqtt_disconnect_pending = true;
-                mqtt_disconnect_at_us = hw.nowUs();
+                // 保活路径：PINGREQ(0xC0 0x00) → PINGRESP(0xD0 0x00)
+                var ping: [2]u8 = .{ 0xC0, 0x00 };
+                var prec: [32]u8 = undefined;
+                if (tls_client.sealApplication(&prec, 23, &ping)) |pm| {
+                    _ = tbl.socks[cfd].send(prec[0..pm]);
+                    log.raw("mqtt: PINGREQ queued\n");
+                } else |e| log.line("mqtt: seal pingreq {s}", .{@errorName(e)});
+                // DISCONNECT 延后到收到 PINGRESP 之后（见 nibble==13 分支）。
             }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
                 log.line("mqtt: CONNACK session_present={} return_code={d}", .{
@@ -713,7 +721,7 @@ pub export fn main() noreturn {
         // 给 DISCONNECT 一个固定的发送窗口：`txPending()` 要等对端 ACK 才归零，
         // 而 stub 读到 DISCONNECT 就退出，ACK 是否被我们处理取决于时序。
         if (mqtt_disconnect_pending and hw.elapsedUs(mqtt_disconnect_at_us) > 1_000_000) {
-            log.line("ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending={d} all_acked={}", .{
+            log.line("ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/pingreq/pingresp/disconnect) pending={d} all_acked={}", .{
                 tbl.socks[cfd].txPending(), conn.allAcked(),
             });
             hw.halt();
