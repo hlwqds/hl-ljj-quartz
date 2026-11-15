@@ -37,8 +37,10 @@ tags: [zig, esp32-s31, riscv, tcp, congestion-control, aimd, bdp, series]
 >    文中所有 `字节/tick`、`段/RTT`、曲线采样都标注为 **仿真数值（非真链路）**；
 > 2. **真链路实测**（2026-11-15，`practice/zig-esp32-s31/ch21-cwnd-emac-lab`）：
 >    同一份控制律接到 ch17 的 EMAC 与 ch20 的 `tcp.Conn`（多段在途）上，板侧发
->    64 KiB、主机逐字节校验。实测 `cwnd` 1 → 45 MSS、`srtt` 3.1 ms、吞吐
->    1.87 MB/s（板侧计时），日志 `logs/ch21-cwnd.log` 与 `logs/ch21-cwnd-host.log`。
+>    64 KiB、主机逐字节校验。**当前**（IW=10 起步、零拷贝组帧、4 字节图案、校验和展开 4×）：
+>    板侧 10.4 ms → **6.26–6.32 MB/s**、主机 3.3–4.2 ms（15.7–20.0 MB/s）、`cwnd` ~36 MSS，
+>    日志 `logs/ch21-cwnd-ck4{,b}.log`。**优化前**是 35.7 ms / 1.87 MB/s、`cwnd` 1 → 45 MSS、
+>    `srtt` 3.1 ms（`logs/ch21-cwnd-cost.log`、`logs/ch21-cwnd.log`）；逐轮归因见 §21.11.2。
 >    丢包恢复（第 7 条）也已实测：见 §21.11.2 末段与 `logs/ch21-cwnd-opt3-loss.log`；
 >    吞吐归因的原始计数器行在 `logs/ch21-cwnd-cost.log`。
 >
