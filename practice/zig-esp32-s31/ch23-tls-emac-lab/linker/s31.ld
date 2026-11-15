@@ -9,7 +9,8 @@
  * 段布局（三段，两段在 flash）：
  *
  *     irom 0x40000020  .flash.text     esp_app_desc_t(256B) + .text.trap + .text
- *     drom 0x40020020  .flash.rodata   .rodata/.srodata
+ *     drom 0x40030020  .flash.rodata   .rodata/.srodata（2026-11-15：text 涨到 128 KiB 边界，
+ *                                      把 DROM 后移 64 KiB，text 窗口 128 → 192 KiB）
  *     sram 0x2F000000  .trap_ram       trap 入口（放 flash 会 CPU_LOCKUP_RESET）
  *                      .data           有初值可写数据（LMA == VMA）
  *                      .bss            NOBITS，_start 清零
@@ -34,8 +35,8 @@ ENTRY(_start)
 
 MEMORY
 {
-    irom (rx)  : ORIGIN = 0x40000020, LENGTH = 0x3F000
-    drom (r)   : ORIGIN = 0x40020020, LENGTH = 0x3F000
+    irom (rx)  : ORIGIN = 0x40000020, LENGTH = 0x30000
+    drom (r)   : ORIGIN = 0x40030020, LENGTH = 0x2F000
     sram (rwx) : ORIGIN = 0x2F000000, LENGTH = 0x7AFC0
 }
 
@@ -145,4 +146,7 @@ SECTIONS
     PROVIDE(esp_rom_spiflash_erase_sector = 0x2f800160);
     PROVIDE(esp_rom_spiflash_write = 0x2f800168);
     PROVIDE(esp_rom_spiflash_read = 0x2f80016c);
+    /* otadata 的 CRC 与升级后的复位，出处同上（rom.ld 的 crc32_le / software_reset）。 */
+    PROVIDE(esp_rom_crc32_le = 0x2f800784);
+    PROVIDE(software_reset = 0x2f800094);
 }

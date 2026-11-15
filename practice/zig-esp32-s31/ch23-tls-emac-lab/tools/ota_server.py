@@ -30,11 +30,16 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=4433)
     ap.add_argument("--bytes", type=int, default=16384)
+    ap.add_argument("--file", help="serve this file instead of the synthetic payload")
     args = ap.parse_args()
 
-    body = payload(args.bytes)
+    if args.file:
+        body = Path(args.file).read_bytes()
+    else:
+        body = payload(args.bytes)
     digest = hashlib.sha256(body).hexdigest()
-    print(f"ota-server: payload {len(body)} bytes sha256={digest}", flush=True)
+    src = args.file or f"synthetic {args.bytes} B"
+    print(f"ota-server: payload {len(body)} bytes ({src}) sha256={digest}", flush=True)
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3

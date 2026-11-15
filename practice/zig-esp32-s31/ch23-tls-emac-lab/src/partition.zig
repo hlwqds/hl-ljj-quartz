@@ -48,8 +48,12 @@ pub const Entry = struct {
     label: [16]u8,
     flags: u32,
 
-    /// 标签是 NUL 结尾的定长字段；返回值指向本条目内部的字节。
-    pub fn labelSlice(self: Entry) []const u8 {
+    /// 标签是 NUL 结尾的定长字段；返回值指向**调用方**条目内部的字节。
+    ///
+    /// 必须收 `*const Entry`：写成按值参数时 `self.label` 是参数副本，
+    /// 返回的切片在函数返回后就悬空了（ch09 的写法靠栈布局碰巧能用；
+    /// 本 lab 里表现为标签打印成乱码、`find("ota_0")` 永远失败）。
+    pub fn labelSlice(self: *const Entry) []const u8 {
         var n: usize = 0;
         while (n < self.label.len and self.label[n] != 0) : (n += 1) {}
         return self.label[0..n];
@@ -102,8 +106,8 @@ pub fn load() flash.Error!void {
 
 /// 按标签查找。返回副本：调用方拿到的条目与全局表解耦。
 pub fn find(label: []const u8) ?Entry {
-    for (table[0..count]) |e| {
-        if (std.mem.eql(u8, e.labelSlice(), label)) return e;
+    for (table[0..count]) |*e| {
+        if (std.mem.eql(u8, e.labelSlice(), label)) return e.*;
     }
     return null;
 }

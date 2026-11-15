@@ -37,6 +37,8 @@ const rng = @import("rng.zig");
 const tls = @import("tls_client.zig");
 const mqtt = @import("mqtt.zig");
 const ota = @import("ota.zig");
+extern fn software_reset() void;
+extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");
 const random = @import("random.zig");
 const build_options = @import("build_options");
@@ -323,10 +325,17 @@ fn feedTlsRecords() void {
                     log.line("ota: feed {s}", .{@errorName(e)});
                     hw.halt();
                 }) |res| {
-                    log.line("ch23: ota complete match={} bytes={d} sectors={d} base=0x{x}", .{
-                        res.match, res.received, res.sectors, res.base,
+                    log.line("ch23: ota complete match={} bootable={} bytes={d} sectors={d} base=0x{x}", .{
+                        res.match, res.bootable, res.received, res.sectors, res.base,
                     });
                     if (res.match) log.raw("ch23: readback verified (sha256 of flash == sha256 of stream)\n");
+                    if (res.bootable) {
+                        log.raw("ch23: resetting; bootloader should boot ota_0\n");
+                        // 复位前留一点时间让 UART 把最后几行发完，否则日志会在
+                        // "bootable=true" 处被截断（实测发生过）。
+                        esp_rom_delay_us(100_000);
+                        software_reset();
+                    }
                     hw.halt();
                 }
             }
@@ -837,7 +846,9 @@ pub export fn main() noreturn {
             hw.halt();
         }
 
-        if (hw.elapsedUs(start_us) > 60_000_000) {
+        // OTA 传输受 rx_cap=256 的窗口限制（161 KB ≈ 630 个窗口），给足时间。
+        const session_budget_us: u64 = if (build_options.ota) 240_000_000 else 60_000_000;
+        if (hw.elapsedUs(start_us) > session_budget_us) {
             log.line("ch23: timeout tcp={s} tls={s} ch={} fin={} http={} rx_app={d}", .{
                 conn.state.name(), @tagName(tls_client.phase), ch_sent, fin_sent, http_sent, rx_app_len,
             });

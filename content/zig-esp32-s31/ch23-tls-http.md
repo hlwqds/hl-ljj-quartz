@@ -1580,10 +1580,29 @@ ota: sha256 readback=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e5
 | `Content-Length` 必给           | 没有它板侧不知道"收完"，回读也无从截断（补齐的 `0xFF` 不能进哈希）                    |
 | 头部与 body 可能同处一条 record | 落在头部缓冲里的那段 body 必须立刻喂进去，否则永远差一截、直到超时                    |
 
-**边界**：写的是分区表外的无主 flash（紧接 `factory` 结束的 `0x187000`），不是第二个 app
-分区。可启动的 OTA 还差第二 app 分区、`otadata`、bootloader 选分区与镜像头/回滚。
+### 23.11.5 可启动 OTA：写 `ota_0` + `otadata`，复位后从新槽启动（2026-11-15）
 
-### 23.11.5 为什么现在不做“半个握手”
+把分区表换成 `factory` / `ota_0` / `otadata`（`gen_esp32part.py` 生成、随 flash 脚本烧到
+`0x8000`）后，同一条下载路径改为写**可启动槽**，收工前写 otadata 并复位：
+
+```text
+ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
+ota: wrote 216256 bytes in 53 sector(s) at 0x190000
+ota: sha256 stream=33f994c9… readback=33f994c9… match=true
+ota: otadata seq=1 state=VALID(1) crc=0x4743989a readback=true
+ch23: resetting; bootloader should boot ota_0
+I (176) boot: Loaded app from partition at offset 0x190000
+```
+
+判据不是"写成功"，而是 bootloader 复位后**从 `0x190000` 启动**。otadata 条目有三个
+静默失败点：CRC 只覆盖 `ota_seq` 4 字节（初值 `0xFFFFFFFF`）、`ota_state` 必须是
+`ESP_OTA_IMG_VALID`(1)（`PENDING_VERIFY` 在开启回滚时会被判 ABORTED）、槽位
+`(ota_seq - 1) % ota_app_count`（`seq=1` → `ota_0`）。证据：`logs/ch23-ota-boot{,-server}.log`。
+
+**边界**：回滚（自检失败切回旧槽）、镜像签名、`ota_1` 的 A/B 轮换、断电安全仍未做；
+镜像体是未签名的本工程 `app.bin`，bootloader 的 secure boot 也未启用。
+
+### 23.11.6 为什么现在不做“半个握手”
 
 可以做——把 ClientHello 硬编码成字节数组，发出去，等 ServerHello。但：
 

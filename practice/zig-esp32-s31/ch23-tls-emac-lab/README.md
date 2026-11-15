@@ -121,8 +121,8 @@ mqtt-stub: DISCONNECT
 ## OTA 落盘：下载 → 写 flash → 回读校验（已上板）
 
 `-Dota=true` 把 HTTP 请求换成 `GET /firmware.bin`，响应体不再只打印，而是写进 flash
-并回读比对。板子的分区表（`idf-bootstrap` 烧的那份）只有 `nvs` / `phy_init` / `factory`，
-**没有 storage**，所以落盘区是**从活表推出来的**：
+并回读比对。**没有 `ota_0` 分区时**（旧 `single-app-large` 表）落盘区从活表推出来，
+写的是表外无主 flash；有 `ota_0` 时走下一节的可启动路径。下表是旧表下的 scratch 分支：
 
 ```text
 ota: table[0] nvs off=0x9000 size=0x6000
@@ -157,11 +157,54 @@ ota-server: sent 16381 bytes in 6 chunk(s)
 | `Content-Length` 必给             | 板侧按它判断"收完"，也按它截断回读哈希                                                      |
 | 攒满 4 KiB 再擦+写                | 每来一条 record 就擦一次会把 flash 寿命和吞吐一起烧掉                                       |
 
-### 这不是可启动的 OTA
+## 可启动 OTA：写 ota_0 + otadata，复位后从新槽启动（已上板）
 
-写的是**表外无主 flash**（`0x187000`，紧接 `factory` 结束），不是第二个 app 分区。
-要做真 OTA 还差：第二个 app 分区 + `otadata` + bootloader 按 otadata 选分区 +
-镜像头/校验与回滚。本切片证明的是下载、落盘、回读校验这三步本身。
+`idf-bootstrap/partitions.csv` 换成带 OTA 的布局（由 `gen_esp32part.py` 生成
+`partition-table.bin`，随 `tools/flash.sh` 烧到 `0x8000`）：
+
+| 分区      | 偏移       | 大小       |
+| --------- | ---------- | ---------- |
+| `factory` | `0x10000`  | `0x180000` |
+| `ota_0`   | `0x190000` | `0x180000` |
+| `otadata` | `0x310000` | `0x2000`   |
+
+`ota.zig` 现在优先找 `ota_0`：找到就把镜像体写进去（回读校验同前），然后写一条
+otadata 记录并调用 ROM `software_reset`（`0x2f800094`）。bootloader 复位后按 otadata
+选槽，从 `0x190000` 启动。
+
+实测（一次启动内完成升级并复位启动）：
+
+```text
+I (155) boot: Loaded app from partition at offset 0x10000          ← 升级前：factory
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
+ota: response header 98 bytes content_length=216256
+ota: wrote 216256 bytes in 53 sector(s) at 0x190000
+ota: sha256 stream=33f994c9d19c26cd13bab61cd4d75fbddcc29461488e8396f3c5f5ee9d42cd2f
+ota: sha256 readback=33f994c9d19c26cd13bab61cd4d75fbddcc29461488e8396f3c5f5ee9d42cd2f match=true
+ota: otadata seq=1 state=VALID(1) crc=0x4743989a readback=true
+ch23: resetting; bootloader should boot ota_0
+I (176) boot: Loaded app from partition at offset 0x190000         ← 复位后：ota_0
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+```
+
+载荷是**本工程自己的 `app.bin`**（216256 B），服务端日志里同一摘要（`33f994c9…`）逐字一致。
+关键判据是最后那行 `Loaded app from partition at offset 0x190000`：不是"写成功"，
+而是 bootloader **真的从新槽启动**。证据：`logs/ch23-ota-boot{,-server}.log`。
+
+otadata 条目（IDF `esp_ota_select_entry_t`，32 B）三个容易**静默失败**的点：
+
+| 点           | 正确值                                             | 写错的后果                                                     |
+| ------------ | -------------------------------------------------- | -------------------------------------------------------------- |
+| CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`         | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                |
+| `ota_state`  | `ESP_OTA_IMG_VALID`(1)                             | 写 `PENDING_VERIFY`(0) 在开启回滚时会被改成 ABORTED → 条目作废 |
+| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0` | `seq=2` 会指向空的 `ota_1` → 启动失败                          |
+
+### 边界：回滚、签名与 A/B 仍未做
+
+现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata` → 复位后从新槽启动。
+**没有**做：`PENDING_VERIFY` + 回滚（启动后自检失败要能切回旧槽）、镜像签名校验、
+`ota_1` 的 A/B 轮换、断电安全（擦写中途掉电的恢复）。这些都不在本 lab 的判据里。
 
 ## 保活超时 → 自动重连（已上板）
 
