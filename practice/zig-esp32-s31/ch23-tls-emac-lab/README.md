@@ -86,15 +86,21 @@ zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Dmqtt=true
 tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
 tls: app data 4 bytes first=20 2
 mqtt: CONNACK session_present=false return_code=0
-mqtt: PUBLISH queued 20 bytes
+mqtt: PUBLISH qos1 id=7 queued 22 bytes
+tls: app data 4 bytes first=40 2
+mqtt: PUBACK id=7
+mqtt: DISCONNECT queued
+ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect)
 
 # 桩侧（logs/ch23-mqtt-stub.log）
 mqtt-stub: CONNECT client_id='s31-ch23'
-mqtt-stub: PUBLISH topic='s31/status' payload=b'online'
+mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=7
 ```
 
-两侧逐字对上：板侧 `return_code=0` 与桩侧发出的 CONNACK 一致，PUBLISH 的 topic/载荷
-在桩侧可见。这证明 TLS 记录层承载的不只是 HTTP，应用层可替换。
+两侧在**三处**逐字对上：CONNACK 的 `return_code=0`、QoS1 的 **packet id=7**、
+PUBLISH 的 topic 与载荷。板侧发出 DISCONNECT 后 halt；桩侧未打 DISCONNECT
+（它读到 PUBACK 后仍阻塞在下次读，测试随即结束）——这一点如实记录，不当作已验证。
 
 ## 信任两种模式（都已上板）
 

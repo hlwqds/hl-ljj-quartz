@@ -303,18 +303,32 @@ fn feedTlsRecords() void {
             log.line("tls: app data {d} bytes first={x} {x}", .{
                 tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
             });
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
+                // PUBACK：0x40, len=2, packet id（大端）
+                const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
+                log.line("mqtt: PUBACK id={d}", .{pid});
+                var dis: [2]u8 = .{ 0xE0, 0x00 }; // DISCONNECT
+                var rec: [32]u8 = undefined;
+                if (tls_client.sealApplication(&rec, 23, &dis)) |m| {
+                    _ = tbl.socks[cfd].send(rec[0..m]);
+                    log.raw("mqtt: DISCONNECT queued\n");
+                } else |e| log.line("mqtt: seal disconnect {s}", .{@errorName(e)});
+                log.raw("ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect)\n");
+                hw.halt();
+            }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 2) {
                 log.line("mqtt: CONNACK session_present={} return_code={d}", .{
                     (tls_scratch[2] & 1) != 0, tls_scratch[3],
                 });
-                // 再发一条 PUBLISH（QoS0），然后收工。
+                _ = tls_scratch;
+                // 再发一条 PUBLISH（QoS1，带 packet id），等 PUBACK。
                 var pubbuf: [128]u8 = undefined;
-                const n = mqtt.encodePublish(&pubbuf, "s31/status", "online", 0, 0, false, false) catch 0;
+                const n = mqtt.encodePublish(&pubbuf, "s31/status", "online", 1, 7, false, false) catch 0;
                 if (n > 0) {
                     var rec: [160]u8 = undefined;
                     if (tls_client.sealApplication(&rec, 23, pubbuf[0..n])) |m2| {
                         _ = tbl.socks[cfd].send(rec[0..m2]);
-                        log.line("mqtt: PUBLISH queued {d} bytes", .{n});
+                        log.line("mqtt: PUBLISH qos1 id=7 queued {d} bytes", .{n});
                     } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
                 }
             }

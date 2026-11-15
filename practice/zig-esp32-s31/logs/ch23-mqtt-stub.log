@@ -1,4 +1,5 @@
 mqtt-stub: listening 8883 (tls1.3)
 mqtt-stub: tls established
 mqtt-stub: CONNECT client_id='s31-ch23'
-mqtt-stub: PUBLISH topic='s31/status' payload=b'online'
+mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=7

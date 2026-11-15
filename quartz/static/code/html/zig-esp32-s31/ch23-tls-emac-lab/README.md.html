@@ -86,15 +86,21 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 4 bytes first=20 2</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: CONNACK session_present=false return_code=0</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH queued 20 bytes</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH qos1 id=7 queued 22 bytes</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 4 bytes first=40 2</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBACK id=7</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: DISCONNECT queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect)</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 桩侧（logs/ch23-mqtt-stub.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: CONNECT client_id='s31-ch23'</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH topic='s31/status' payload=b'online'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBACK id=7</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两侧逐字对上：板侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`return_code=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与桩侧发出的 CONNACK 一致，PUBLISH 的 topic/载荷</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">在桩侧可见。这证明 TLS 记录层承载的不只是 HTTP，应用层可替换。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两侧在</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**三处**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">逐字对上：CONNACK 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`return_code=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、QoS1 的 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**packet id=7**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH 的 topic 与载荷。板侧发出 DISCONNECT 后 halt；桩侧未打 DISCONNECT</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（它读到 PUBACK 后仍阻塞在下次读，测试随即结束）——这一点如实记录，不当作已验证。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 信任两种模式（都已上板）</span></span>
 <span class="line"></span>

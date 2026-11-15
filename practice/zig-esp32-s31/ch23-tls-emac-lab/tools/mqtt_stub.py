@@ -69,12 +69,20 @@ def main() -> int:
                 cid = body[12:12 + client_id_len].decode(errors="replace")
                 print(f"mqtt-stub: CONNECT client_id={cid!r}", flush=True)
                 s.sendall(b"\x20\x02\x00\x00")  # CONNACK: session_present=0, accepted
-            elif ptype == 3:  # PUBLISH (QoS0)
+            elif ptype == 3:  # PUBLISH
+                qos = (hdr >> 1) & 0x3
                 tlen = struct.unpack(">H", body[0:2])[0]
                 topic = body[2:2 + tlen].decode(errors="replace")
-                payload = body[2 + tlen:]
-                print(f"mqtt-stub: PUBLISH topic={topic!r} payload={payload!r}", flush=True)
-                break
+                if qos == 0:
+                    payload = body[2 + tlen:]
+                    print(f"mqtt-stub: PUBLISH qos0 topic={topic!r} payload={payload!r}", flush=True)
+                    continue
+                packet_id = struct.unpack(">H", body[2 + tlen:4 + tlen])[0]
+                payload = body[4 + tlen:]
+                print(f"mqtt-stub: PUBLISH qos{qos} id={packet_id} topic={topic!r} payload={payload!r}", flush=True)
+                # QoS1：回 PUBACK（0x40, len=2, id）
+                s.sendall(b"\x40\x02" + struct.pack(">H", packet_id))
+                print(f"mqtt-stub: PUBACK id={packet_id}", flush=True)
             elif ptype == 14:  # DISCONNECT
                 print("mqtt-stub: DISCONNECT", flush=True)
                 break
