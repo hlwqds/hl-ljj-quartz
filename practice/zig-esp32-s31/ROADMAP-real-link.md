@@ -281,7 +281,7 @@ socket 永远进不了 `established`，而现象像“握手没收到”——�
 | R2.3a | 熵源接缝 `random.Reader`（函数指针 + `secure` 标志）+ ClientHello 编码 | ✅ 固件 `4f6f1ee`（接缝改为只留接口，确定性流移进测试）、`02d7ad0`；net-tls-http 44 项                                                                                                                                                                                                         |
 | R2.3b | **硬件熵源** LP TRNG                                                   | ✅ 板级 `rng.zig`：地址/序列取自本机 IDF（`DR_REG_TRNG_BASE=0x20814000`、数据 `+0x48`、`LP_PERICLKRST.rng_ctrl@0x2071003c`）；板上冒烟 `rng: distinct=1`（`logs/rng-smoke.log`）                                                                                                               |
 | R2.3c | 握手驱动（客户端状态机 + 密钥切换）                                    | ✅ 组件侧完成（固件 `e90e272`、`79f3f84`，net-tls-http 56 项）：脚本服务端跑完整链、Finished 真验、established 后用 `server_ap` 解应用数据、错误可分辨（`BadFinished`/`RecordAuthFailed`/`ServerAlert`）。**信任边界**：`trust_cert_der` 是 PIN 语义（用钉住的证书验 CV），不做链信任/域名匹配 |
-| R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                  | 前置已补：生产 `net-sockets` 增加**客户端形状**（`State.syn_sent`、`Table.connect()`、握手期 `in_progress`、RST 回收槽位；固件 `b35c355`，38 项）。余下：lab 把 `tls_client` 接到 socket+EMAC，跑真实 TLS 往返                                                                                 |
+| R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                  | 前置齐备：socket 客户端形状（`b35c355`）+ `trust_cert_der` 的 **PIN 语义**（叶证书必须与钉住的 DER 完全一致，`CertificatePinMismatch`）。余下：lab 接线与真实 TLS 往返                                                                                                                         |
 
 **驱动必须特判的两种记录（真实服务器会发）**：`ChangeCipherSpec`(0x14)——OpenSSL 默认
 为中间盒兼容发一条哑 CCS，驱动要**静默跳过**（`tls_protect.open` 只认 0x17，必须先过滤）；
