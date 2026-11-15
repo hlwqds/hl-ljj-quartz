@@ -1,0 +1,488 @@
+//! ch23-tls-emac-lab：在真实 EMAC + TCP 链路上跑 TLS 1.3 客户端握手，再发一条 HTTP GET。
+//!
+//! 分层（与 ch22 同一套分工，方向反过来）：
+//!
+//!   - **线上真相**：`tcp.Conn`（`activeOpen` 主动握手、`snd_nxt/RTO/重传`）；
+//!   - **API 表面**：生产 `Socket`/`Table`——`Table.connect()` 进 `syn_sent`，
+//!     收到镜像过来的 SYN-ACK 变 `established`；TLS 的字节走 `Socket.send`/`recv`；
+//!   - **TLS**：`tls_client.Client` 只吃/吐字节，不碰网络；记录重组在 `tls_in`。
+//!
+//! 序号基址的方向与 ch22 相反：客户端没有入向 SYN 可学，`peer_iss` 必须取
+//! **SYN-ACK 的 seq + 1**，`local_iss` 是自己选的 `iss + 1`。错一位的表现是
+//! "第一个 TLS 字节是垃圾"，而不是握手报错。
+//!
+//! 信任边界：`trust_cert_der` 是**钉住单张证书**（PIN）。lab 默认不钉
+//! （`trust_cert_der = null`），此时只验证书自洽与 Flight 顺序 + Finished，
+//! **不判断身份**——日志会打 `tls: cert_unverified=1` 提醒这一点。
+const std = @import("std");
+const hw = @import("hw.zig");
+const log = @import("log.zig");
+const trap = @import("trap.zig");
+const regs = @import("regs.zig");
+const emac = @import("emac.zig");
+const pins = @import("pins.zig");
+const apll = @import("apll.zig");
+const phy = @import("phy.zig");
+const inet = @import("inet.zig");
+const ipv4 = @import("ipv4.zig");
+const icmp = @import("icmp.zig");
+const arp = @import("arp.zig");
+const tcp = @import("tcp.zig");
+const checksum = @import("checksum.zig");
+const data_frame = @import("frame.zig");
+const netstub = @import("netstub.zig");
+const wire = @import("wire.zig");
+const socket = @import("socket.zig");
+const rng = @import("rng.zig");
+const tls = @import("tls_client.zig");
+const random = @import("random.zig");
+const build_options = @import("build_options");
+
+const local_mac: [6]u8 = .{ 0x02, 0x00, 0x00, 0x00, 0x23, 0x01 };
+const board_ip: [4]u8 = .{ 10, 42, 0, 240 };
+const host_ip: [4]u8 = .{ 10, 42, 0, 1 };
+const host_port: u16 = 4433;
+const local_port: u16 = 40000;
+const mdio_timeout_us: u32 = 2_000;
+const dma_reset_timeout_us: u32 = 100_000;
+const iss: u32 = 0x2026_3333;
+const server_name = "ch23-stub.local";
+
+var host_mac: ?[6]u8 = null;
+var arp_logged = false;
+var conn: tcp.Conn = .{};
+var tbl: socket.Table = .{};
+var cfd: u8 = 0;
+var bases: wire.Bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
+var peer_iss_known = false;
+
+var tls_client: tls.Client = undefined;
+/// TLS 字节流：TCP 是字节流、TLS 是记录流，这一层把记录切出来。
+var tls_in: [4096]u8 = undefined;
+var tls_in_len: usize = 0;
+const tls_record_max = 16640;
+/// 解密明文缓冲（记录层用）。放 .bss，不进栈（rv32 栈只有 16 KiB）。
+var tls_scratch: [tls_record_max]u8 = undefined;
+
+var ch_sent = false;
+var fin_sent = false;
+var http_sent = false;
+var rx_app_len: usize = 0;
+var last_state: tcp.State = .closed;
+var arp_refresh_us: u64 = 0;
+
+var cwnd: u32 = 10 * tcp.MSS_ETHERNET;
+
+fn cycNow() u32 {
+    return asm volatile ("csrr %[ret], mcycle"
+        : [ret] "=r" (-> u32),
+    );
+}
+fn cycToUs(c: u64) u64 {
+    return c / 80;
+}
+
+const Stats = struct {
+    sends: u32 = 0,
+    loops: u32 = 0,
+    asm_cyc: u64 = 0,
+    tx_cyc: u64 = 0,
+    poll_cyc: u64 = 0,
+    poll_idle: u32 = 0,
+    handle_cyc: u64 = 0,
+    tls_in_bytes: usize = 0,
+    tls_records: u32 = 0,
+};
+var stats: Stats = .{};
+
+fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
+    const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
+    _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
+    stats.sends += 1;
+}
+
+fn txInPlace(len: usize) void {
+    const t0 = cycNow();
+    _ = emac.txFrame(len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
+    stats.tx_cyc += cycNow() -% t0;
+    stats.sends += 1;
+}
+
+fn socketWindow() u16 {
+    return @intCast(@min(tbl.socks[cfd].rxFree(), 65535));
+}
+
+fn sendAction(a: tcp.Action) void {
+    if (!a.send) return;
+    if (host_mac == null) return;
+
+    const hdr = tcp.Header{
+        .src_port = local_port,
+        .dst_port = host_port,
+        .seq = a.seq,
+        .ack = a.ack,
+        .flags = a.flags,
+        .window = socketWindow(),
+    };
+    const opts: tcp.Options = if (a.flags.syn) .{ .mss = tcp.MSS_ETHERNET } else .{};
+
+    if (a.payload_len > 0) {
+        var scratch: [tcp.MSS_ETHERNET * 2]u8 = undefined;
+        const s = &tbl.socks[cfd];
+        const n = s.txPeek(&scratch).n;
+        const want: usize = @intCast(a.seq -% bases.local_iss);
+        const base = s.txSeqBase();
+        if (want < base or want - base + a.payload_len > n) {
+            log.line("tx: peek miss want={d} base={d} n={d} len={d}", .{ want, base, n, a.payload_len });
+            return;
+        }
+        const at = want - base;
+        const asm_t0 = cycNow();
+        const flen = data_frame.buildDataFrame(emac.tx_buf[0..], .{ .bytes = scratch[at..][0..a.payload_len] }, .{
+            .src_mac = local_mac,
+            .dst_mac = host_mac.?,
+            .src_ip = board_ip,
+            .dst_ip = host_ip,
+            .hdr = hdr,
+            .offset = 0,
+            .payload_len = a.payload_len,
+            .total = a.payload_len,
+            .ip_id = 0x2300,
+        }) catch |e| {
+            log.line("tx: frame {s}", .{@errorName(e)});
+            return;
+        };
+        stats.asm_cyc += cycNow() -% asm_t0;
+        txInPlace(flen);
+        return;
+    }
+
+    var tseg: [tcp.MAX_HEADER]u8 = undefined;
+    const hlen = tcp.encode(hdr, opts, "", &tseg) catch return;
+    _ = checksum.fillTcp(board_ip, host_ip, tseg[0..hlen]);
+    var pkt: [data_frame.ip_len + tcp.MAX_HEADER]u8 = undefined;
+    var ih = ipv4.Header{ .total_len = @intCast(data_frame.ip_len + hlen), .id = 0x2300, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
+    const ihl = ih.write(pkt[0..data_frame.ip_len]) catch return;
+    @memcpy(pkt[ihl .. ihl + hlen], tseg[0..hlen]);
+    sendFrame(host_mac.?, 0x0800, pkt[0 .. ihl + hlen]);
+}
+
+fn sendArpRequest() void {
+    var buf: [arp.packet_len]u8 = undefined;
+    const p = (arp.Packet{ .op = arp.Op.request, .sha = local_mac, .spa = board_ip, .tpa = host_ip }).write(&buf) catch return;
+    sendFrame(.{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }, 0x0806, p);
+}
+
+fn answerArp(p: arp.Packet) void {
+    if (p.op != arp.Op.request or !inet.eql(p.tpa, board_ip)) return;
+    var buf: [arp.packet_len]u8 = undefined;
+    const r = (arp.Packet{ .op = arp.Op.reply, .sha = local_mac, .spa = board_ip, .tha = p.sha, .tpa = p.spa }).write(&buf) catch return;
+    sendFrame(p.sha, 0x0806, r);
+}
+
+/// 把 socket 的待发字节在窗口内交给 `Conn`。段由 `Conn` 分配序号。
+fn fillWindow(now_us: u64) usize {
+    var sent: usize = 0;
+    while (true) {
+        const s = &tbl.socks[cfd];
+        const pend = s.txPending();
+        if (pend == 0) break;
+        const want: usize = @intCast(conn.snd_nxt -% bases.local_iss);
+        const base = s.txSeqBase();
+        if (want < base) break;
+        const avail = pend - (want - base);
+        if (avail == 0) break;
+        const cap: usize = @intCast(@min(cwnd, conn.snd_wnd));
+        const a = conn.sendData(@min(avail, conn.mss), cap, now_us);
+        if (!a.send) break;
+        sendAction(a);
+        sent += a.payload_len;
+    }
+    return sent;
+}
+
+/// 从 socket 读走所有已收字节，追加到 TLS 字节流。
+fn drainTlsInput() void {
+    const s = &tbl.socks[cfd];
+    var buf: [256]u8 = undefined;
+    while (true) {
+        const io = s.recv(&buf);
+        if (io.err == .again) return;
+        if (io.err != .ok) return;
+        if (io.n == 0) return; // EOF
+        const n = @min(io.n, tls_in.len - tls_in_len);
+        @memcpy(tls_in[tls_in_len..][0..n], buf[0..n]);
+        tls_in_len += n;
+        stats.tls_in_bytes += n;
+        if (n < io.n) {
+            log.line("tls: in buf full (dropped {d})", .{io.n - n});
+            return;
+        }
+    }
+}
+
+/// 把字节流里的完整记录一条条交给 TLS 客户端。
+fn feedTlsRecords() void {
+    var off: usize = 0;
+    while (tls_in_len - off >= 5) {
+        const len = (@as(usize, tls_in[off + 3]) << 8) | tls_in[off + 4];
+        const total = 5 + len;
+        if (total > tls_in.len) {
+            log.line("tls: record too big len={d}", .{len});
+            off = tls_in_len;
+            break;
+        }
+        if (tls_in_len - off < total) break;
+        const ct = tls_in[off];
+        tls_client.onRecord(tls_in[off..][0..total], &tls_scratch) catch |e| {
+            log.line("tls: onRecord {s} ct={d} len={d}", .{ @errorName(e), ct, len });
+            off += total;
+            continue;
+        };
+        stats.tls_records += 1;
+        if (tls_client.phase == .established and tls_client.last_payload_type == 23 and tls_client.last_payload_len > 0) {
+            rx_app_len = tls_client.last_payload_len;
+            log.line("tls: app data {d} bytes first={x} {x}", .{
+                tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
+            });
+        }
+        off += total;
+    }
+    if (off > 0) {
+        std.mem.copyForwards(u8, tls_in[0 .. tls_in_len - off], tls_in[off..tls_in_len]);
+        tls_in_len -= off;
+    }
+}
+
+fn handleTcp(l4: []const u8, now_us: u64) void {
+    const seg = tcp.parse(l4) catch return;
+    if (seg.hdr.src_port != host_port or seg.hdr.dst_port != local_port) return;
+
+    if (seg.hdr.flags.syn and seg.hdr.flags.ack and !peer_iss_known) {
+        // 客户端的方向：peer_iss 只能从 SYN-ACK 学，且要 +1（SYN 占了一个序号）。
+        bases.peer_iss = seg.hdr.seq +% 1;
+        peer_iss_known = true;
+        const rs = wire.fromTcp(seg, bases);
+        tbl.deliver(cfd, rs); // syn_sent -> established
+        log.line("tcp: established peer_iss=0x{x:0>8}", .{bases.peer_iss});
+    } else if (peer_iss_known) {
+        const rs = wire.fromTcp(seg, bases);
+        // 只镜像按序段（socket 层不看 seq，重传段会重复入账）。
+        const want: u32 = @intCast(tbl.socks[cfd].rcv_nxt);
+        if (seg.payload.len == 0 or rs.seq == want) {
+            tbl.deliver(cfd, rs);
+        }
+    }
+
+    const a = conn.onSegment(seg, now_us);
+    sendAction(a);
+}
+
+fn handleIpv4(src_mac: [6]u8, payload: []const u8, now_us: u64) void {
+    const h = ipv4.Header.parseChecked(payload) catch return;
+    if (!inet.eql(h.dst, board_ip)) return;
+    const l4 = h.payload(payload) catch return;
+    switch (h.protocol) {
+        6 => {
+            if (!checksum.verifyTcp(h.src, h.dst, l4)) {
+                log.line("tcp: bad checksum", .{});
+                return;
+            }
+            handleTcp(l4, now_us);
+        },
+        ipv4.proto.icmp => {
+            if (l4.len < icmp.header_len or l4[0] != icmp.typ.echo_request) return;
+            var reply_icmp: [1400]u8 = undefined;
+            const reply = icmp.echoReplyFrom(l4, &reply_icmp) catch return;
+            var packet: [ipv4.min_header_len + 1400]u8 = undefined;
+            var rh = ipv4.Header{ .total_len = @intCast(20 + reply.len), .ttl = 64, .protocol = ipv4.proto.icmp, .src = board_ip, .dst = h.src };
+            const hlen = rh.write(packet[0..20]) catch return;
+            @memcpy(packet[hlen .. hlen + reply.len], reply);
+            sendFrame(src_mac, 0x0800, packet[0 .. hlen + reply.len]);
+        },
+        else => {},
+    }
+}
+
+fn handleFrame(frame: []const u8, now_us: u64) void {
+    const w0 = cycNow();
+    defer stats.handle_cyc += cycNow() -% w0;
+    if (frame.len < 14) return;
+    const dst = frame[0..6].*;
+    if (!std.mem.eql(u8, dst[0..], local_mac[0..]) and !arp.isBroadcastMac(dst)) return;
+    const etype = std.mem.readInt(u16, frame[12..14], .big);
+    switch (etype) {
+        0x0806 => {
+            const p = arp.Packet.parse(frame[14..]) catch return;
+            answerArp(p);
+            if (p.op == arp.Op.reply and inet.eql(p.spa, host_ip)) {
+                host_mac = p.sha;
+                if (!arp_logged) {
+                    arp_logged = true;
+                    log.raw("arp: host mac learned\n");
+                }
+            }
+        },
+        0x0800 => handleIpv4(frame[6..12].*, frame[14..], now_us),
+        else => {},
+    }
+}
+
+fn bringup() void {
+    hw.initTimer();
+    _ = hw.disableRtcWdt();
+    emac.enableApmForDma();
+    emac.enableBusClock();
+    emac.resetRegisters();
+    pins.initRgmii();
+    pins.initPhyReset();
+    _ = apll.ensure125(50_000);
+    emac.enableRgmiiClocks();
+    emac.resetDma(dma_reset_timeout_us) catch |e| trap.panic("dma reset: {s}", .{@errorName(e)});
+    pins.initMdio(5, 6);
+    emac.setCsrDiv(regs.csr_div_safest);
+    _ = emac.scanPhy(mdio_timeout_us) orelse trap.panic("no PHY", .{});
+    const yt = emac.yt8531RgmiiInit();
+    log.line("yt8531: rgmii 0x{x:0>4}->0x{x:0>4}", .{ yt.cfg0, yt.cfg1 });
+    emac.restartAutoneg(0, mdio_timeout_us) catch {};
+    var t: u32 = 0;
+    var bmsr: u16 = 0;
+    while (t < 5_000) : (t += 100) {
+        hw.delayUs(100_000);
+        bmsr = emac.mdioRead(0, 0x01, mdio_timeout_us) catch 0;
+        if ((bmsr & phy.bmsr.link_up) != 0) break;
+    }
+    const ssr = emac.mdioRead(0, 0x11, mdio_timeout_us) catch 0;
+    log.line("link: t={d}ms bmsr=0x{x:0>4} ssr=0x{x:0>4}", .{ t, bmsr, ssr });
+    const speed: emac.Speed = switch ((ssr >> 14) & 3) {
+        1 => .m100,
+        2 => .m1000,
+        else => .m10,
+    };
+    _ = emac.initMacConfig(speed, true);
+    emac.setMacAddress(local_mac);
+    _ = emac.initDmaDefaults();
+    emac.initTxRing();
+    emac.initRxRing(true);
+    emac.setRingAddresses();
+    emac.startDma();
+    hw.delayUs(1_000_000);
+}
+
+fn boardFill(_: ?*anyopaque, out: []u8) void {
+    rng.fill(out);
+}
+
+pub export fn main() noreturn {
+    log.raw("ch23-tls-emac-lab | TLS 1.3 client over EMAC\n");
+    bringup();
+    rng.enable();
+    const reader = random.Reader{ .fillFn = boardFill, .secure = true };
+    tls_client = tls.Client.init(.{ .server_name = server_name, .trust_cert_der = null }, reader);
+    cfd = @intCast(tbl.connect());
+    log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{
+        host_ip[0], host_ip[1], host_ip[2], host_ip[3], host_port, cfd, iss, reader.cryptographicallySecure(),
+    });
+    log.raw("ch23: trust=null (pinned-cert not configured: no identity check)\n");
+    sendArpRequest();
+
+    var frame: [1600]u8 = undefined;
+    const start_us = hw.nowUs();
+    var tcp_started = false;
+    while (true) {
+        const cyc0 = cycNow();
+        const now_us = hw.nowUs();
+
+        if (host_mac != null and !tcp_started) {
+            tcp_started = true;
+            conn.mss = tcp.MSS_ETHERNET;
+            sendAction(conn.activeOpen(iss, now_us));
+            log.raw("tcp: SYN sent\n");
+        }
+
+        const tick = conn.tick(now_us);
+        if (tick.retransmit) log.line("tcp: retransmit seq=0x{x:0>8} len={d}", .{ tick.seq, tick.payload_len });
+        sendAction(tick);
+
+        if (conn.state != last_state) {
+            log.line("tcp: state={s}", .{conn.state.name()});
+            last_state = conn.state;
+        }
+
+        // TLS：TCP 镜像状态到 established 之后才发 ClientHello
+        if (tbl.socks[cfd].state == .established and peer_iss_known) {
+            if (!ch_sent) {
+                var tmp: [512]u8 = undefined;
+                const n = tls_client.start(&tmp) catch |e| {
+                    log.line("tls: start {s}", .{@errorName(e)});
+                    hw.halt();
+                };
+                _ = tbl.socks[cfd].send(tmp[0..n]);
+                ch_sent = true;
+                log.line("tls: ClientHello {d} bytes queued", .{n});
+            }
+            _ = fillWindow(now_us);
+            drainTlsInput();
+            feedTlsRecords();
+
+            if (tls_client.phase == .ready_client_finished and !fin_sent) {
+                var tmp: [256]u8 = undefined;
+                const n = tls_client.buildClientFinished(&tmp) catch |e| {
+                    log.line("tls: client finished {s}", .{@errorName(e)});
+                    hw.halt();
+                };
+                _ = tbl.socks[cfd].send(tmp[0..n]);
+                fin_sent = true;
+                log.line("tls: client Finished {d} bytes queued", .{n});
+            }
+            if (tls_client.phase == .established and !http_sent) {
+                var tmp: [256]u8 = undefined;
+                const req = "GET / HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n";
+                const n = tls_client.sealApplication(&tmp, 23, req) catch |e| {
+                    log.line("tls: seal request {s}", .{@errorName(e)});
+                    hw.halt();
+                };
+                _ = tbl.socks[cfd].send(tmp[0..n]);
+                http_sent = true;
+                log.line("tls: TLS established (cert_trusted={} self_signed={}); GET queued {d} bytes", .{
+                    tls_client.certificate_trusted, tls_client.certificate_verified_self_signed, n,
+                });
+            }
+            _ = fillWindow(now_us);
+        }
+
+        if (http_sent and rx_app_len > 0) {
+            log.line("ch23: response {d} bytes received, halting", .{rx_app_len});
+            log.line("ch23: cost sends={d} loops={d} tls_records={d} tls_bytes={d} handle_us={d} poll_us={d}", .{
+                stats.sends, stats.loops, stats.tls_records, stats.tls_in_bytes, cycToUs(stats.handle_cyc), cycToUs(stats.poll_cyc),
+            });
+            sendAction(conn.appClose(now_us));
+            hw.halt();
+        }
+
+        if (hw.elapsedUs(start_us) > 60_000_000) {
+            log.line("ch23: timeout tcp={s} tls={s} ch={} fin={} http={} rx_app={d}", .{
+                conn.state.name(), @tagName(tls_client.phase), ch_sent, fin_sent, http_sent, rx_app_len,
+            });
+            hw.halt();
+        }
+
+        stats.loops += 1;
+        const p0 = cycNow();
+        const r = emac.rxPollCopy(200, &frame) catch |e| {
+            stats.poll_cyc += cycNow() -% p0;
+            if (e == error.RxError) log.line("rx: error des0=0x{x:0>8}", .{emac.last_rx_err_des0});
+            continue;
+        };
+        stats.poll_cyc += cycNow() -% p0;
+        if (r) |len| {
+            if (len <= frame.len) handleFrame(frame[0..len], now_us);
+        } else stats.poll_idle += 1;
+
+        _ = cyc0;
+        if (host_mac == null and hw.elapsedUs(arp_refresh_us) > 1_000_000) {
+            arp_refresh_us = now_us;
+            sendArpRequest();
+        }
+    }
+}
