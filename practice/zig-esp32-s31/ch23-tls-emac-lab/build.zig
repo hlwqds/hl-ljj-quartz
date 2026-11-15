@@ -56,6 +56,9 @@ pub fn build(b: *std.Build) void {
     const ota_fail_after_sectors = b.option(u32, "ota_fail_after_sectors", "reset after writing N sectors (0 = off)") orelse 0;
     // 可信时钟切片的第一步：只读/写 RTC_TIMER 寄存器，打印量纲与可写性。
     const rtc_probe = b.option(bool, "rtc_probe", "probe RTC_TIMER date/counter registers and halt") orelse false;
+    // 可信时钟：连接 #1 取时写 RTC，连接 #2 用运行期 epoch 验有效期。
+    const clock = b.option(bool, "clock", "two-phase trusted clock: fetch time, then validate expiry") orelse false;
+    const clock_skew_days = b.option(u32, "clock_skew_days", "add N days to the fetched epoch (negative case)") orelse 0;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -75,6 +78,8 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "ota_noconfirm", ota_noconfirm);
     options.addOption(u32, "ota_fail_after_sectors", ota_fail_after_sectors);
     options.addOption(bool, "rtc_probe", rtc_probe);
+    options.addOption(bool, "clock", clock);
+    options.addOption(u32, "clock_skew_days", clock_skew_days);
 
     const app = b.addExecutable(.{
         .name = "app",

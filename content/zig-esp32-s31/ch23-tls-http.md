@@ -1496,12 +1496,12 @@ ASSERT(_rodata_start % 64 == 0,
 
 ### 23.11.1 本章正文没做、由联调 lab 补上的三件事
 
-| 项                             | 状态           | 证据                                                                                                                                                                                                   |
-| ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                      |
-| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                  |
-| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                               |
-| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**仍缺**：CA 库、可信时钟（有效期在板上标注 `unverified`）、多级链、revocation |
+| 项                             | 状态           | 证据                                                                                                                                                                                                                                                                                                       |
+| ------------------------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                                                                                                                          |
+| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                                                                                                                      |
+| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                                                                                                                                   |
+| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**有效期已可验证**：两阶段可信时钟取时后 `expiry_checked=true`，拨到 notAfter 之后 `CertificateExpired`（`logs/ch23-clock-{ok,expired}.log`）。**仍缺**：CA 库、多级链、revocation |
 
 ### 23.11.2 真实握手需要的判据（等 ch17 + ch22）
 
@@ -1633,6 +1633,23 @@ I (179) boot: Loaded app from partition at offset 0x10000
 `ota_0` 里的半截镜像没有被任何条目指向，永远不会被选中。这条性质来自**顺序**——
 先写镜像、回读校验，最后才写 otadata。证据：`logs/ch23-ota-powerloss.log`。
 
+**可信时钟（2026-11-15 上板）**：证书有效期检查必须在握手内部发生，时间不能来自
+正在被验证的那条连接。两阶段做法——连接 #1（PIN/锚认证、`now=null`）取回主机时间写进
+`RTC_TIMER.date`，RST 后新建连接 #2，用运行期 epoch 重握手：
+
+```text
+clock: fetched epoch=1794756904 skew_days=0 -> rtc date=0x6af9d128
+clock: connection #2 now=1794756904 (expiry now checkable)
+tls: TLS established (cert_trusted=true expiry_checked=true …)
+# 反例 -Dclock_skew_days=4000（epoch=2140357064，超过 notAfter=2036-11-12）
+tls: onRecord CertificateExpired ct=23 len=455 …
+```
+
+反例的判据是双重的：板侧 `CertificateExpired`，且服务端第二条连接只有握手、没有 `GET /`。
+两个坑：`resetSession()` 会重新 `Client.init` 并把 `opts.now` 覆盖回构建期值（必须在 reset
+**之后**设）；`validityContains` 对 notAfter 含等号，`skew=3650` 天正好落在边界仍判有效。
+证据：`logs/ch23-clock-{ok,expired}.log` 与对应 `-server.log`。
+
 **边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换仍未做；
 镜像体是未签名的本工程 `app.bin`。
 
@@ -1713,7 +1730,8 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 - [x] 握手流量密钥与 `openssl -keylogfile` 逐字节一致（ECDHE/转录/HKDF 在真机成立）
 - [x] 未修改任何索引、套件 README 或既有章节工程
 - [x] 主机名匹配（SAN dNSName，单级通配符）与链签名校验：`chain.zig`，板侧跑通锚模式
-- [ ] CA 库（根证书集合）与可信时钟（当前有效期在板上标注 `unverified`）
+- [x] 可信时钟：两阶段取时（连接 #1 取回 epoch 写 `RTC_TIMER.date`）→ 连接 #2 用运行期 epoch 验有效期，`expiry_checked=true`；反例 `CertificateExpired` 且不发 GET
+- [ ] CA 库（根证书集合）
 - [ ] 多级链（>1 个中间证书）与 revocation
 
 ---

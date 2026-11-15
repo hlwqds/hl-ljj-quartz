@@ -38,6 +38,7 @@ const tls = @import("tls_client.zig");
 const mqtt = @import("mqtt.zig");
 const ota = @import("ota.zig");
 const rtc = @import("rtc.zig");
+const clock = @import("clock.zig");
 extern fn software_reset() void;
 extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");
@@ -89,6 +90,8 @@ var ping_at_us: u64 = 0;
 var sessions_done: u32 = 0;
 /// 第几条连接（超时重连也算一条），只用于日志，不参与判据。
 var conn_seq: u32 = 1;
+/// 可信时钟：连接 #1 取到的 epoch 是否已写入 RTC。
+var clock_fetched = false;
 var tls_reader: random.Reader = undefined;
 var tcp_started = false;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
@@ -321,6 +324,35 @@ fn feedTlsRecords() void {
             log.line("tls: app data {d} bytes first={x} {x}", .{
                 tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
             });
+            if (build_options.clock and !clock_fetched) {
+                if (clock.onAppData(tls_scratch[0..tls_client.last_payload_len]) catch |e| {
+                    log.line("clock: parse {s}", .{@errorName(e)});
+                    hw.halt();
+                }) |epoch| {
+                    const skew: u64 = @as(u64, build_options.clock_skew_days) * 86400;
+                    const adjusted: u32 = @intCast(@as(u64, epoch) + skew);
+                    rtc.setEpoch(adjusted);
+                    clock_fetched = true;
+                    log.line("clock: fetched epoch={d} skew_days={d} -> rtc date=0x{x}", .{
+                        epoch, build_options.clock_skew_days, rtc.epochSecs(),
+                    });
+                    // 断开 #1：给对端 RST，然后重建连接；#2 用运行期 epoch 验有效期。
+                    sendAction(.{
+                        .send = true,
+                        .seq = conn.snd_nxt,
+                        .ack = conn.rcv_nxt,
+                        .flags = .{ .rst = true, .ack = true },
+                        .to = .closed,
+                    });
+                    clock.reset();
+                    resetSession();
+                    // 必须在 resetSession() 之后设：它会用构建期选项重新 init 客户端，
+                    // 把 opts.now 覆盖回 `-Depoch`（默认 null）。
+                    tls_client.opts.now = utcFromUnix(@intCast(adjusted));
+                    log.line("clock: connection #2 now={d} (expiry now checkable)", .{adjusted});
+                    continue;
+                }
+            }
             if (build_options.ota) {
                 if (ota.onAppData(tls_scratch[0..tls_client.last_payload_len]) catch |e| {
                     log.line("ota: feed {s}", .{@errorName(e)});
@@ -847,7 +879,7 @@ pub export fn main() noreturn {
             resetSession();
             continue;
         }
-        if (http_sent and rx_app_len > 0 and !build_options.mqtt and !build_options.ota) {
+        if (http_sent and rx_app_len > 0 and !build_options.mqtt and !build_options.ota and (!build_options.clock or clock_fetched)) {
             log.line("ch23: response {d} bytes received, halting", .{rx_app_len});
             log.line("ch23: cost sends={d} loops={d} tls_records={d} tls_bytes={d} handle_us={d} poll_us={d}", .{
                 stats.sends, stats.loops, stats.tls_records, stats.tls_in_bytes, cycToUs(stats.handle_cyc), cycToUs(stats.poll_cyc),

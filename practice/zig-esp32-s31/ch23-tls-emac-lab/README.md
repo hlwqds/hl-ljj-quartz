@@ -380,6 +380,36 @@ ch23: done (2 session(s) over 2 connection(s))
 > （`sha256 first4=62 7 9d 2a`，见 `logs/ch23-tls-chain-expiry-{ok,expired}.log`）。
 > 两个数字都在库里有对应日志——引用时以当日 `logs/` 里的实际行为准，不要当成常量。
 
+### 可信时钟：两阶段取时 → 运行期 epoch 验有效期（已上板）
+
+`-Dclock=true`（构建：`zig build … -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Dclock=true`）：
+连接 #1 用 PIN/锚认证取回主机时间（此时 `now=null`，有效期跳过），
+写进 `RTC_TIMER.date` 并置 `clk_en`；然后 **RST 掉 #1、新建连接 #2**，用运行期 epoch
+重握手——这时 `expiry_checked` 才可能是 true。`date` 只有 31 位，存的是**秒**，
+所以这套实现到 2038-01-19 前后回绕（`0x7FFFFFFF` 秒）；要更长的刻度就得换字段语义。
+
+```text
+# 正例（logs/ch23-clock-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=false …); GET queued 82 bytes
+clock: fetched epoch=1794756904 skew_days=0 -> rtc date=0x6af9d128
+clock: connection #2 now=1794756904 (expiry now checkable)
+tls: TLS established (cert_trusted=true expiry_checked=true …); GET queued 82 bytes
+
+# 反例（-Dclock_skew_days=4000，logs/ch23-clock-expired.log）
+clock: connection #2 now=2140357064 (expiry now checkable)
+tls: onRecord CertificateExpired ct=23 len=455 …        ← 握手停在证书
+```
+
+反例的判据是**双重的**：板侧出现 `CertificateExpired`，且服务端日志里第二条连接
+**只有握手、没有 `GET /`**（`logs/ch23-clock-expired-server.log`）。
+
+两个坑（都真实踩过）：
+
+| 坑                                                      | 现象                                                                                     | 修法                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `resetSession()` 会重新 `Client.init`                   | 先设 `opts.now` 再 reset，会被构建期 `-Depoch`（默认 null）覆盖回 `expiry_checked=false` | 在 `resetSession()` **之后**设 `opts.now` |
+| 证书 notAfter 是 2036-11-12，`skew=3650` 天正好落在边界 | `validityContains` 对 notAfter **含等号**，所以 3650 天仍判有效                          | 用 4000 天；边界语义本身写进结论          |
+
 ### RTC_TIMER 探针：`date` 可写，但 `clk_en` 不置位计数器不走（已上板）
 
 可信时钟的第一步不是"取时间"，而是先弄清 S31 的 RTC 到底给什么。`-Drtc_probe=true`
@@ -405,14 +435,16 @@ rtc: date with clk_en=1 = 0x82508050                    ← 写回原值 + bit31
 
 所以"可信时钟"的可行结构是：**用一次 PIN 认证的 TLS 通道取回主机时间 → 写进
 `date` → 之后用 `counter` 推进**。证书有效期校验必须在这之后、在第二条连接上做，
-否则就是"用待验证的通道给自己发时间"。这条链路尚未实现，探针只证明了寄存器可用。
+否则就是"用待验证的通道给自己发时间"。这条链路已按两阶段实现（见上一节），
+探针只证明了寄存器可用。
 
 ### 有效期闸门：真机上的正反两例
 
-板侧没有**已验证可用**的 RTC 墙钟：S31 确实有 `RTC_TIMER`（`0x20800000`，带 `date`
-寄存器、64 位 `counter[2]` 和 `update.xtal_off/sys_stall`），但本工程还没用它——日期寄存器
-是否可写、epoch 基准是 XTAL 还是内部 RC（`RTCLOCKCALI` 校准）都未验证。所以这里用
-`-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，让有效期检查真的能失败。
+板侧的 RTC 墙钟已经能用起来，但只到"存一个 epoch"这一步：`date` 可写
+（`logs/ch23-rtc-probe.log`），两阶段切片把取回的 epoch 写进了它
+（`logs/ch23-clock-ok.log`）。仍未做的是 `counter` 速率标定与掉电保时，所以
+`now` 的**推进**还不由 RTC 负责。本节仍用 `-Depoch=<unix 秒>` 注入一个**标注为不可信**
+的时间，让有效期检查在没有网络时也能正反两验。
 **两个 epoch 由 `tools/gen-cert.sh` 算出**（写进 `certs/epochs.txt`）：
 
 | 用途 | 取值                | 板侧结果                                                        |

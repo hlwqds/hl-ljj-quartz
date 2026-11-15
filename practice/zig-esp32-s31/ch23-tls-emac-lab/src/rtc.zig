@@ -83,3 +83,33 @@ pub fn probe() void {
     log.line("rtc: date with clk_en=1 = 0x{x}", .{rd(off_date)});
     wr(off_date, date0);
 }
+
+/// 把 epoch 秒写进 `date`（保留 clk_en），并把时钟打开。
+pub fn setEpoch(secs: u32) void {
+    wr(off_date, (secs & 0x7FFF_FFFF) | 0x8000_0000);
+}
+
+/// 读回 `date` 里的 epoch 秒（不含 clk_en）。
+pub fn epochSecs() u32 {
+    return rd(off_date) & 0x7FFF_FFFF;
+}
+
+/// 读计数器（低 32 位）并锁存。
+pub fn counter() u32 {
+    wr(off_update, 1 << 27); // main_timer_update：WT，锁存
+    return rd(off_counter0_lo);
+}
+
+/// 用 `hw.nowUs()` 的墙钟间隔标定 tick 速率（微秒级）。
+pub fn calibrate(now_us: u64, elapsed_us: u64) u32 {
+    const t0 = counter();
+    const start = now_us;
+    while (true) {
+        const now = @import("hw.zig").nowUs();
+        if (now -% start >= elapsed_us) break;
+    }
+    const t1 = counter();
+    const us = @import("hw.zig").nowUs() -% start;
+    const ticks = t1 -% t0;
+    return @intCast(@as(u64, ticks) * 1_000_000 / us);
+}
