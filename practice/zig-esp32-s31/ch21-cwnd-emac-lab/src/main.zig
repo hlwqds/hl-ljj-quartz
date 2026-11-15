@@ -229,7 +229,7 @@ fn fillWindow(now_us: u64) usize {
 /// `srtt` 会一路从 985 µs 涨到 33 ms（那是 UART 排队延迟，不是网络 RTT）。
 /// 所以热路径里只写内存，`complete` 之后再 dump——顺序也保留下来，
 /// 丢包那一轮的 `dupack3 → fast-retx → cwnd 膨胀/回落` 才能按真实时序读。
-const EvKind = enum(u8) { ack, dupack3, fast_retx, rto, retx };
+const EvKind = enum(u8) { ack, dupack3, fast_retx, rto, retx, start };
 
 const TraceRow = struct {
     kind: EvKind = .ack,
@@ -268,6 +268,7 @@ fn dumpTrace() void {
             .fast_retx => "fast-retx",
             .rto => "rto",
             .retx => "retx",
+            .start => "data-start",
         };
         log.line("ch21: {s} seq=0x{x:0>8} acked={d} cwnd={d}({d}MSS) ssthresh={d} srtt={d}us inflight={d}", .{
             tag,
@@ -468,11 +469,9 @@ pub export fn main() noreturn {
             data_started = true;
             snd = sender.Sender.init(total_bytes, conn.snd_nxt);
             cwnd.mss = @as(u32, conn.mss);
-            // 计时起点在 `fillWindow` 里打（第一段真正发出那一刻）：
-            // 这一行 UART 有 ~110 B ≈ 9.6 ms，落在窗口里会把吞吐算小 30%。
-            log.line("ch21: data start seq=0x{x:0>8} total={d} mss={d} snd_wnd={d} cap={d}", .{
-                conn.snd_nxt, total_bytes, conn.mss, conn.snd_wnd, cwnd.inFlightLimit(rwnd()),
-            });
+            // 这行也进 trace 环：它 ~110 B ≈ 9.6 ms 的 UART 虽然落在窗口之前，
+            // 但会拖长每一次上板循环，而且 `pre` 桶会把它算成“窗口内开销”。
+            record(.start, conn.snd_nxt);
         }
 
         if (data_started) stats.pre_cyc += cycNow() -% c1;

@@ -1,0 +1,8 @@
+listening
+accepted ('10.42.0.240', 40000)
+progress bytes=29200
+progress bytes=33580
+progress bytes=49640
+progress bytes=65536
+done bytes=65536 expected=65536 elapsed_ms=6.98 bps=9385867 mismatches=0 first_bad=none sum8=0x007f8000
+verdict=pass

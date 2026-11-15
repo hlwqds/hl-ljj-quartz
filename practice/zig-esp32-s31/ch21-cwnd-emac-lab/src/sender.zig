@@ -132,8 +132,24 @@ pub const Sender = struct {
             const o = offset + i;
             const lo: u8 = @truncate(o);
             const mask: u8 = @truncate(((o >> 8) & 0xFF) ^ ((o >> 16) & 0x0F));
+            // 本 run 不跨 256 字节边界（跨了 mid/mask 就变）
             const run = @min(len - i, 256 - @as(usize, lo));
             var j: usize = 0;
+            // 先把指针补到 4 字节对齐（对齐后 32 位存储才不会被拆成 4 次）
+            while (j < run and ((@intFromPtr(dst.ptr) + i + j) & 3) != 0) : (j += 1) {
+                dst[i + j] = (lo +% @as(u8, @truncate(j))) ^ mask;
+            }
+            // 主体：一次 4 字节。段内 lo+j+3 ≤ 255，所以加 1/2/3 不会回绕。
+            while (j + 4 <= run) : (j += 4) {
+                const r0 = lo +% @as(u8, @truncate(j));
+                const w = @as(u32, r0 ^ mask) |
+                    (@as(u32, (r0 +% 1) ^ mask) << 8) |
+                    (@as(u32, (r0 +% 2) ^ mask) << 16) |
+                    (@as(u32, (r0 +% 3) ^ mask) << 24);
+                const p: *align(1) u32 = @ptrCast(&dst[i + j]);
+                p.* = w;
+            }
+            // 尾部（run 的余数）
             while (j < run) : (j += 1) {
                 dst[i + j] = (lo +% @as(u8, @truncate(j))) ^ mask;
             }
