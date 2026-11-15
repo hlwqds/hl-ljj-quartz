@@ -69,6 +69,25 @@ ch23: trust=null (pinned-cert not configured: no identity check)
   需要在测试期间放行（本机用 `iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`，
   测试完删除）。
 
+## 信任两种模式（都已上板）
+
+| 模式 | 构建                                  | 语义                                                           | 板上证据                                       |
+| ---- | ------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
+| PIN  | `-Dpin-cert-hex=…`                    | 叶证书必须与钉住的 DER **逐字节相同**                          | `trust=PIN (426 B der …)`                      |
+| 链   | `-Dpin-cert-hex=… -Dtrust-chain=true` | 注入的 DER 当**信任锚**：叶证书由它签发即可；CV 用叶证书公钥验 | `trust=CHAIN anchor=426 B … expiry=unverified` |
+
+板侧没有可信时钟，链模式会**跳过有效期并标注**：
+
+```text
+ch23: trust=CHAIN anchor=426 B (sha256 first4=15 35 f7 ca) expiry=unverified (no trusted clock)
+tls: TLS established (cert_trusted=true expiry_checked=false self_signed=true); GET queued 82 bytes
+ch23: response 3937 bytes received, halting
+```
+
+拿构建期常量当 `now` 会让有效期检查**永远通过**，所以宁可明确写"未验"。
+链模式的主机侧用例覆盖了：真签名 CV 的完整握手、过期 → `CertificateExpired`、
+主机名不符 → `CertificateHostnameMismatch`、坏锚 → `CertificateChainFailed`。
+
 ## 常驻服务端与 PIN（已跑通）
 
 证书与私钥由脚本现场生成（`certs/` 已 gitignore，仓库不留密钥），固件通过构建期

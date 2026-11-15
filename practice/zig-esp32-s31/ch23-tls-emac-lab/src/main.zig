@@ -479,7 +479,12 @@ pub export fn main() noreturn {
     const reader = random.Reader{ .fillFn = boardFill, .secure = true };
     tls_client = tls.Client.init(.{
         .server_name = server_name,
-        .trust_cert_der = if (pinned_cert.len == 0) null else pinned_cert,
+        // 同一份 DER 两种用法：链模式下当锚（叶证书只需被它签发），
+        // PIN 模式下必须逐字节相同。
+        .trust_cert_der = if (pinned_cert.len != 0 and !build_options.trust_chain) pinned_cert else null,
+        .trust_anchor_der = if (pinned_cert.len != 0 and build_options.trust_chain) pinned_cert else null,
+        // 板侧还没有可信时钟：跳过有效期并让客户端标注（不允许拿构建期常量假装验过）。
+        .now = null,
     }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{
@@ -489,7 +494,11 @@ pub export fn main() noreturn {
         log.raw("ch23: trust=null (no -Dpin-cert: no identity check)\n");
     } else {
         const fp = cert.fingerprint(pinned_cert);
-        log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
+        if (build_options.trust_chain) {
+            log.line("ch23: trust=CHAIN anchor={d} B (sha256 first4={x} {x} {x} {x}) expiry=unverified (no trusted clock)", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
+        } else {
+            log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{ pinned_cert.len, fp[0], fp[1], fp[2], fp[3] });
+        }
     }
     sendArpRequest();
 
@@ -573,8 +582,8 @@ pub export fn main() noreturn {
                 };
                 _ = tbl.socks[cfd].send(tmp[0..n]);
                 http_sent = true;
-                log.line("tls: TLS established (cert_trusted={} self_signed={}); GET queued {d} bytes", .{
-                    tls_client.certificate_trusted, tls_client.certificate_verified_self_signed, n,
+                log.line("tls: TLS established (cert_trusted={} expiry_checked={} self_signed={}); GET queued {d} bytes", .{
+                    tls_client.certificate_trusted, tls_client.expiry_checked, tls_client.certificate_verified_self_signed, n,
                 });
             }
             _ = fillWindow(now_us);

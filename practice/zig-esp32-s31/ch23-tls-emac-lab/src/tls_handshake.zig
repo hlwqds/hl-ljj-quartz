@@ -16,7 +16,7 @@
 //! 生产路径必须用 `Reader.cryptographicallySecure() == true` 的来源，否则
 //! 握手在密码学上不成立。
 
-//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_handshake.zig` @ 3860be7。
+//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_handshake.zig` @ 69d764b。
 const std = @import("std");
 const record = @import("tls_record.zig");
 const x25519 = @import("x25519.zig");

@@ -35,6 +35,9 @@ pub fn build(b: *std.Build) void {
     // 不走文件读取，是为了不依赖 build.zig 侧 fs API 的版本差异；证书/私钥由
     // tools/gen-cert.sh 现场生成并 gitignore，仓库里不留密钥。传空则不钉（trust=null）。
     const pin_hex = b.option([]const u8, "pin-cert-hex", "pinned server cert DER as hex") orelse "";
+    // 同一份 DER 的两种用法：`-Dtrust-chain=true` 当作**信任锚**走链校验，
+    // 否则当作 PIN（叶证书必须逐字节相同）。
+    const trust_chain = b.option(bool, "trust-chain", "treat the injected DER as a trust anchor (chain mode)") orelse false;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -46,6 +49,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(usize, "drop_tx", drop_tx);
     options.addOption(bool, "rng_smoke", rng_smoke);
     options.addOption([]const u8, "pin_cert", pin_cert);
+    options.addOption(bool, "trust_chain", trust_chain);
 
     const app = b.addExecutable(.{
         .name = "app",
