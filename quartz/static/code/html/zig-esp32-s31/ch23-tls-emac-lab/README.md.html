@@ -2,35 +2,23 @@
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 所属章节：[[ch23-tls-http|第二十三章：TLS 与 HTTP]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> [</span><span style="--shiki-light:#032F62;--shiki-light-text-decoration:underline;--shiki-dark:#DBEDFF;--shiki-dark-text-decoration:underline">!warning</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">] 状态：</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**已上板，握手密钥与 openssl keylog 逐字节一致；证书飞行卡在接收路径**</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（2026-11-15）</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> [</span><span style="--shiki-light:#032F62;--shiki-light-text-decoration:underline;--shiki-dark:#DBEDFF;--shiki-dark-text-decoration:underline">!success</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">] 状态：</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**已上板跑通（2026-11-15）**</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 已达成（真实板 + 真实 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`openssl s_server -tls1_3`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">）：</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> TCP 主动握手、ClientHello 经 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Socket.send`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 上线、ServerHello 解析；</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 客户端算出的握手流量密钥与服务器 keylog </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**逐字节相同**</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">：</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 对 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`openssl s_server -tls1_3`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（ECDSA P-256，证书以 PIN 方式嵌入）完成 TLS 1.3 握手、</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 发出 HTTP GET、收到 3761 字节响应。</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> ```text</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 板侧  tls: hs_secret s=b0889b1e c=239672ba shared=b53f9ee9 th=bd54fa4b</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> keylog SERVER_HANDSHAKE_TRAFFIC_SECRET b0889b1e…</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> keylog CLIENT_HANDSHAKE_TRAFFIC_SECRET 239672ba…</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tcp: state=ESTABLISHED</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tls: ClientHello 141 bytes queued</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tls: hs_secret s=b0889b1e c=239672ba …     # 与 openssl keylog 逐字节一致</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tls: client Finished 58 bytes queued</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tls: TLS established (cert_trusted=true self_signed=true); GET queued 82 bytes</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> tls: app data 3761 bytes first=48 54</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> ch23: response 3761 bytes received, halting</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> ```</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 已打通：加密飞行能解密（EE 45 B、Certificate 461 B 记录都过了 AEAD），说明</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 密钥调度与记录保护在真实链路上都成立。</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**未完成**</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">：Certificate 消息解析报 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`BadCertificate`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">，随后 CV/Finished 级联失败。</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 下一个定位点是把解密后的 Certificate 明文 hex 打出来，与主机的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`cert.der`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 对拍。</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 已修的两个真 bug（都在这一轮板上暴露）：</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 去重期望值不能用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Socket.rcv_nxt`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">——它在压入与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`recv()`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 交付两处都推进，drain</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   之后期望翻倍，下一段被判乱序丢弃（实测 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`want=1024 seq=512`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">）。改用驱动自持的</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`rx_expected`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">。</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 读完必须补发窗口更新（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`rx_cap`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 小的时候窗口在 0↔cap 之间循环，靠"变大"触发的</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">>   条件永远不成立）。</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">></span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-tls-board.log`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（板侧）、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-tls-keylog.txt`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（服务器端的</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 同名密钥，来自 keylog 的 client_random </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`427d9ed2…`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D"> 那一轮）。</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> 证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-tls-board.log`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（板侧）、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-tls-server.log`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（服务端）、</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">> </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-tls-keylog.txt`</span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">（握手密钥对拍）。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 这一节 wires 什么</span></span>
 <span class="line"></span>
@@ -72,7 +60,21 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">这表示：握手能证明"对端持有其出示证书的私钥"（以及 Finished 覆盖了整条转录），</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**不能**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证明"对端是它声称的那台服务器"。接真实服务器前必须先钉证书或补信任锚。</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 板侧复现（待跑）</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 复现时的两个操作要点（实测踩过）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> `openssl s_server`</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold"> **单线程**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：一次 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`SSL_accept`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 卡住（上一个客户端半途退出）就不会再</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  `accept()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，后续连接只会在内核队列里排队（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ss -tn`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 看到 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Recv-Q 141`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）。**每次测试前</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  重启 s_server**，并避免"烧录自启 + 抓取复位"造成两次连接。</span></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 主机若把该网卡设为 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ipv4.method=shared`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，NetworkManager 会丢弃 4433 的入站 SYN；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  需要在测试期间放行（本机用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  测试完删除）。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 给生产组件的结论</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`socket.rx_cap`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**256 字节装不下一张 TLS 证书记录**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（~450 B）：本 lab 临时改为 1024</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（文件头有标注）。生产值要不要改，需要单独评估——改它要同步 ch22 的窗口证据。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 板侧复现（已跑通）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 主机侧：证书必须是 ECDSA P-256——ClientHello 只通告 0x0403</span></span>

@@ -2,35 +2,23 @@
 
 > 所属章节：[[ch23-tls-http|第二十三章：TLS 与 HTTP]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!warning] 状态：**已上板，握手密钥与 openssl keylog 逐字节一致；证书飞行卡在接收路径**（2026-11-15）
+> [!success] 状态：**已上板跑通（2026-11-15）**
 >
-> 已达成（真实板 + 真实 `openssl s_server -tls1_3`）：
->
-> - TCP 主动握手、ClientHello 经 `Socket.send` 上线、ServerHello 解析；
-> - 客户端算出的握手流量密钥与服务器 keylog **逐字节相同**：
+> 对 `openssl s_server -tls1_3`（ECDSA P-256，证书以 PIN 方式嵌入）完成 TLS 1.3 握手、
+> 发出 HTTP GET、收到 3761 字节响应。
 >
 > ```text
-> 板侧  tls: hs_secret s=b0889b1e c=239672ba shared=b53f9ee9 th=bd54fa4b
-> keylog SERVER_HANDSHAKE_TRAFFIC_SECRET b0889b1e…
-> keylog CLIENT_HANDSHAKE_TRAFFIC_SECRET 239672ba…
+> tcp: state=ESTABLISHED
+> tls: ClientHello 141 bytes queued
+> tls: hs_secret s=b0889b1e c=239672ba …     # 与 openssl keylog 逐字节一致
+> tls: client Finished 58 bytes queued
+> tls: TLS established (cert_trusted=true self_signed=true); GET queued 82 bytes
+> tls: app data 3761 bytes first=48 54
+> ch23: response 3761 bytes received, halting
 > ```
 >
-> 已打通：加密飞行能解密（EE 45 B、Certificate 461 B 记录都过了 AEAD），说明
-> 密钥调度与记录保护在真实链路上都成立。
->
-> **未完成**：Certificate 消息解析报 `BadCertificate`，随后 CV/Finished 级联失败。
-> 下一个定位点是把解密后的 Certificate 明文 hex 打出来，与主机的 `cert.der` 对拍。
->
-> 已修的两个真 bug（都在这一轮板上暴露）：
->
-> - 去重期望值不能用 `Socket.rcv_nxt`——它在压入与 `recv()` 交付两处都推进，drain
->   之后期望翻倍，下一段被判乱序丢弃（实测 `want=1024 seq=512`）。改用驱动自持的
->   `rx_expected`。
-> - 读完必须补发窗口更新（`rx_cap` 小的时候窗口在 0↔cap 之间循环，靠"变大"触发的
->   条件永远不成立）。
->
-> 证据：`logs/ch23-tls-board.log`（板侧）、`logs/ch23-tls-keylog.txt`（服务器端的
-> 同名密钥，来自 keylog 的 client_random `427d9ed2…` 那一轮）。
+> 证据：`logs/ch23-tls-board.log`（板侧）、`logs/ch23-tls-server.log`（服务端）、
+> `logs/ch23-tls-keylog.txt`（握手密钥对拍）。
 
 ## 这一节 wires 什么
 
@@ -72,7 +60,21 @@ ch23: trust=null (pinned-cert not configured: no identity check)
 这表示：握手能证明"对端持有其出示证书的私钥"（以及 Finished 覆盖了整条转录），
 **不能**证明"对端是它声称的那台服务器"。接真实服务器前必须先钉证书或补信任锚。
 
-## 板侧复现（待跑）
+## 复现时的两个操作要点（实测踩过）
+
+- `openssl s_server` **单线程**：一次 `SSL_accept` 卡住（上一个客户端半途退出）就不会再
+  `accept()`，后续连接只会在内核队列里排队（`ss -tn` 看到 `Recv-Q 141`）。**每次测试前
+  重启 s_server**，并避免"烧录自启 + 抓取复位"造成两次连接。
+- 主机若把该网卡设为 `ipv4.method=shared`，NetworkManager 会丢弃 4433 的入站 SYN；
+  需要在测试期间放行（本机用 `iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`，
+  测试完删除）。
+
+## 给生产组件的结论
+
+`socket.rx_cap` 的 **256 字节装不下一张 TLS 证书记录**（~450 B）：本 lab 临时改为 1024
+（文件头有标注）。生产值要不要改，需要单独评估——改它要同步 ch22 的窗口证据。
+
+## 板侧复现（已跑通）
 
 ```bash
 # 主机侧：证书必须是 ECDSA P-256——ClientHello 只通告 0x0403

@@ -44,16 +44,17 @@ OTA 服务器说话，边界就不是我们定的：对面期望的是 TLS 1.3 �
 > [!warning] 本章的证据边界（重要）
 >
 > ch17 的以太网驱动**已闭环**（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做；ch22 的 socket 与事件循环
-> 虽已交付，但只有注入路径、没有真实链路。因此本章**不可能、也不允许**给出下面任何一条结论：
+> 虽已交付，但只有注入路径、没有真实链路。**注入路径这部分**不能支撑下面这些结论
+> （它们现在由联调 lab `ch23-tls-emac-lab` 支撑，见 23.11.3）：
 >
-> - ✗「板子完成了一次 TLS 1.3 握手」
-> - ✗「HTTPS GET 成功」
-> - ✗「浏览器访问了板端页面」
-> - ✗「与某个服务器协商出了 AES-128-GCM」
+> - 「板子完成了一次 TLS 1.3 握手」——由 lab 证据支撑，不再由本章自检支撑
+> - 「HTTPS GET 成功」——同上
+> - ✗「浏览器访问了板端页面」（仍未做）
+> - ✗「与某个 CA 签发的服务器完成握手」（信任链仍未做）
 >
 > 本章的全部证据只有两种来源：
 >
-> 1. **主机侧单测**（`zig build test`，32 个用例）：已知答案来自 RFC 5869 A.1、
+> 1. **主机侧单测**（`zig build test`，60 个用例）：已知答案来自 RFC 5869 A.1、
 >    RFC 7748 §6.1、NIST SP 800-38D；HkdfLabel 的结构用手工拼的字节对拍；
 > 2. **板侧自检**（`practice/zig-esp32-s31/logs/ch23-boot.log`）：
 >    `checks: passed=13 failed=0 total=13` 与 `main: verdict=pass`。
@@ -1280,7 +1281,7 @@ check: http response status=200 cl=9 total=97 conn=keep-alive close=1 ok=1
 | `src/aead.zig`             | AES-128-GCM + nonce/AD                            | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/aead.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/aead.zig)                         |
 | `src/cert.zig`             | DER 构造/解析/验签                                | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/cert.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/cert.zig)                         |
 | `src/http.zig`             | HTTP/1.1 解析与响应                               | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/http.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/http.zig)                         |
-| `src/host_tests.zig`       | 主机侧 32 个用例的根                              | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig)             |
+| `src/host_tests.zig`       | 主机侧 60 个用例的根                              | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig)             |
 | `src/gen_cert_fixture.zig` | 生成 fixture 的工具                               | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/gen_cert_fixture.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/gen_cert_fixture.zig) |
 | `tools/flash.sh`           | 烧录（替换应用行）                                | [/static/code/#/zig-esp32-s31/ch23-tls-http/tools/flash.sh](/static/code/#/zig-esp32-s31/ch23-tls-http/tools/flash.sh)                     |
 
@@ -1489,15 +1490,16 @@ ASSERT(_rodata_start % 64 == 0,
 
 ---
 
-## 23.11 边界：没做完整握手与真实连接
+## 23.11 边界：联调 lab 已跑通握手，信任链仍未做
 
-### 23.11.1 本章明确没有做的三件事
+### 23.11.1 本章正文没做、由联调 lab 补上的三件事
 
-| 没做                             | 为什么                                                                                                       | 缺什么才能做                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| ClientHello/ServerHello 的编解码 | 需要完整的扩展解析（`supported_versions`、`key_share`、`signature_algorithms`、ALPN…），且没有对端就无法判对 | ch17 链路 + ch22 socket            |
-| Finished 的 `verify_data`        | 需要对**整条握手转录**做 HMAC，而转录的边界只有真实握手才有                                                  | 同上                               |
-| 证书链与主机名匹配               | 需要 CA store、可信时钟、`nameConstraints`/`basicConstraints` 语义                                           | 时钟（ch05）+ 存储（ch09）+ 信任锚 |
+| 项                             | 状态       | 证据                                                                                                              |
+| ------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| ClientHello/ServerHello 编解码 | **已上板** | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致** |
+| Finished 的 `verify_data`      | **已上板** | `client Finished 58 bytes queued` → `TLS established`                                                             |
+| 记录解密 + HTTP                | **已上板** | `app data 3761 bytes first=48 54`（"HT"）、`response 3761 bytes received`                                         |
+| 证书链与主机名匹配             | **仍未做** | 只做 **PIN**：叶证书必须等于钉住的 DER；不判根 CA / 域名 / 有效期                                                 |
 
 ### 23.11.2 真实握手需要的判据（等 ch17 + ch22）
 
@@ -1518,6 +1520,28 @@ ASSERT(_rodata_start % 64 == 0,
 
 第 5 条尤其重要：一个“永远成功”的解密器能通过前四条中的一部分，
 通不过这一条。
+
+### 23.11.3 联调 lab 的实测（2026-11-15）
+
+> [!tip] 实验工程：`ch23-tls-emac-lab`
+>
+> 板侧驱动 [main.zig](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/src/main.zig) ·
+> 客户端 [tls_client.zig](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/src/tls_client.zig) ·
+> [完整工程](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/README.md)
+
+```text
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+tls: hs_secret s=b0889b1e c=239672ba …       # 与 openssl keylog 逐字节一致
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true self_signed=true); GET queued 82 bytes
+tls: app data 3761 bytes first=48 54
+ch23: response 3761 bytes received, halting
+```
+
+这一轮在板上暴露并修掉四个**只在真链路上才现形**的 bug，都属于"两边一起写错、单测全绿"
+的类型：`buildSchedule` 对转录多哈希一次、`ServerHello` 的压缩字段按 ClientHello 形状读、
+`CertificateEntry` 漏读 2 字节 extensions、去重期望值误用 `Socket.rcv_nxt`（压入与交付都会推进）。
 
 ### 23.11.3 为什么现在不做“半个握手”
 
@@ -1577,7 +1601,7 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 
 ## 自查清单
 
-- [x] `zig build test` 退出 0，`32/32 tests passed`（主机 x86_64 / Zig 0.17.1）
+- [x] `zig build test` 退出 0，`60/60 tests passed`（主机 x86_64 / Zig 0.17.1）
 - [x] 每个已知答案都标注了出处：RFC 5869 A.1、RFC 7748 §6.1、
       NIST SP 800-38D Test Case 1/2、RFC 8446 §7.1 结构、**RFC 8448 §3 的
       完整 handshake 密钥链**（early/derived/handshake/c hs/s hs 五项）
@@ -1591,9 +1615,10 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 - [x] 13 条 `check:` 全 PASS，`checks: passed=13 failed=0 total=13`
 - [x] `main: verdict=pass` 后停在 `wfi`
 - [x] 本章引用的每一行 `check:` 都与 `logs/ch23-boot.log` 逐字一致
-- [x] 没有任何“真实握手/HTTPS GET 成功/浏览器访问”的结论
+- [x] 真实握手与 HTTPS GET：`ch23-tls-emac-lab` 对 `openssl s_server -tls1_3` 完成握手、
+      发出 GET 并收到 3761 B 响应（`logs/ch23-tls-board.log`）
+- [x] 握手流量密钥与 `openssl -keylogfile` 逐字节一致（ECDHE/转录/HKDF 在真机成立）
 - [x] 未修改任何索引、套件 README 或既有章节工程
-- [ ] 真实握手与 HTTPS GET（待 ch18 + ch22，判据见 23.11.2）
 - [ ] 证书链验证与主机名匹配（待 CA store 与可信时钟）
 
 ---
