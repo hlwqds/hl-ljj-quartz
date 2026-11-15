@@ -37,6 +37,7 @@ const rng = @import("rng.zig");
 const tls = @import("tls_client.zig");
 const mqtt = @import("mqtt.zig");
 const ota = @import("ota.zig");
+const rtc = @import("rtc.zig");
 extern fn software_reset() void;
 extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");
@@ -647,6 +648,10 @@ pub export fn main() noreturn {
     rng.enable();
     if (build_options.mqtt) host_port = 8883;
     if (build_options.ota and build_options.mqtt) @compileError("ota and mqtt are separate lab modes");
+    if (build_options.rtc_probe) {
+        rtc.probe();
+        hw.halt();
+    }
     if (build_options.ota and !build_options.ota_noconfirm) {
         // 回滚闭环的"成功侧"：bootloader 首启把 NEW 改成 PENDING_VERIFY，
         // 应用跑完自检（这里就是能走到这一步：分区表可读、链路能起来）后确认。

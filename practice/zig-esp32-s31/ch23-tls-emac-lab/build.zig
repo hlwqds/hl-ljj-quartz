@@ -54,6 +54,8 @@ pub fn build(b: *std.Build) void {
     // 断电安全的确定性注入：第 N 个扇区擦写完成后立刻复位（0 = 关闭）。
     // 用它代替"抢时机"，判据是复位后启动槽**没变**（otadata 还没写）。
     const ota_fail_after_sectors = b.option(u32, "ota_fail_after_sectors", "reset after writing N sectors (0 = off)") orelse 0;
+    // 可信时钟切片的第一步：只读/写 RTC_TIMER 寄存器，打印量纲与可写性。
+    const rtc_probe = b.option(bool, "rtc_probe", "probe RTC_TIMER date/counter registers and halt") orelse false;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -72,6 +74,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "ota", ota);
     options.addOption(bool, "ota_noconfirm", ota_noconfirm);
     options.addOption(u32, "ota_fail_after_sectors", ota_fail_after_sectors);
+    options.addOption(bool, "rtc_probe", rtc_probe);
 
     const app = b.addExecutable(.{
         .name = "app",

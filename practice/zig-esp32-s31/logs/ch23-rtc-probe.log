@@ -1,0 +1,11 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2700ms bmsr=0x796d ssr=0xbc40
+rtc: date=0x2508050 (38830160) clk_en=0 update=0x0 target0=0x0
+rtc: counter0=0x0:3af3 counter1=0x0:3aea
+rtc: after 1s date=0x2508050 delta=0
+rtc: after 1s counter0=0x0:3af3 counter1=0x0:3aea
+rtc: counter0 delta_lo=0 delta_hi=0
+rtc: date write=0x1234567 read=0x1234567 writable=true
+rtc: clk_en=1 counter0=0x0:3af3 -> 0x0:b11d1 delta_lo=710366
+rtc: date with clk_en=1 = 0x82508050

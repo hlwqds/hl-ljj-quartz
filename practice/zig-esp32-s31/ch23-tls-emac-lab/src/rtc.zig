@@ -1,0 +1,85 @@
+//! RTC_TIMER 探针：在把"可信时钟"建起来之前，先弄清 `date` 与 `counter[2]`
+//! 到底是什么、能不能写。
+//!
+//! 寄存器出处：IDF v6.1
+//!   components/soc/esp32s31/register/soc/reg_base.h:97   DR_REG_RTC_TIMER_BASE = 0x20800000
+//!   .../rtc_timer_struct.h   target[2] @0x00/0x04, update @0x10,
+//!                            counter[2] @0x14/0x1C（lo 32 位 + hi 16 位）, date @0x3FC
+//! `date` 是 R/W、31 位，bit31 是 `clk_en`；复位默认值 38830160（含义未文档化）。
+//!
+//! 本探针回答三个问题（都不靠猜）：
+//!   1. `date` 在 1 秒内会不会变（它是"日历"还是"从复位开始的计数"）；
+//!   2. `counter` 每秒涨多少（判断时间源与量纲：RTC 慢时钟 tick 还是秒）；
+//!   3. `date` 写进去能不能读回同样的值（决定能不能把 epoch 写进 RTC）。
+
+const log = @import("log.zig");
+
+const base: usize = 0x20800000;
+const off_target0: usize = 0x00;
+const off_update: usize = 0x10;
+const off_counter0_lo: usize = 0x14;
+const off_counter0_hi: usize = 0x18;
+const off_counter1_lo: usize = 0x1C;
+const off_counter1_hi: usize = 0x20;
+const off_date: usize = 0x3FC;
+
+extern fn esp_rom_delay_us(us: u32) void;
+
+fn rd(off: usize) u32 {
+    return @as(*volatile u32, @ptrFromInt(base + off)).*;
+}
+
+fn wr(off: usize, v: u32) void {
+    @as(*volatile u32, @ptrFromInt(base + off)).* = v;
+}
+
+pub fn probe() void {
+    const date0 = rd(off_date);
+    const c0lo0 = rd(off_counter0_lo);
+    const c0hi0 = rd(off_counter0_hi);
+    const c1lo0 = rd(off_counter1_lo);
+    const c1hi0 = rd(off_counter1_hi);
+    const upd = rd(off_update);
+    const tgt0 = rd(off_target0);
+
+    log.line("rtc: date=0x{x} ({d}) clk_en={} update=0x{x} target0=0x{x}", .{
+        date0 & 0x7FFF_FFFF, date0 & 0x7FFF_FFFF, (date0 >> 31) & 1, upd, tgt0,
+    });
+    log.line("rtc: counter0=0x{x}:{x} counter1=0x{x}:{x}", .{ c0hi0, c0lo0, c1hi0, c1lo0 });
+
+    esp_rom_delay_us(1_000_000);
+
+    const date1 = rd(off_date);
+    const c0lo1 = rd(off_counter0_lo);
+    const c0hi1 = rd(off_counter0_hi);
+    const c1lo1 = rd(off_counter1_lo);
+    const c1hi1 = rd(off_counter1_hi);
+
+    log.line("rtc: after 1s date=0x{x} delta={d}", .{ date1 & 0x7FFF_FFFF, (date1 & 0x7FFF_FFFF) -% (date0 & 0x7FFF_FFFF) });
+    log.line("rtc: after 1s counter0=0x{x}:{x} counter1=0x{x}:{x}", .{ c0hi1, c0lo1, c1hi1, c1lo1 });
+    log.line("rtc: counter0 delta_lo={d} delta_hi={d}", .{ c0lo1 -% c0lo0, c0hi1 -% c0hi0 });
+
+    // 写回测试：先写一个 31 位标记值，读回比较，再把原值写回去。
+    const marker: u32 = 0x0123_4567;
+    wr(off_date, marker);
+    const back = rd(off_date);
+    log.line("rtc: date write=0x{x} read=0x{x} writable={}", .{
+        marker, back & 0x7FFF_FFFF, (back & 0x7FFF_FFFF) == marker,
+    });
+    wr(off_date, date0);
+
+    // 第二轮：打开 clk_en（bit31）看 counter 会不会走；再试 update.main_timer_update(bit27)。
+    wr(off_date, date0 | 0x8000_0000);
+    esp_rom_delay_us(100_000);
+    const e0 = rd(off_counter0_lo);
+    const eh0 = rd(off_counter0_hi);
+    wr(off_update, 1 << 27); // main_timer_update：WT，锁存计数器
+    esp_rom_delay_us(1_000_000);
+    const e1 = rd(off_counter0_lo);
+    const eh1 = rd(off_counter0_hi);
+    log.line("rtc: clk_en=1 counter0=0x{x}:{x} -> 0x{x}:{x} delta_lo={d}", .{
+        eh0, e0, eh1, e1, e1 -% e0,
+    });
+    log.line("rtc: date with clk_en=1 = 0x{x}", .{rd(off_date)});
+    wr(off_date, date0);
+}

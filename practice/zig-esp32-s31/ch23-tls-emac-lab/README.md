@@ -380,6 +380,33 @@ ch23: done (2 session(s) over 2 connection(s))
 > （`sha256 first4=62 7 9d 2a`，见 `logs/ch23-tls-chain-expiry-{ok,expired}.log`）。
 > 两个数字都在库里有对应日志——引用时以当日 `logs/` 里的实际行为准，不要当成常量。
 
+### RTC_TIMER 探针：`date` 可写，但 `clk_en` 不置位计数器不走（已上板）
+
+可信时钟的第一步不是"取时间"，而是先弄清 S31 的 RTC 到底给什么。`-Drtc_probe=true`
+只读/写 `RTC_TIMER`（`0x20800000`）并停机，实测（`logs/ch23-rtc-probe.log`）：
+
+```text
+rtc: date=0x2508050 (38830160) clk_en=0 update=0x0 target0=0x0
+rtc: counter0=0x0:3af3 counter1=0x0:3aea
+rtc: after 1s counter0=0x0:3af3 counter1=0x0:3aea      ← 1 s 后一点没动
+rtc: date write=0x1234567 read=0x1234567 writable=true  ← date 是可写的
+rtc: clk_en=1 counter0=0x0:3af3 -> 0x0:b11d1 delta_lo=710366
+rtc: date with clk_en=1 = 0x82508050                    ← 写回原值 + bit31
+```
+
+四条结论：
+
+| 事实                                 | 含义                                                          |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `date` 复位值 `38830160`，1 s 内不变 | 它不是"日历秒"，是软件负责维护的 31 位字段（可当 epoch 秒存） |
+| `date` 写入 `0x1234567` 读回同值     | **可写**，能把可信时间写进去                                  |
+| `clk_en=0` 时 `counter[2]` 完全不走  | 必须先置 `date.bit31`，否则计数器是死的                       |
+| `clk_en=1` 后约 1 s 涨 `710366` tick | 单调时基可用；速率需按已知间隔标定（≈7×10⁵ tick/s）           |
+
+所以"可信时钟"的可行结构是：**用一次 PIN 认证的 TLS 通道取回主机时间 → 写进
+`date` → 之后用 `counter` 推进**。证书有效期校验必须在这之后、在第二条连接上做，
+否则就是"用待验证的通道给自己发时间"。这条链路尚未实现，探针只证明了寄存器可用。
+
 ### 有效期闸门：真机上的正反两例
 
 板侧没有**已验证可用**的 RTC 墙钟：S31 确实有 `RTC_TIMER`（`0x20800000`，带 `date`
