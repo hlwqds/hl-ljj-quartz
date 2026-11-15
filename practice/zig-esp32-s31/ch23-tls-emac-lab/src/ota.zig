@@ -4,11 +4,12 @@
 //!
 //! 两条路径：
 //!   - **可启动**：`ota_0` + `otadata` 都在表里 → 写 `ota_0`（当前 0x190000/1.5 MiB），
-//!     校验通过后写 otadata（seq=1 / VALID）并 `software_reset`；
+//!     校验通过后写 otadata（seq=1 / `NEW`(0)）并 `software_reset`；
 //!   - **仅落盘**：没有 `ota_0`（旧 single-app-large 表）→ 写表外无主 flash
 //!     （`align_up(max(offset+size), 4 KiB)`），不参与启动。
 //!
-//! 仍未做：回滚（PENDING_VERIFY → ABORTED 切回旧槽）、镜像签名、A/B 轮换、断电安全。
+//! 仍未做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全（回滚闭环已上板：
+//! 写入方写 `NEW`，bootloader 首启改 `PENDING_VERIFY`，应用确认成 `VALID`，不确认则 `ABORTED`）。
 //!
 //! 三个设计点：
 //!   1. 只在扇区攒满（4 KiB）时擦+写一次，避免每来一个 TLS record 就擦一遍；
@@ -45,6 +46,15 @@ pub const Result = struct {
 var base: u32 = 0;
 var capacity: u32 = 0;
 var active = false;
+
+/// otadata 的 ota_state 取值（`esp_flash_partitions.h:69-72`，不是猜的）：
+/// NEW=0 / PENDING_VERIFY=1 / VALID=2 / INVALID=3 / ABORTED=4。
+/// 写入方只写 NEW；bootloader 首启把 NEW 改成 PENDING_VERIFY 并给应用一次
+/// 确认机会；应用确认后写 VALID；若应用没确认就重启，bootloader 把
+/// PENDING_VERIFY 改成 ABORTED 并退回上一个槽。
+const img_new: u32 = 0;
+const img_pending: u32 = 1;
+const img_valid: u32 = 2;
 
 /// 目标是不是 `ota_0`（可启动槽）。是的话收工前还要写 otadata 再复位。
 var bootable = false;
@@ -211,13 +221,24 @@ fn flushSector(pad: bool) Error!void {
 /// 布局（IDF `esp_ota_select_entry_t`，32 B）：ota_seq(0..4) · seq_label(4..24) ·
 /// ota_state(24..28) · crc(28..32)。三个容易静默失败的细节：
 ///   1. CRC 只覆盖 `ota_seq` 这 4 字节，初值 0xFFFFFFFF（`bootloader_common_ota_select_crc`）；
-///   2. `ota_state` 必须是 `ESP_OTA_IMG_VALID`(1)——PENDING_VERIFY(0) 在开启回滚时会被
-///      启动前改成 ABORTED，条目作废，bootloader 退回 factory；
+///   2. `ota_state` 由写入方写 `NEW`(0)：bootloader 首启改成 `PENDING_VERIFY`(1)，
+///      应用确认后写 `VALID`(2)；没确认就复位则被判 `ABORTED`(4) 并退回 factory；
 ///   3. 槽位 = `(ota_seq - 1) % ota_app_count`，所以 seq=1 → ota_0。
-fn writeOtaData(seq: u32) Error!void {
+fn stateName(state: u32) []const u8 {
+    return switch (state) {
+        img_new => "NEW",
+        img_pending => "PENDING_VERIFY",
+        img_valid => "VALID",
+        3 => "INVALID",
+        4 => "ABORTED",
+        else => "OTHER",
+    };
+}
+
+fn writeOtaData(seq: u32, state: u32) Error!void {
     var entry: [32]u8 align(4) = @splat(0);
     std.mem.writeInt(u32, entry[0..4], seq, .little);
-    std.mem.writeInt(u32, entry[24..28], 1, .little); // ESP_OTA_IMG_VALID
+    std.mem.writeInt(u32, entry[24..28], state, .little);
     const crc = esp_rom_crc32_le(0xFFFFFFFF, entry[0..4].ptr, 4);
     std.mem.writeInt(u32, entry[28..32], crc, .little);
 
@@ -227,8 +248,58 @@ fn writeOtaData(seq: u32) Error!void {
     var back: [8]u32 align(4) = undefined;
     try flash.read(otadata_off, &back);
     const same = std.mem.eql(u8, std.mem.asBytes(&back), entry[0..]);
-    log.line("ota: otadata seq={d} state=VALID(1) crc=0x{x:0>8} readback={}", .{ seq, crc, same });
+    log.line("ota: otadata seq={d} state={s}({d}) crc=0x{x:0>8} readback={}", .{
+        seq, stateName(state), state, crc, same,
+    });
     if (!same) return Error.VerifyFailed;
+}
+
+/// 启动自检后的"确认"：bootloader 在首启把 NEW 改成 PENDING_VERIFY 并把控制权
+/// 交给应用；应用在这里把同一条目改回 VALID，否则下一次复位会被判 ABORTED 并
+/// 回滚到上一个槽。CRC 只覆盖 `ota_seq`，所以只改 state 不影响 CRC。
+pub fn confirmBoot() Error!bool {
+    // 启动时 `ota.begin()` 还没跑，分区表还没读；这里必须先自己 load 一次。
+    try partition.load();
+    var od: u32 = 0;
+    if (partition.find("otadata")) |e| od = e.offset else return false;
+
+    var confirmed = false;
+    var slot: u32 = 0;
+    while (slot < 2) : (slot += 1) {
+        // 两个条目在**两个相邻扇区**里，不是一条 64 字节记录：分别读。
+        var back: [8]u32 align(4) = undefined;
+        try flash.read(od + slot * flash.sector_size, &back);
+        const raw = std.mem.asBytes(&back);
+        const rec = raw[0..32];
+        const seq = std.mem.readInt(u32, rec[0..4], .little);
+        const state = std.mem.readInt(u32, rec[24..28], .little);
+        const crc = std.mem.readInt(u32, rec[28..32], .little);
+        if (seq == 0xFFFFFFFF) continue;
+        if (esp_rom_crc32_le(0xFFFFFFFF, rec[0..4].ptr, 4) != crc) continue;
+        if (state != img_pending) continue;
+
+        var entry: [32]u8 align(4) = @splat(0);
+        @memcpy(entry[0..32], rec);
+        std.mem.writeInt(u32, entry[24..28], img_valid, .little);
+        try flash.eraseSector(od + slot * flash.sector_size);
+        try flash.write(od + slot * flash.sector_size, std.mem.bytesAsSlice(u32, entry[0..]));
+        log.line("ota: boot confirmed seq={d} state={s}({d}) -> {s}({d})", .{
+            seq, stateName(state), state, stateName(img_valid), img_valid,
+        });
+        confirmed = true;
+    }
+    if (!confirmed) {
+        // 打印 sector 0 的状态，便于判断"这是 factory 首启"还是"确认丢了"。
+        var s0: [8]u32 align(4) = undefined;
+        try flash.read(od, &s0);
+        const r0 = std.mem.asBytes(&s0);
+        const sq = std.mem.readInt(u32, r0[0..4], .little);
+        const st = std.mem.readInt(u32, r0[24..28], .little);
+        log.line("ota: no pending entry to confirm (sector0 seq={d} state={s}({d}))", .{
+            sq, stateName(st), st,
+        });
+    }
+    return confirmed;
 }
 
 fn finish() Error!Result {
@@ -268,7 +339,7 @@ fn finish() Error!Result {
     log.line("ota: sha256 stream={s}", .{stream_hex});
     log.line("ota: sha256 readback={s} match={}", .{ read_hex, match });
     active = false;
-    if (match and bootable) try writeOtaData(1);
+    if (match and bootable) try writeOtaData(1, img_new);
     return .{
         .expected = expected,
         .received = received,

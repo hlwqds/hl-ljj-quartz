@@ -24,4 +24,9 @@
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_PARTITION_TABLE_CUSTOM</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=y</span></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_PARTITION_TABLE_CUSTOM_FILENAME</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"partitions.csv"</span></span>
 <span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 2026-11-15：bootloader 回滚。开启后 PENDING_VERIFY 的 otadata 条目会在启动时</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 被标成 ABORTED，bootloader 于是退回上一个可启动槽——这是"新固件自检失败能</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 自己退回"的前提。应用侧必须在下一次启动时把 VALID 写回去（ota.zig 的 confirm）。</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=y</span></span>
 <span class="line"></span></code></pre>

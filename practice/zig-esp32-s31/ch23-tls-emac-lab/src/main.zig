@@ -647,6 +647,11 @@ pub export fn main() noreturn {
     rng.enable();
     if (build_options.mqtt) host_port = 8883;
     if (build_options.ota and build_options.mqtt) @compileError("ota and mqtt are separate lab modes");
+    if (build_options.ota and !build_options.ota_noconfirm) {
+        // 回滚闭环的"成功侧"：bootloader 首启把 NEW 改成 PENDING_VERIFY，
+        // 应用跑完自检（这里就是能走到这一步：分区表可读、链路能起来）后确认。
+        _ = ota.confirmBoot() catch |e| log.line("ota: confirm {s}", .{@errorName(e)});
+    }
     // ISS 与本地端口都必须每轮不同（RFC 6528）：固定 ISS + 固定 4 元组会让主机上
     // 残留的旧连接（FIN-WAIT 等）把新 SYN 当成重复段，只回 ACK 不回 SYN-ACK，
     // 而板侧只看到 SYN 重传。TRNG 已经在手，直接取。

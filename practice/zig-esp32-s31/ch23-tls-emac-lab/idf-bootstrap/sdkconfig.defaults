@@ -24,3 +24,8 @@ CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
+
+# 2026-11-15：bootloader 回滚。开启后 PENDING_VERIFY 的 otadata 条目会在启动时
+# 被标成 ABORTED，bootloader 于是退回上一个可启动槽——这是"新固件自检失败能
+# 自己退回"的前提。应用侧必须在下一次启动时把 VALID 写回去（ota.zig 的 confirm）。
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

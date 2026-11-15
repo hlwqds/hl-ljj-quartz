@@ -86,6 +86,24 @@ python3 ~/esp/esp-idf/components/partition_table/gen_esp32part.py \
 `CONFIG_PARTITION_TABLE_CUSTOM=y` + `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"`
 保证将来重跑 IDF 构建时不会退回 `single-app-large`。
 
+**回滚还需要重建 bootloader**：`sdkconfig.defaults` 里的
+`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` 只在 IDF 构建时生效，仓库里的
+`idf-bootstrap/build/` 是生成物（gitignore）。重建命令（NixOS 上 `export.sh` 会因缺
+`openocd-esp32` 失败，可直接用 venv 的 python 调 `idf.py`）：
+
+```bash
+export IDF_PATH=$HOME/esp/esp-idf
+export IDF_PYTHON_ENV_PATH=$HOME/.espressif/python_env/idf6.1_py3.13_env
+export ESP_IDF_VERSION=6.1
+export PATH=$HOME/.espressif/tools/riscv32-esp-elf/esp-15.2.0_20251204/riscv32-esp-elf/bin:$PATH
+cd idf-bootstrap && mv build build.old 2>/dev/null || true
+python $IDF_PYTHON_ENV_PATH/bin/python $IDF_PATH/tools/idf.py --preview set-target esp32s31
+python $IDF_PYTHON_ENV_PATH/bin/python $IDF_PATH/tools/idf.py build
+```
+
+新的 `build/flash_args` 会多一行 `0x310000 ota_data_initial.bin`（`tools/flash.sh` 原样保留，
+只替换 `0x10000` 那行），于是每次烧录都会把 otadata 复位成空白。
+
 ## R2.4 第一段：MQTT over TLS（已上板）
 
 `-Dmqtt=true` 把应用层从 HTTP GET 换成 MQTT CONNECT + PUBLISH（复用
@@ -195,33 +213,79 @@ otadata 记录并调用 ROM `software_reset`（`0x2f800094`）。bootloader 复�
 I (155) boot: Loaded app from partition at offset 0x10000          ← 升级前：factory
 ch23-tls-emac-lab | TLS 1.3 client over EMAC
 ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
-ota: response header 98 bytes content_length=216256
-ota: wrote 216256 bytes in 53 sector(s) at 0x190000
-ota: sha256 stream=33f994c9d19c26cd13bab61cd4d75fbddcc29461488e8396f3c5f5ee9d42cd2f
-ota: sha256 readback=33f994c9d19c26cd13bab61cd4d75fbddcc29461488e8396f3c5f5ee9d42cd2f match=true
-ota: otadata seq=1 state=VALID(1) crc=0x4743989a readback=true
+ota: response header 98 bytes content_length=216448
+ota: wrote 216448 bytes in 53 sector(s) at 0x190000
+ota: sha256 stream=67ee6c4e7f79df516ba543c3fb6a115a3fe56d99d7bfa86cc024e30feb94d666
+ota: sha256 readback=67ee6c4e7f79df516ba543c3fb6a115a3fe56d99d7bfa86cc024e30feb94d666 match=true
+ota: otadata seq=1 state=NEW(0) crc=0x4743989a readback=true
 ch23: resetting; bootloader should boot ota_0
 I (176) boot: Loaded app from partition at offset 0x190000         ← 复位后：ota_0
 ch23-tls-emac-lab | TLS 1.3 client over EMAC
 ```
 
-载荷是**本工程自己的 `app.bin`**（216256 B），服务端日志里同一摘要（`33f994c9…`）逐字一致。
+载荷是**本工程自己的 `app.bin`**（216448 B），服务端日志里同一摘要（`67ee6c4e…`）逐字一致。
 关键判据是最后那行 `Loaded app from partition at offset 0x190000`：不是"写成功"，
-而是 bootloader **真的从新槽启动**。证据：`logs/ch23-ota-boot{,-server}.log`。
+而是 bootloader **真的从新槽启动**。证据：`logs/ch23-ota-rollback-ok{,-server}.log`（首次启动后由应用确认成 `VALID`，见下节）。
 
 otadata 条目（IDF `esp_ota_select_entry_t`，32 B）三个容易**静默失败**的点：
 
-| 点           | 正确值                                             | 写错的后果                                                     |
-| ------------ | -------------------------------------------------- | -------------------------------------------------------------- |
-| CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`         | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                |
-| `ota_state`  | `ESP_OTA_IMG_VALID`(1)                             | 写 `PENDING_VERIFY`(0) 在开启回滚时会被改成 ABORTED → 条目作废 |
-| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0` | `seq=2` 会指向空的 `ota_1` → 启动失败                          |
+| 点           | 正确值                                                                                 | 写错的后果                                                              |
+| ------------ | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`                                             | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                         |
+| `ota_state`  | `NEW`(0) / `PENDING_VERIFY`(1) / `VALID`(2) / `ABORTED`(4)（`esp_flash_partitions.h`） | 写入方直接写 `VALID` 会跳过 bootloader 的确认窗口；写成别的数会被判无效 |
+| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0`                                     | `seq=2` 会指向空的 `ota_1` → 启动失败                                   |
 
-### 边界：回滚、签名与 A/B 仍未做
+### 回滚闭环（bootloader 侧，`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`）
 
-现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata` → 复位后从新槽启动。
-**没有**做：`PENDING_VERIFY` + 回滚（启动后自检失败要能切回旧槽）、镜像签名校验、
-`ota_1` 的 A/B 轮换、断电安全（擦写中途掉电的恢复）。这些都不在本 lab 的判据里。
+| 步骤                                         | 谁做的                      | `ota_state`                       |
+| -------------------------------------------- | --------------------------- | --------------------------------- |
+| 写入新镜像                                   | `ota.zig`（写入方）         | `NEW`(0)                          |
+| 首启：NEW → PENDING_VERIFY，把控制权交给应用 | bootloader                  | `PENDING_VERIFY`(1)               |
+| 自检通过后确认                               | 应用（`ota.confirmBoot()`） | `VALID`(2)                        |
+| 应用没确认就重启                             | bootloader                  | `ABORTED`(4) → 退回上一个可启动槽 |
+
+`-Dota_noconfirm=true` 构建的应用跳过确认，专门用来演示最后一行。
+
+### 回滚闭环的实测（两次运行）
+
+**成功侧**（`logs/ch23-ota-rollback-ok.log`）——一次真实 OTA + 复位 + 确认：
+
+```text
+ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295))   ← 升级前 otadata 空白
+ota: otadata seq=1 state=NEW(0) crc=0x4743989a readback=true                        ← 写入方只写 NEW
+ch23: resetting; bootloader should boot ota_0
+I (188) boot: Loaded app from partition at offset 0x190000                          ← 首启：新槽
+ota: boot confirmed seq=1 state=PENDING_VERIFY(1) -> VALID(2)                       ← 应用确认
+```
+
+再复位一次（`logs/ch23-ota-rollback-persist.log`）：
+
+```text
+I (150) boot: Loaded app from partition at offset 0x190000
+ota: no pending entry to confirm (sector0 seq=1 state=VALID(2))
+```
+
+仍在 `ota_0`——确认生效，没有被回滚。
+
+**失败侧**（`logs/ch23-ota-rollback-fail.log`）——把 otadata 写成未确认的
+`PENDING_VERIFY(1)` 再复位，模拟"新固件启动后没来得及确认"：
+
+```text
+I (154) boot: Loaded app from partition at offset 0x10000                           ← bootloader 回滚到 factory
+ota: no pending entry to confirm (sector0 seq=1 state=ABORTED(4))                   ← 条目已被判 ABORTED
+```
+
+**前提**：bootloader 必须带 `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`（本 lab 的
+`idf-bootstrap/sdkconfig.defaults` 已加）。不加这个配置时 bootloader 不会把
+`PENDING_VERIFY` 判成 `ABORTED`，未确认的条目会被一直当成可启动——本切片最初就是这样，
+所以"能启动"并不等于"有回滚"。
+
+### 边界：签名、A/B 轮换与断电安全仍未做
+
+现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata`（`NEW`）→ 复位后
+bootloader 标 `PENDING_VERIFY` 并从新槽启动 → 应用确认成 `VALID`；不确认则
+bootloader 标 `ABORTED` 并退回 factory。
+**没有**做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全（擦写中途掉电的恢复）。
 
 ## 保活超时 → 自动重连（已上板）
 

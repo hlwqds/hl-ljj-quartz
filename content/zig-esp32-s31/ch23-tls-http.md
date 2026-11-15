@@ -1587,20 +1587,42 @@ ota: sha256 readback=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e5
 
 ```text
 ota: target ota_0 base=0x190000 size=1572864; otadata at 0x310000
-ota: wrote 216256 bytes in 53 sector(s) at 0x190000
-ota: sha256 stream=33f994c9… readback=33f994c9… match=true
-ota: otadata seq=1 state=VALID(1) crc=0x4743989a readback=true
+ota: wrote 216448 bytes in 53 sector(s) at 0x190000
+ota: sha256 stream=67ee6c4e… readback=67ee6c4e… match=true
+ota: otadata seq=1 state=NEW(0) crc=0x4743989a readback=true
 ch23: resetting; bootloader should boot ota_0
 I (176) boot: Loaded app from partition at offset 0x190000
 ```
 
 判据不是"写成功"，而是 bootloader 复位后**从 `0x190000` 启动**。otadata 条目有三个
-静默失败点：CRC 只覆盖 `ota_seq` 4 字节（初值 `0xFFFFFFFF`）、`ota_state` 必须是
-`ESP_OTA_IMG_VALID`(1)（`PENDING_VERIFY` 在开启回滚时会被判 ABORTED）、槽位
-`(ota_seq - 1) % ota_app_count`（`seq=1` → `ota_0`）。证据：`logs/ch23-ota-boot{,-server}.log`。
+静默失败点：CRC 只覆盖 `ota_seq` 4 字节（初值 `0xFFFFFFFF`）、`ota_state` 的取值
+（下一段的状态机）、槽位 `(ota_seq - 1) % ota_app_count`（`seq=1` → `ota_0`）。证据：`logs/ch23-ota-rollback-ok{,-server}.log`。
 
-**边界**：回滚（自检失败切回旧槽）、镜像签名、`ota_1` 的 A/B 轮换、断电安全仍未做；
-镜像体是未签名的本工程 `app.bin`，bootloader 的 secure boot 也未启用。
+**回滚闭环（2026-11-15 上板）**：写入方只写 `ota_state = NEW(0)`；bootloader
+（`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`）首启把 NEW 改成 `PENDING_VERIFY(1)`
+并把控制权交给应用；应用自检通过后写回 `VALID(2)`，没确认就重启则被判
+`ABORTED(4)` 并退回 factory。两次运行的证据：
+
+```text
+# 成功侧（logs/ch23-ota-rollback-ok.log）
+ota: otadata seq=1 state=NEW(0) crc=0x4743989a readback=true
+I (188) boot: Loaded app from partition at offset 0x190000
+ota: boot confirmed seq=1 state=PENDING_VERIFY(1) -> VALID(2)
+# 再复位仍在新槽（logs/ch23-ota-rollback-persist.log）
+ota: no pending entry to confirm (sector0 seq=1 state=VALID(2))
+
+# 失败侧（logs/ch23-ota-rollback-fail.log）
+I (154) boot: Loaded app from partition at offset 0x10000
+ota: no pending entry to confirm (sector0 seq=1 state=ABORTED(4))
+```
+
+状态值不是猜的：`esp_flash_partitions.h` 里 NEW=0 / PENDING_VERIFY=1 / VALID=2 /
+INVALID=3 / ABORTED=4。写错会静默失败：写入方直接写 `VALID` 会**跳过** bootloader 的
+确认窗口（回滚永远不会发生）；写成未知值不会被拒——选择只看 CRC 与 `ota_seq`——
+但也就失去了回滚语义。
+
+**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换、断电安全仍未做；
+镜像体是未签名的本工程 `app.bin`。
 
 ### 23.11.6 为什么现在不做“半个握手”
 

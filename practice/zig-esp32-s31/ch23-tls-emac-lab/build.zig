@@ -49,6 +49,8 @@ pub fn build(b: *std.Build) void {
     const sessions = b.option(u32, "sessions", "how many completed sessions before halting") orelse 1;
     // OTA：GET /firmware.bin 并把响应体写进 storage 分区，回读校验（与 mqtt 互斥）。
     const ota = b.option(bool, "ota", "download the response body into the storage partition") orelse false;
+    // 失败侧演示：不确认 PENDING_VERIFY，下一次复位应被 bootloader 判 ABORTED 并回滚。
+    const ota_noconfirm = b.option(bool, "ota_noconfirm", "skip the boot-time otadata confirmation") orelse false;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -65,6 +67,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "mqtt", mqtt);
     options.addOption(u32, "sessions", sessions);
     options.addOption(bool, "ota", ota);
+    options.addOption(bool, "ota_noconfirm", ota_noconfirm);
 
     const app = b.addExecutable(.{
         .name = "app",
