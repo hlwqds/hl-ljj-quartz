@@ -82,6 +82,8 @@ var mqtt_disconnect_at_us: u64 = 0;
 /// `onSegment` 压入和 `recv()` 交付两处都会 +n，drain 过的字节会让期望值翻倍，
 /// 于是下一段被判成乱序丢弃（实测 want=1024 而 seq=512）。
 var rx_expected: u32 = 0;
+/// 已从 socket 发送缓冲消费掉的字节数（= 被 ACK 覆盖的应用字节）。
+var tx_drained: usize = 0;
 /// 最近一次真正送出去的窗口：drain 后只有比它大才需要补发 window update。
 var last_window_advertised: u16 = 0;
 var fin_sent = false;
@@ -401,7 +403,18 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
         }
     }
 
+    const prev_una = conn.snd_una;
     const a = conn.onSegment(seg, now_us);
+    // ACK 覆盖到的应用字节要从 socket 的发送缓冲里消费掉。少了这一步，`tx_buf`
+    // 会保留**所有发过的字节**（tx_cap=1024）——本轮 MQTT 只有几十字节所以照常工作，
+    // 但再发 ~1 KB 后 `Socket.send` 就会一直返回 `.again`，会话停死。
+    if (conn.snd_una != prev_una) {
+        const acked: usize = @intCast(conn.snd_una -% bases.local_iss);
+        if (acked > tx_drained) {
+            _ = tbl.socks[cfd].drainTx(acked - tx_drained);
+            tx_drained = acked;
+        }
+    }
     sendAction(a);
 }
 

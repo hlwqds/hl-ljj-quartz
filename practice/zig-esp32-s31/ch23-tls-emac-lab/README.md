@@ -90,7 +90,7 @@ mqtt: PUBLISH qos1 id=7 queued 22 bytes
 tls: app data 4 bytes first=40 2
 mqtt: PUBACK id=7
 mqtt: DISCONNECT queued
-ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending=311 all_acked=true
+ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending=0 all_acked=true
 
 # 桩侧（logs/ch23-mqtt-stub.log）
 mqtt-stub: CONNECT client_id='s31-ch23'
@@ -100,10 +100,12 @@ mqtt-stub: DISCONNECT
 ```
 
 两侧在**四处**逐字对上：CONNACK 的 `return_code=0`、QoS1 的 **packet id=7**、
-PUBLISH 的 topic 与载荷、以及桩侧确实读到 **DISCONNECT**。板侧那句
-`pending=311 all_acked=true` 里 `pending` 是 socket 发送缓冲的残留计数（帧已发出、
-对端已收到），与 `all_acked` 并存说明 **drain 记账与实际发送不同步**——已知小问题，
-不影响本轮结论，但需要单独修。
+PUBLISH 的 topic 与载荷、以及桩侧确实读到 **DISCONNECT**。
+
+收工行 `pending=0 all_acked=true` 顺带验证了一个**真缺陷的修复**：lab 之前从不调用
+`Socket.drainTx`，发送缓冲会保留所有发过的字节（`tx_cap=1024`）——本轮 MQTT 只有
+几十字节所以照常工作，但再发约 1 KB 后 `Socket.send` 会一直返回 `.again`，会话停死。
+现在每收到推进 `snd_una` 的 ACK 就按增量消费，`pending` 归零。
 
 ## 信任两种模式（都已上板）
 
