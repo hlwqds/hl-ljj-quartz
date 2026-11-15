@@ -763,7 +763,7 @@ ch23: done (2 session(s) over 2 connection(s))
 > [!note] 锚长度随证书重新生成而变
 >
 > 上表的 `426 B` 来自最早那批证书；`tools/gen-cert.sh` 重新生成后锚变成 `425 B`
-> （`sha256 first4=62 7 9d 2a`，见 `logs/ch23-tls-chain-expiry-{ok,expired}.log`）。
+> （`sha256 first4=62 7 9d 2a`，见 `logs/ch23-tls-chain-expiry-ok.log` 与 `logs/ch23-tls-chain-expired.log`）。
 > 两个数字都在库里有对应日志——引用时以当日 `logs/` 里的实际行为准，不要当成常量。
 
 ### 可信时钟：两阶段取时 → 运行期 epoch 验有效期（已上板）
