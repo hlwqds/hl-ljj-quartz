@@ -177,6 +177,19 @@ socket 层要发的段变成帧。
   ch21 的零拷贝组帧 + `Conn` + `cong`，板侧 `connect → send 64 KiB → recv → close`，
   主机逐字节校验；测量沿用 ch21 那套纪律。
 
+#### 接线时必须守住的三条（R2.2b 的前置，已实测/已写进代码）
+
+1. **序号是“基址 + 偏移”两套**（固件 `11b4b1e`）：socket 层 `seq/ack` 从 0 起按字节计数，
+   真实 TCP 从 ISS 起计。`wire.Bases{ local_iss, peer_iss }` 都是“数据流第一个字节”的序号
+   （SYN 不占该偏移，lab 里用 `ISS + 1`）；RX `seq ← peer_iss`、`ack ← local_iss`，
+   TX 反之。**别把 `txSeqBase()` 当 ISS**——它握手时就是 0。
+2. **`drainTx` 只在收到 ACK 之后调**：`tx_buf` 是应用数据的唯一副本，重传还要用。
+   ch21 lab 能随手重传是因为载荷是可再生图案，ch22 的应用数据不是。
+3. **窗口要与 socket 的接收空间挂钩**：socket 层**没有接收背压**（`rx_cap` 装不下就丢并计数，
+   `rx_dropped`），所以板侧通告的 rwnd 必须取 `rx_cap - rx_len`（至少不能超过它），
+   否则主机会按 Conn 通告的窗口发出 socket 装不下的数据，表现为“主机逐字节校验失败”，
+   而根因在窗口——socket 自检仍会全绿。
+
 ## R3：无线边界
 
 | 项   | 内容                                         | 风险               |
