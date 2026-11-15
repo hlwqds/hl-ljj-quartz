@@ -514,8 +514,24 @@ ch23: session.zig exchange complete, halting
 ```
 
 桩侧逐条对齐（`logs/ch23-mqtt-sessionlib-stub.log`）：`PUBACK id=2 sent`、
-`PUBREC id=21 recv` → `PUBREL id=21 sent` → `PUBCOMP id=21 recv`（会话自己的 QoS2
-去重路径）、`PINGREQ`/`PINGRESP`、`DISCONNECT`。
+`PUBREC id=21 recv` → `PUBREL id=21 sent` → `PUBCOMP id=21 recv`、`PINGREQ`/`PINGRESP`、
+`DISCONNECT`。
+
+**三条只有生产客户端才有的证据**（lab 手写路径没有）：
+
+| 证据          | 怎么跑                                                                                                     | 日志                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| inflight 窗口 | 单会话即可：`PUBLISH qos1 id=2 (inflight=1)` → `PUBACK id=2 (inflight=0)`                                  | `ch23-mqtt-sessionlib.log`             |
+| **QoS2 去重** | 桩 `--dup-qos2` 用**同一个 packet id** 发两遍：第一遍 `dup=false`，第二遍 `dup=true`，收工行 `qos2_dups=1` | `ch23-mqtt-sessionlib-dup{,-stub}.log` |
+| 会话恢复      | `-Dsessions=2` + 桩 `--accepts 2`：第二轮 `session_present=true`，并补投 `queued-while-offline`            | `ch23-mqtt-sessionlib.log`             |
+
+去重那条尤其说明问题：去重表在 `Session` 内部，**每次重连都会重建**，所以跨连接的
+"重复"不会被抑制（第二轮那条 `retained-qos2` 仍是 `dup=false`）——这是协议上正确的
+语义（会话内的去重），也让"去重已验证"这个说法有了明确边界。
+
+**已知限制**：`onPacket` 要求"一次喂恰好一个完整报文"，而这里一条 TLS record 正好是
+一个 MQTT 包（桩的行为）。换真 broker 时会遇到"一 record 多包/一包跨 record"，
+需要换成 `mqtt.zig` 里已有的 `StreamReader` 重组。
 
 两个接线点：
 

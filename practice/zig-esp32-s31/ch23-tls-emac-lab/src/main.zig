@@ -978,8 +978,20 @@ pub export fn main() noreturn {
             }
             mqtt_sess.tick(now_ms) catch |e| log.line("mqtt: session tick {s}", .{@errorName(e)});
             if (mqtt_sess.state == .disconnected and mqtt_sess_ping_sent) {
-                log.raw("ch23: session.zig exchange complete, halting\n");
-                hw.halt();
+                sessions_done += 1;
+                log.line("ch23: session.zig session {d} complete inflight={d} retransmits={d} qos2_dups={d} pingreq={d}", .{
+                    sessions_done, mqtt_sess.inflightCount(), mqtt_sess.stat_retransmits,
+                    mqtt_sess.stat_qos2_dups, mqtt_sess.stat_pingreq,
+                });
+                if (sessions_done >= build_options.sessions) {
+                    log.line("ch23: done ({d} session(s) over {d} connection(s))", .{ sessions_done, conn_seq });
+                    hw.halt();
+                }
+                mqtt_sess_ready = false;
+                mqtt_sess_pubacked = false;
+                mqtt_sess_ping_sent = false;
+                resetSession();
+                continue;
             }
         }
 

@@ -40,7 +40,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False) -> None:
     if retained is None:
         retained = {}
     if state is None:
@@ -86,6 +86,10 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                     flags = 0x05  # qos=2 (bits 2:1 = 10) | retain=1
                     s.sendall(bytes([0x30 | flags, len(body)]) + body)
                     print("mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)", flush=True)
+                    if dup_qos2:
+                        # 同一个 packet id 再发一次：生产 session 的去重表应当只回 PUBREC、不再上抛。
+                        s.sendall(bytes([0x30 | flags, len(body)]) + body)
+                        print("mqtt-stub: PUBLISH qos2 retain id=21 sent (duplicate of the same id)", flush=True)
                 for topic, payload in state["queue"]:
                     body = struct.pack(">H", len(topic)) + topic + payload
                     s.sendall(bytes([0x30, len(body)]) + body)
@@ -159,6 +163,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8883)
     ap.add_argument("--accepts", type=int, default=1, help="how many connections to serve (reconnect test uses 2)")
+    ap.add_argument("--dup-qos2", action="store_true", help="send the same QoS2 publish twice (dedupe test)")
     ap.add_argument("--drop-pingresp-on", type=int, nargs="*", default=[],
                     help="1-based session indexes that never answer PINGREQ (keepalive-timeout test)")
     args = ap.parse_args()
@@ -178,7 +183,7 @@ def main() -> int:
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2)
     return 0
 
 

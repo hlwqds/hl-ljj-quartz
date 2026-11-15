@@ -1,11 +1,29 @@
 mqtt-stub: listening 8883 (tls1.3)
-mqtt-stub: accepted session 1/1
+mqtt-stub: accepted session 1/2
 mqtt-stub: tls established
 mqtt-stub: CONNECT client_id='s31-ch23' clean_session=False
 mqtt-stub: CONNACK session_present=0
 mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
 mqtt-stub: SUBACK
 mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)
+mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
+mqtt-stub: PUBLISH qos1 id=2 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=2 sent
+mqtt-stub: PUBREC id=21 recv
+mqtt-stub: PUBREL id=21 sent
+mqtt-stub: PUBCOMP id=21 recv
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
+mqtt-stub: DISCONNECT
+mqtt-stub: queued a message for the offline period
+mqtt-stub: accepted session 2/2
+mqtt-stub: tls established
+mqtt-stub: CONNECT client_id='s31-ch23' clean_session=False
+mqtt-stub: CONNACK session_present=1
+mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
+mqtt-stub: SUBACK
+mqtt-stub: PUBLISH qos0 sent (delivered from session queue)
+mqtt-stub: PUBLISH qos2 retain id=21 sent (delivered from retained store)
 mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
 mqtt-stub: PUBLISH qos1 id=2 topic='s31/status' payload=b'online'
 mqtt-stub: PUBACK id=2 sent
