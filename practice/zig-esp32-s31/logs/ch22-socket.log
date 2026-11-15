@@ -1,4 +1,4 @@
-úESP-ROM:esp32s31-20251218
+ESP-ROM:esp32s31-20251218
 Build:Dec 18 2025
 rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
 SPI mode:DIO, clock div:1
@@ -21,26 +21,45 @@ I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
 I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
 I (71) boot:  2 factory          factory app      00 00 00010000 00177000
 I (78) boot: End of partition table
-I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=051a0h ( 20896) map
-I (93) esp_image: segment 1: paddr=000151c8 vaddr=2f000000 size=0006ch (   108) load
-I (97) esp_image: segment 2: paddr=0001523c vaddr=2f000070 size=02b80h ( 11136) load
-I (106) esp_image: segment 3: paddr=00017dc4 vaddr=00000000 size=08254h ( 33364) 
-I (117) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=013b4h (  5044) map
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=054f0h ( 21744) map
+I (93) esp_image: segment 1: paddr=00015518 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=0001558c vaddr=2f000070 size=02b80h ( 11136) load
+I (106) esp_image: segment 3: paddr=00018114 vaddr=00000000 size=07f04h ( 32516) 
+I (116) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01414h (  5140) map
 I (120) boot: Loaded app from partition at offset 0x10000
 I (122) boot: Disabling RNG early entropy source...
 ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=3100ms bmsr=0x796d ssr=0xbc00
+link: t=2500ms bmsr=0x796d ssr=0xbc40
 ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
 tcp: state=LISTEN
-arp: host mac learned
-tcp: SYN from :32796 seq=0x8f54af4a
+tcp: SYN from :33186 seq=0xab6ba31e
 tcp: state=SYN_RCVD
+arp: host mac learned
+tcp: SYN from :33186 seq=0xab6ba31e
+ch22: retransmit seq=0x20262222 len=0
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=50417 throughput_Bps=1299879
+ch22: rx window update free=256 rx_got=256
+ch22: rx window update free=256 rx_got=512
+ch22: rx window update free=256 rx_got=768
+ch22: rx window update free=256 rx_got=1024
+ch22: rx window update free=256 rx_got=1280
+ch22: rx window update free=256 rx_got=1536
+ch22: rx window update free=256 rx_got=1792
+ch22: rx window update free=256 rx_got=2048
+ch22: rx window update free=256 rx_got=2304
+ch22: rx window update free=256 rx_got=2560
+ch22: rx window update free=256 rx_got=2816
+ch22: rx window update free=256 rx_got=3072
+ch22: rx window update free=256 rx_got=3328
+ch22: rx window update free=256 rx_got=3584
+ch22: rx window update free=256 rx_got=3840
+ch22: rx window update free=256 rx_got=4096
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=47571 throughput_Bps=1377646
+ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
-ch22: halt state=TIME_WAIT mirrored=0 drained=65536 skip_dup=0
-ch22: cost sends=69 loops=6248 asm_us=9388 tx_us=745 act_us=18556 peek_us=8211 poll_us=1255865 poll_idle=6176 handle_us=2707
+ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
+ch22: cost sends=102 loops=4943 asm_us=9378 tx_us=724 act_us=19228 peek_us=8210 poll_us=988019 poll_idle=4854 handle_us=5495

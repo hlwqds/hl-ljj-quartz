@@ -71,6 +71,17 @@ var mirrored: u32 = 0;
 var drained: usize = 0;
 /// 已经交给 `Socket.send` 的应用字节数。
 var queued: usize = 0;
+/// 接收阶段：主机先发这么多字节，板侧 `recv` 逐字节校验。
+/// 4096 ≫ `rx_cap`(256)，所以主机**必须**被通告窗口卡住才能真正发完——
+/// 这就是背压在真实链路上的判据（板侧 drain 后窗口才重新打开）。
+const rx_expect: usize = 4096;
+var rx_got: usize = 0;
+var rx_mismatch: u32 = 0;
+var rx_again: u32 = 0;
+var rx_phase_done = false;
+/// 最近一次真正送到对端的通告窗口（`socketWindow()` 的返回值）。
+/// 只在窗口变大时补发 ACK，避免每个循环都灌一个纯 ACK。
+var last_window_advertised: usize = 0;
 var app_done = false;
 var fin_sent = false;
 var first_send_us: u64 = 0;
@@ -131,6 +142,8 @@ fn sendAction(a: tcp.Action) void {
         .flags = a.flags,
         .window = socketWindow(),
     };
+    // 记下真正送出去的窗口：之后的窗口更新只在这个值变大时才需要补发。
+    last_window_advertised = hdr.window;
     const opts: tcp.Options = if (a.flags.syn) .{ .mss = tcp.MSS_ETHERNET } else .{};
 
     if (a.payload_len > 0) {
@@ -178,12 +191,18 @@ fn sendAction(a: tcp.Action) void {
 }
 
 /// 通告窗口 = socket 的剩余接收空间（该层没有接收背压：超出就丢并计数）。
+///
+/// 握手阶段（`cfd == null`）也必须按 `rx_cap` 通告，不能图省事给 65535：
+/// SYN-ACK 一旦许诺大窗口，主机就会在板侧还没 `accept`（甚至还没建 socket）时
+/// 把整块数据灌进来，`rxPush` 只留 256 B、其余计 `rx_dropped`，而 TCP 层认为
+/// 数据已收下——之后既不会重传也无法补齐，表现为“主机 `send` 秒成功、板侧
+/// 永远等不到第 257 个字节”。
 fn socketWindow() u16 {
     if (cfd) |fd| {
         const s = &tbl.socks[fd];
         return @intCast(@min(s.rxFree(), 65535));
     }
-    return 65535;
+    return @intCast(@min(socket.rx_cap, 65535));
 }
 
 fn sendArpRequest() void {
@@ -268,6 +287,30 @@ fn targetFd() ?u8 {
     const l = &tbl.socks[@intCast(lfd)];
     if (l.backlog_len == 0) return null;
     return @intCast(l.backlog[0]);
+}
+
+/// 把接收缓冲里的字节读空并逐字节校验（应用数据的生成函数与主机侧一致）。
+fn drainRecv() void {
+    const fd = cfd orelse return;
+    const s = &tbl.socks[fd];
+    var buf: [64]u8 = undefined;
+    while (true) {
+        const io = s.recv(&buf);
+        if (io.err == .again) {
+            rx_again += 1;
+            return;
+        }
+        if (io.err != .ok) return;
+        if (io.n == 0) return; // EOF
+        for (buf[0..io.n], 0..) |b, i| {
+            if (b != appByte(rx_got + i)) rx_mismatch += 1;
+        }
+        rx_got += io.n;
+        if (rx_got >= rx_expect) {
+            rx_phase_done = true;
+            return;
+        }
+    }
 }
 
 fn handleTcp(l4: []const u8, now_us: u64) void {
@@ -442,15 +485,38 @@ pub export fn main() noreturn {
             last_state = conn.state;
         }
 
+        if (conn.state == .established and cfd != null) {
+            if (!rx_phase_done) {
+                const free_before = tbl.socks[cfd.?].rxFree();
+                drainRecv();
+                const free_after = tbl.socks[cfd.?].rxFree();
+                // 窗口不会因为应用读走数据就自动变大：必须补一个纯 ACK 把新窗口送出去，
+                // 否则对端永远停在我们上次通告的 0 窗口上。
+                if (free_after > free_before and free_after > last_window_advertised) {
+                    sendAction(conn.windowUpdate());
+                    last_window_advertised = free_after;
+                    log.line("ch22: rx window update free={d} rx_got={d}", .{ free_after, rx_got });
+                }
+            }
+        }
+
         if (conn.state == .established and cfd != null and !app_done) {
-            feedApp();
-            _ = fillWindow(now_us);
-            if (queued == total_bytes and conn.allAcked()) {
+            if (!rx_phase_done) {
+                // 方向错开：先把主机发来的 4096 B 收完并校验，再开始发 64 KiB。
+                // 单向发的时候窗口从未被真正卡住过，这一步才是背压的证据。
+            } else {
+                feedApp();
+                _ = fillWindow(now_us);
+            }
+            if (rx_phase_done and queued == total_bytes and conn.allAcked()) {
                 app_done = true;
                 const elapsed = hw.elapsedUs(first_send_us);
                 const bytes_per_s: u64 = if (elapsed == 0) 0 else (@as(u64, drained) * 1_000_000) / elapsed;
                 log.line("ch22: socket complete bytes={d} queued={d} elapsed_us={d} throughput_Bps={d}", .{
                     drained, queued, elapsed, bytes_per_s,
+                });
+                log.line("ch22: socket recv bytes={d}/{d} mismatches={d} again={d} rx_free_after={d}", .{
+                    rx_got, rx_expect, rx_mismatch, rx_again, tbl.socks[cfd.?].rxFree(),
                 });
                 fin_sent = true;
                 sendAction(conn.appClose(now_us));

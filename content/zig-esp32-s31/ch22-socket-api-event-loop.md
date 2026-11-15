@@ -1305,8 +1305,8 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 | 真实 RST           | 主机 `recv` 后立刻 `close` 带 RST（`SO_LINGER 0`）   | 板侧 `recv` 返回 `conn_reset`，槽位回收                           | `slot_open=0`，fd 可复用   |
 | 真实公平性         | 两条连接持续灌数据                                   | 两条连接的处理次数差 < 10%                                        | 无饥饿                     |
 
-2026-11-15 之前，这些判据**一条都没有跑**。现在第一条（真实握手）与第二条（真实
-`accept`）由 22.12.6 的联调 lab 跑掉了；**剩余四条仍是空的**：真实部分读、真实背压、
+2026-11-15 之前，这些判据**一条都没有跑**。现在真实握手、真实 `accept`、真实
+`recv` 部分读与真实背压四条已由 22.12.6 的联调 lab 跑掉；**剩余两条仍是空的**：
 真实 RST、真实公平性。补齐之前 22.10 的日志只能读作"注入路径下的契约验证"。
 
 ### 22.12.4 与 ch23 的关系
@@ -1400,37 +1400,50 @@ README 里；本章只记结果与**不能**下的结论。
 ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
 tcp: state=LISTEN
 arp: host mac learned
-tcp: SYN from :32796 seq=0x8f54af4a
+tcp: SYN from :33186 seq=0x...
 tcp: state=SYN_RCVD
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=50417 throughput_Bps=1299879
+ch22: rx window update free=256 rx_got=4096
+ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=47571 throughput_Bps=1377646
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
+ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
 ```
 
 ```text
-connected ('10.42.0.240', 40000) local=('10.42.0.1', 32796)
-received=65536 expected=65536 mismatches=0 elapsed_s=0.052 rate_Bps=1250807
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 33186)
+sent=4096 elapsed_s=0.001
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.100 rx_rate_Bps=653423 total_elapsed_s=2.237
 closed
 ```
 
-两个吞吐窗口的口径不同，别混着读：
+三个时间口径不同，别混着读（`total_elapsed_s` 含被窗口切成 16 轮的发送阶段）：
 
-| 窗口 | 值                                | 起点 → 终点                          |
-| ---- | --------------------------------- | ------------------------------------ |
-| 板侧 | 1299879 B/s（`elapsed_us=50417`） | 首段数据发出 → 末个 ACK 覆盖全部字节 |
-| 主机 | 1250807 B/s（`elapsed_s=0.052`）  | `connect` 返回 → 收满 65536 B        |
+| 口径       | 值                                 | 起点 → 终点                                              |
+| ---------- | ---------------------------------- | -------------------------------------------------------- |
+| 板侧发送   | 1377646 B/s（`elapsed_us=47571`）  | 首段数据发出 → 末个 ACK 覆盖全部字节                     |
+| 主机收方向 | 653423 B/s（`rx_elapsed_s=0.100`） | 主机发完 → 收满 65536 B（含板侧 RX 阶段收尾）            |
+| 主机全程   | 2.237 s                            | `connect` → 结束；其中 4 KiB 发送被 256 B 窗口切成 16 轮 |
 
-| 22.12.3 的判据     | 状态     | 依据                                                        |
-| ------------------ | -------- | ----------------------------------------------------------- |
-| 真实握手           | **已跑** | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功 |
-| 真实 `accept`      | **已跑** | 板侧 `tcp: accepted fd=1`；`fd` 未复用                      |
-| 真实 `recv` 部分读 | 未跑     | 主机本轮只发 `shutdown`，板侧 `mirrored=0`                  |
-| 真实背压           | 未跑     | 单向 64 KiB 填不满接收缓冲，窗口从未卡住对端                |
-| 真实 RST           | 未跑     | 本轮走的是 FIN → TIME_WAIT                                  |
-| 真实公平性         | 未跑     | 只开了一条连接                                              |
+| 22.12.3 的判据     | 状态     | 依据                                                                                                                 |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| 真实握手           | **已跑** | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功                                                          |
+| 真实 `accept`      | **已跑** | 板侧 `tcp: accepted fd=1`；`fd` 未复用                                                                               |
+| 真实 `recv` 部分读 | **已跑** | 4096/4096 字节、`mismatches=0`、`again=19`（空缓冲时的 EAGAIN）                                                      |
+| 真实背压           | **已跑** | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲 |
+| 真实 RST           | 未跑     | 两轮都以 FIN → TIME_WAIT 收尾                                                                                        |
+| 真实公平性         | 未跑     | 只开了一条连接                                                                                                       |
+
+接收方向的坑（生产组件因此新增 API）：TCP 的接收窗口**不会**因为应用 `recv` 了数据就
+自动变大，必须由下一段带着新窗口出去。缓冲填满时最后通告的是 0 窗口，应用随后读空缓冲，
+若不再补一个纯 ACK，主机就永远停在 0 窗口——**两端日志都"正常"**，只有接收方在等
+第 257 个字节。`Conn.windowUpdate()`（固件仓 `2dc2ce0`）就是那个纯 ACK。
+
+代价如实记录：主机 4 KiB 走了 2.3 s（16 轮 × ≈145 ms，主机延迟 ACK + 板侧 200 µs
+轮询叠加），没有做优化。
 
 日志：`practice/zig-esp32-s31/logs/ch22-socket.log`（板侧）、
 `logs/ch22-socket-host.log`（主机）。构造上还有两个坑值得记住：握手窗口里
@@ -1472,10 +1485,9 @@ closed
 
 - [x] 真实握手 + 真实 `accept`：`ch22-socket-emac-lab` 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`、`accepted fd=1`，主机 `connect` 成功（22.12.6）
 - [x] 发送侧在真实链路上走完 64 KiB：主机 `received=65536 mismatches=0`，
-      板侧 1299879 B/s（`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
-- [ ] 真实**接收**（`recv` 部分读、`rx_buf` 背压、`rx_dropped`）：主机本轮未发数据，
-      板侧 `mirrored=0`，该路径在真链路上一次都没被走到
-- [ ] 真实背压/窗口真正卡住对端：单向 64 KiB 填不满接收缓冲，`send` 未返回过 `.again`
+      板侧 1377646 B/s（第二轮；`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
+- [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=19`
+- [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
 - [ ] 真实 RST 与 fd 回收：本轮以 FIN → TIME_WAIT 收尾，未验 RST 路径
 - [ ] 真实公平性（两条连接）：lab 只开了一条连接
 - [ ] 丢包注入下的重传（`skip_dup` 计数本轮为 0，没有主动丢包证据）
