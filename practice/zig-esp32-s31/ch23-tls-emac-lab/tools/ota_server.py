@@ -6,7 +6,7 @@
 1. **响应体要分块发**。板侧 TLS 记录重组缓冲是 4096 字节（`tls_in`），
    而 `sendall(16 KiB)` 会变成一条 16 KiB 的 TLS 记录，板子直接报
    `tls: record too big` 并丢弃。这里按 3000 字节分块，每块一条记录。
-2. **Content-Length 必须给**。板侧按它决定"收完了"，也按它截断回读校验；
+2. **Content-Length 或 chunked 二选一（板侧两种都收；chunked 的原始缓冲上限 8192 字节，`--bytes` 别超 ~8000）**。板侧按它决定"收完了"，也按它截断回读校验；
    没有它会在 `ota: response header ... content_length=0` 处报错。
 
 用法：python3 tools/ota_server.py [--port 4433] [--bytes 16384]
@@ -32,6 +32,7 @@ def main() -> int:
     ap.add_argument("--bytes", type=int, default=16384)
     ap.add_argument("--file", help="serve this file instead of the synthetic payload")
     ap.add_argument("--chunked", action="store_true", help="send the body with Transfer-Encoding: chunked")
+    ap.add_argument("--bad-chunk-size", action="store_true", help="corrupt the first chunk size line (expect BadChunkSize)")
     ap.add_argument("--cert", default="certs/server-cert.pem", help="server chain (PEM)")
     ap.add_argument("--key", default="certs/server-key.pem", help="leaf private key (PEM)")
     args = ap.parse_args()
@@ -74,9 +75,10 @@ def main() -> int:
                 "Connection: close\r\n\r\n"
             ).encode()
             s.sendall(hdr)
-            for off in range(0, len(body), 1024):
+            for idx, off in enumerate(range(0, len(body), 1024)):
                 piece = body[off : off + 1024]
-                s.sendall(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
+                size_line = b"zz\r\n" if (args.bad_chunk_size and idx == 0) else f"{len(piece):x}\r\n".encode()
+                s.sendall(size_line + piece + b"\r\n")
             s.sendall(b"0\r\n\r\n")
             print(f"ota-server: sent {len(body)} bytes chunked ({len(range(0, len(body), 1024))} chunks)", flush=True)
             s.settimeout(5)

@@ -1,0 +1,59 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=3200ms bmsr=0x796d ssr=0xbc00
+ota: no pending entry to confirm (sector0 seq=2 state=VALID(2))
+ch23: connect 10.42.0.1:4433 fd=0 iss=0x9bba0564 rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=401 B (sha256 first4=2e 81 29 80) expiry=unverified (no trusted clock)
+dbg: tcp 4433->31281 flags=0x18 seq=0xc5526dfe ack=0x42db3a09 win=64000 hlen=20 len=134
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0x9bba0564 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->31597 flags=0x12 seq=0x33d60276 ack=0x9bba0565 win=64240 hlen=24 len=0
+tcp: established peer_iss=0x33d60277
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 0100008403036a5e6d2966daf3221f84a4d46a91fd26dac73e3044aab7a12979
+CH[32] 30e6f16f52a200000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d0020f775aba2f8b001ad100eadae4bf05726920720d0670fe254
+CH[128] c97b4d28fe2a2666
+dbg: tcp 4433->31597 flags=0x10 seq=0x33d60277 ack=0x9bba05f2 win=64099 hlen=20 len=0
+dbg: tcp 4433->31597 flags=0x18 seq=0x33d60277 ack=0x9bba05f2 win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 0200005603033c3f8cd738efb3b0326afad53d7bc0127c1e2a7f83323a7f8920
+SH[32] 2af4c166d85900130100002e002b0002030400330024001d00203ffa80b25e18
+SH[64] a89b425ff88ff10bf56c4ad336644b4e43a1b9fd0917f2bec071
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=850 have=105 total=855
+dbg: rec wait off=0 ct=23 len=850 have=105 total=855
+tls: pub=f775aba2 srvpub=88325fde
+tls: hs_secret s=d7241b4a c=d6ba229 shared=88325fde th=fa29ed11
+dbg: tcp 4433->31597 flags=0x10 seq=0x33d60377 ack=0x9bba05f2 win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=850 have=361 total=855
+dbg: tcp 4433->31597 flags=0x10 seq=0x33d60477 ack=0x9bba05f2 win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 4433->31597 flags=0x10 seq=0x33d60577 ack=0x9bba05f2 win=64099 hlen=20 len=256
+dbg: seg want=768 seq=768 len=256 deliver=true drop=0
+dbg: tcp 4433->31597 flags=0x10 seq=0x33d60577 ack=0x9bba05f2 win=64099 hlen=20 len=256
+dbg: seg want=1024 seq=768 len=256 deliver=false drop=0
+dbg: seg want=1024 seq=1024 len=141 deliver=true drop=0
+tls: client Finished 58 bytes queued
+ota: A/B active=ota_1 -> target=ota_0 base=0x190000 size=1572864 next_seq=3
+tls: TLS established (cert_trusted=true expiry_checked=false chain_len=2 self_signed=false); GET queued 94 bytes
+dbg: seg want=1165 seq=1165 len=239 deliver=true drop=0
+dbg: seg want=1404 seq=1404 len=256 deliver=true drop=0
+dbg: seg want=1660 seq=1660 len=256 deliver=true drop=0
+tls: app data 106 bytes first=48 54
+ota: response header 102 bytes chunked=true
+dbg: seg want=1916 seq=1916 len=256 deliver=true drop=0
+dbg: seg want=2172 seq=2172 len=256 deliver=true drop=0
+dbg: seg want=2428 seq=2428 len=256 deliver=true drop=0
+dbg: seg want=2684 seq=2684 len=256 deliver=true drop=0
+tls: app data 1030 bytes first=7a 7a
+http: chunked decode BadChunkSize
+ota: feed BadHeader

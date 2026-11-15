@@ -75,8 +75,8 @@ var chunked = false;
 /// chunked 的原始缓冲与解码结果（本 lab 的 fixture 很小）。
 const chunked_cap: usize = 8192;
 var chunked_raw: [chunked_cap]u8 = undefined;
+var chunked_dec: [chunked_cap]u8 = undefined;
 var chunked_raw_len: usize = 0;
-var chunked_done = false;
 
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn software_reset() void;
@@ -190,6 +190,8 @@ fn hexInto(dst: *[64]u8, src: []const u8) void {
 }
 
 fn resetBuffers() void {
+    chunked = false;
+    chunked_raw_len = 0;
     hdr_len = 0;
     hdr_done = false;
     expected = 0;
@@ -218,7 +220,7 @@ pub fn onAppData(bytes: []const u8) Error!?Result {
         const rest = hdr[term + 4 .. hdr_len];
         try parseHeader(hdr[0..term]);
         hdr_done = true;
-        log.line("ota: response header {d} bytes content_length={d}", .{ term, expected });
+        if (chunked) log.line("ota: response header {d} bytes chunked=true", .{term}) else log.line("ota: response header {d} bytes content_length={d}", .{ term, expected });
         if (rest.len > 0) try feedBody(rest);
         const tail = bytes[need..];
         if (tail.len > 0) try feedBody(tail);
@@ -226,10 +228,6 @@ pub fn onAppData(bytes: []const u8) Error!?Result {
         try feedBody(bytes);
     }
 
-    if (chunked) {
-        if (chunked_done) return try finish();
-        return null;
-    }
     if (expected != 0 and received == expected) return try finish();
     return null;
 }
@@ -265,8 +263,18 @@ fn feedBody(bytes: []const u8) Error!void {
         @memcpy(chunked_raw[chunked_raw_len..][0..bytes.len], bytes);
         chunked_raw_len += bytes.len;
         received = chunked_raw_len;
-        // 终止块 `0\r\n\r\n` 出现即收完。
-        if (std.mem.indexOf(u8, chunked_raw[0..chunked_raw_len], "0\r\n\r\n")) |_| chunked_done = true;
+        // 用生产解码器判"收完没有"：Incomplete = 还缺记录；其他错误 = 响应本身坏了。
+        // 不做 `0\r\n\r\n` 子串扫描——载荷里出现这四个字节会误判，且扫不到 trailer 语义。
+        const n = http.decodeChunked(chunked_raw[0..chunked_raw_len], &chunked_dec) catch |e| {
+            if (e == error.Incomplete) return;
+            log.line("http: chunked decode {s}", .{@errorName(e)});
+            return Error.BadHeader;
+        };
+        log.line("http: chunked body decoded {d} bytes (raw={d})", .{ n, chunked_raw_len });
+        chunked = false;
+        expected = n;
+        received = 0;
+        try feedBody(chunked_dec[0..n]);
         return;
     }
     if (received + bytes.len > expected) return Error.TooLarge;
@@ -517,20 +525,6 @@ fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
 }
 
 fn finish() Error!Result {
-    if (chunked) {
-        // 先用生产 http.zig 的 decodeChunked 还原，再把它当成普通 body 走后续校验。
-        var decoded: [chunked_cap]u8 = undefined;
-        const n = http.decodeChunked(chunked_raw[0..chunked_raw_len], &decoded) catch |e| {
-            log.line("http: chunked decode {s}", .{@errorName(e)});
-            return Error.BadHeader;
-        };
-        log.line("http: chunked body decoded {d} bytes (raw={d})", .{ n, chunked_raw_len });
-        chunked = false;
-        expected = n;
-        received = 0;
-        // 重新喂：解码后的字节既进哈希也进扇区缓冲。
-        try feedBody(decoded[0..n]);
-    }
     try flushSector(true);
 
     // 回读：按 content_length 截断，逐扇区喂给独立的哈希器。

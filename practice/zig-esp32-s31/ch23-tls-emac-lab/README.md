@@ -401,20 +401,33 @@ ota_0 头部: e9 05 02 4f …                   ← 被拒的镜像确实写进�
 "应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），
 属于独立的第四步，需要先确认这块板可牺牲。
 
-### chunked 响应：没有 Content-Length 也能收（已上板）
+### chunked 响应：没有 Content-Length 也能收（已上板，含签名闸）
 
 OTA 的响应体此前只认 `Content-Length`。服务端换成 `Transfer-Encoding: chunked`
-（`tools/ota_server.py --chunked`）后，板侧先按终止块 `0\r\n\r\n` 判结束，再用**生产
-`http.zig` 的 `decodeChunked`** 还原，最后照常回读校验：
+（`tools/ota_server.py --chunked`）后，板侧把原始字节攒起来，**每来一批就问生产
+`http.zig` 的 `decodeChunked` 一次**：`Incomplete` 就等下一批，其他错误直接判响应坏了。
+不做 `0\r\n\r\n` 子串扫描——载荷里出现这四个字节会误判，也扫不到 trailer 语义。
+
+关键点是**解码发生在安全闸之前**，所以要用带清单的镜像证明闸门没被绕过：
 
 ```text
-http: chunked body decoded 4096 bytes (raw=4129)     ← 4129 = 4 块 + 每块的长度行/CRLF + 终止块
-ota: wrote 4096 bytes in 1 sector(s) at 0x310000
-ota: sha256 stream=3f0fb379… readback=3f0fb379… match=true
-ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true
+http: chunked body decoded 4204 bytes (raw=4243)      ← 4204 = 108 B 清单 + 4096 B 镜像
+prod_ota: manifest verified version=3 image_len=4096
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) crc=0x55f63774 readback=true
+ch23: ota complete match=true bootable=true bytes=4204 sectors=2 base=0x310000
 ```
 
-证据：`logs/ch23-http-chunked{,-server}.log`。
+坏分帧必须拒收（服务端 `--bad-chunk-size` 把首个长度行改成 `zz`）：
+
+```text
+http: chunked decode BadChunkSize
+# 没有 otadata 提交，也没有 ota complete
+```
+
+证据：`logs/ch23-prodota-chunked{,-bad}{,-server}.log`。
+
+**容量提醒**：板侧 chunked 原始缓冲上限 8192 字节，`ota_server.py` 默认 `--bytes 16384`
+会直接 `TooLarge`；跑 chunked 时用 `--file` 或把 `--bytes` 压到 ~8000 以下。
 
 ### 真实运行版本：降级判定不再用构建常量（`-Dreal_version=true`）
 

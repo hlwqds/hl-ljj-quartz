@@ -1707,15 +1707,18 @@ tls: onRecord CertificateChainFailed ct=23 len=855 …
 `CertificateChainFailed` 区分开。
 复现：`sh tools/gen-chain.sh` + `time_server.py --cert certs/chain.pem --key certs/leaf-key.pem`。
 
-**chunked 响应（2026-11-16 上板）**：服务端用 `Transfer-Encoding: chunked` 时没有
-`Content-Length`，板侧按终止块判结束、用生产 `decodeChunked` 还原后再回读校验：
+**chunked 响应（2026-11-16 上板，含签名闸）**：服务端用 `Transfer-Encoding: chunked` 时没有
+`Content-Length`。板侧攒原始字节，每来一批就问生产 `decodeChunked` 一次：`Incomplete` 等下一批，
+其他错误判响应坏。解码发生在安全闸之前，所以用带清单的镜像验证闸门没被绕过：
 
 ```text
-http: chunked body decoded 4096 bytes (raw=4129)
-ota: wrote 4096 bytes … sha256 stream=… readback=… match=true
+http: chunked body decoded 4204 bytes (raw=4243)
+prod_ota: manifest verified version=3 image_len=4096
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) crc=0x55f63774 readback=true
 ```
 
-证据：`logs/ch23-http-chunked{,-server}.log`。
+坏分帧（首个长度行 `zz`）→ `http: chunked decode BadChunkSize`，不提交。证据：
+`logs/ch23-prodota-chunked{,-bad}{,-server}.log`。
 
 **降级判定接真实版本（2026-11-16 上板）**：`-Dreal_version` 把"当前版本"从构建常量换成
 nvs 里的持久记录——成功提交后写入清单版本，下一次升级读回来比：
