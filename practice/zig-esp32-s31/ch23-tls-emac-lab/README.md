@@ -691,6 +691,37 @@ CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootload
 效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用
 `esp_ota_mark_app_invalid_rollback_and_reboot()`。
 
+## 多级链：一层中间证书（已上板）
+
+`chain.zig` 一直支持"叶证书由中间证书签发、中间证书由锚签发"这条路径，但没有真机证据。
+现在用本地生成的两级链（root → intermediate → leaf，全 ECDSA P-256）跑通：
+
+```bash
+sh tools/gen-chain.sh        # certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}
+# 板侧：-Dpin-cert-hex="$(od -An -v -tx1 certs/root.der | tr -d ' \n')" -Dtrust-chain=true
+python3 tools/time_server.py --port 4433 --cert certs/chain.pem --key certs/leaf-key.pem
+```
+
+```text
+# 正例（logs/ch23-chain2-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
+
+# 反例：中间证书由**另一棵** root 签发（logs/ch23-chain2-untrusted.log）
+tls: onRecord CertificateChainFailed ct=23 len=855 …
+```
+
+正例里 `chain_len=2` 与 `self_signed=false` 同时出现，说明走的不是"叶直接由锚签发"的捷径；
+反例里板侧在 Certificate 消息处就停下，服务端日志没有 `GET /`——`UntrustedAnchor` 被映射成
+`CertificateChainFailed`，而不是静默降级成"只验证书自洽"。
+
+三个实现要点：
+
+| 点         | 说明                                                                              |
+| ---------- | --------------------------------------------------------------------------------- |
+| 锚         | 只信构建期注入的 root；对端链里的中间证书只作**候选签发者**，不因为"链里有"就信任 |
+| 有效期     | 叶与中间证书都要在窗口内（`validityContains` 各查一次）                           |
+| 反例的构造 | 同一张 leaf + 一棵"错 root"签发的中间证书：叶签名本身有效，只有链的根不对         |
+
 ## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
 
 lab 自己的 `ota.zig` 做的是"写非活动槽 + otadata 状态机"；生产

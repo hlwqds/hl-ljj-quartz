@@ -1664,6 +1664,20 @@ ota: refusing to commit an unsigned/invalid image (otadata NOT written)
 `match=true` 与 `bootable=false` 并存才是正确语义：**字节完整 ≠ 可安装**。证据：
 `logs/ch23-ota-sign-{ok,bad}.log`。
 
+**多级链（一层中间证书，2026-11-16 上板）**：本地生成 root → intermediate → leaf，
+锚只信构建期注入的 root；对端链里的中间证书仅作候选签发者：
+
+```text
+# 正例（logs/ch23-chain2-ok.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
+# 反例：中间证书由另一棵 root 签发（logs/ch23-chain2-untrusted.log）
+tls: onRecord CertificateChainFailed ct=23 len=855 …
+```
+
+`chain_len=2` 与 `self_signed=false` 同时出现，说明走的是真链而不是"叶直接由锚签发"；
+反例在 Certificate 消息处停下、服务端没有 `GET /`——`UntrustedAnchor` 明确报错，不静默降级。
+复现：`sh tools/gen-chain.sh` + `time_server.py --cert certs/chain.pem --key certs/leaf-key.pem`。
+
 **边界**：`CONFIG_SECURE_BOOT` 未启用、efuse 未烧，bootloader 仍接受未签名镜像——
 这是应用层验签，不是"设备只能跑签名固件"；secure boot 是不可逆的独立一步。防降级
 （anti-rollback）也未做。

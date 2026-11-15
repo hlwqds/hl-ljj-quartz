@@ -23,6 +23,8 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4433)
     ap.add_argument("--accepts", type=int, default=2)
     ap.add_argument("--epoch", type=int, default=0, help="override the epoch sent to the board")
+    ap.add_argument("--cert", default="certs/server-cert.pem", help="server chain (PEM)")
+    ap.add_argument("--key", default="certs/server-key.pem", help="leaf private key (PEM)")
     args = ap.parse_args()
 
     epoch = args.epoch or int(time.time())
@@ -30,12 +32,12 @@ def main() -> int:
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    ctx.load_cert_chain(ROOT / "certs/server-cert.pem", ROOT / "certs/server-key.pem")
+    ctx.load_cert_chain(ROOT / args.cert, ROOT / args.key)
 
     ls = socket.socket()
     ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     ls.bind(("0.0.0.0", args.port))
-    ls.listen(2)
+    ls.listen(args.accepts)
     print(f"time-server: listening {args.port}", flush=True)
 
     for i in range(args.accepts):

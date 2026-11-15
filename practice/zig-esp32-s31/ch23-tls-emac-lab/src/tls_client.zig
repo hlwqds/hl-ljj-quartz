@@ -114,6 +114,8 @@ pub const Client = struct {
     leaf_len: usize = 0,
     /// 有效期是否真的检查过（`now == null` 时为 false，日志必须照实写）。
     expiry_checked: bool = false,
+    /// 链长度（1 = 叶直接由锚签发，2 = 一层中间证书）。0 = 没走链校验。
+    chain_len: u8 = 0,
 
     alert: ?Alert = null,
     /// 最近一次 ServerHello 解析失败的原始错误码（板上没有 stderr，driver 用
@@ -271,6 +273,7 @@ pub const Client = struct {
                         };
                         self.certificate_trusted = true;
                         self.expiry_checked = r.expiry_checked;
+                        self.chain_len = @intCast(r.chain_len);
                     } else if (self.opts.trust_cert_der) |pinned| {
                         // PIN 语义：必须是**同一张**证书；只验 CV 签名不够。
                         if (!std.mem.eql(u8, pinned, list[0].der)) return Error.CertificatePinMismatch;

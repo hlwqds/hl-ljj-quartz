@@ -1211,8 +1211,9 @@ pub export fn main() noreturn {
                         hw.halt();
                     };
                     _ = tbl.socks[cfd].send(tmp[0..n]);
-                    log.line("tls: TLS established (cert_trusted={} expiry_checked={} self_signed={}); GET queued {d} bytes", .{
-                        tls_client.certificate_trusted, tls_client.expiry_checked, tls_client.certificate_verified_self_signed, n,
+                    log.line("tls: TLS established (cert_trusted={} expiry_checked={} chain_len={d} self_signed={}); GET queued {d} bytes", .{
+                        tls_client.certificate_trusted, tls_client.expiry_checked, tls_client.chain_len,
+                        tls_client.certificate_verified_self_signed, n,
                     });
                 }
             }
