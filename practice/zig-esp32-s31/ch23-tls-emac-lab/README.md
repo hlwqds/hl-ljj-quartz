@@ -74,27 +74,34 @@ ch23: trust=null (pinned-cert not configured: no identity check)
 `socket.rx_cap` 的 **256 字节装不下一张 TLS 证书记录**（~450 B）：本 lab 临时改为 1024
 （文件头有标注）。生产值要不要改，需要单独评估——改它要同步 ch22 的窗口证据。
 
-## 板侧复现（已跑通）
+## 常驻服务端（已跑通）
 
 ```bash
-# 主机侧：证书必须是 ECDSA P-256——ClientHello 只通告 0x0403
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-  -keyout key.pem -out cert.pem -days 2 -subj "/CN=ch23-stub.local" \
-  -addext "subjectAltName=DNS:ch23-stub.local"
-openssl x509 -in cert.pem -outform DER -out cert.der
-openssl s_server -tls1_3 -cert cert.pem -key key.pem -accept 4433 -www
+# 每次测试前重启一个新鲜实例（s_server 单线程，卡住就不再 accept）
+sh tools/serve-tls.sh 4433
+```
 
+证书与 **TEST-ONLY** 私钥在 `certs/`，`src/testdata/server-cert.der` 是同一份并作为 PIN
+嵌入固件——PIN 要求"叶证书与钉住的 DER 逐字节相同"，所以**不要**现场重新生成证书
+（会停在 `CertificatePinMismatch`）。重新生成流程与指纹命令见 `certs/README.md`。
+
+```bash
 # 板侧
 zig build -Dtarget=riscv32-freestanding-eabihf \
   -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
 esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 16MB --flash-freq 80m \
   -o zig-out/bin/app.bin zig-out/bin/app.elf
 sh tools/flash.sh /dev/ttyUSB1
-python3 tools/capture.py --port /dev/ttyUSB1 --seconds 30 --out /tmp/ch23.log
+
+# 注意：烧录会自启一次并占用 s_server 的单次 accept；等 8–10 s 再重启服务端，
+# 然后用 capture.py 复位板子，让本轮的连接成为服务端看到的第一个连接。
+sleep 9 && sh tools/serve-tls.sh 4433 &
+python3 tools/capture.py --port /dev/ttyUSB1 --seconds 20 --out /tmp/ch23.log
 ```
 
-判据（跑后填实测值，不预填）：`tcp: established` → `tls: ClientHello` →
-`tls: client Finished` → `tls: TLS established` → `ch23: response ... halting`。
+判据（实测值）：`tcp: state=ESTABLISHED` → `tls: ClientHello 141 bytes queued` →
+`tls: client Finished 58 bytes queued` → `tls: TLS established (cert_trusted=true …)` →
+`tls: app data 3761 bytes first=48 54` → `ch23: response 3761 bytes received`。
 
 ## 约束（来自 ch22 的实测）
 
