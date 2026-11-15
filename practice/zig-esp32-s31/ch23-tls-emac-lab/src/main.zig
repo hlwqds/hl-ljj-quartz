@@ -43,6 +43,7 @@ const session = @import("session.zig");
 const prod_ota = @import("prod_ota.zig");
 const flash = @import("flash.zig");
 const partition = @import("partition.zig");
+const kv = @import("kv.zig");
 extern fn software_reset() void;
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn esp_rom_delay_us(us: u32) void;
@@ -278,6 +279,81 @@ fn sector_of_active(od_offset: u32, active_seq: u32) u32 {
         if (std.mem.readInt(u32, raw[0..4], .little) == active_seq) return sector;
     }
     return 0;
+}
+
+/// 跨复位的失败计数：值存在 nvs 分区的 kv 追加日志里（CRC 保护），
+/// 到预算就把当前 otadata 条目判 ABORTED，让 bootloader 换到另一个槽。
+fn failcountStep() void {
+    partition.load() catch |e| {
+        log.line("failcount: partition table {s}", .{@errorName(e)});
+        return;
+    };
+    const nvs = partition.find("nvs") orelse {
+        log.raw("failcount: no nvs partition\n");
+        return;
+    };
+    const st = kv.scan(nvs.offset) catch |e| {
+        log.line("failcount: scan {s}", .{@errorName(e)});
+        return;
+    };
+    const failures: u32 = if (st.records > 0) st.last_value else 0;
+    log.line("failcount: persisted failures={d} (records={d})", .{ failures, st.records });
+
+    // 把持久计数喂给生产状态机，看它的决策（模型部分）。
+    var rb = prod_ota.Rollback.init(.{});
+    rb.slots[@intFromEnum(rb.active)] = .{ .state = .pending_verify, .failures = @intCast(@min(failures, 255)) };
+    rb.slots[@intFromEnum(prod_ota.otherSlot(rb.active))] = .{ .state = .valid };
+    if (failures + 1 >= rb.cfg.max_runtime_failures) {
+        rb.noteFailure();
+        log.line("failcount: state machine decided state={s} active={s} rollbacks={d}", .{
+            @tagName(rb.activeState()), @tagName(rb.active), rb.rollbacks,
+        });
+    }
+
+    if (failures + 1 >= 3) {
+        // 到预算：把当前活动条目判 ABORTED，复位后由 bootloader 换槽。
+        markActiveAborted(nvs.offset);
+        log.raw("failcount: budget reached, active otadata entry marked ABORTED; resetting\n");
+        esp_rom_delay_us(100_000);
+        software_reset();
+    }
+
+    _ = kv.append(nvs.offset, st, failures + 1) catch |e| {
+        log.line("failcount: append {s}", .{@errorName(e)});
+        return;
+    };
+    log.line("failcount: persisted {d} -> {d}, halting (reset to continue)", .{ failures, failures + 1 });
+}
+
+/// 把当前活动 otadata 条目改成 ABORTED(4)（CRC 只覆盖 seq，不用重算）。
+fn markActiveAborted(nvs_off: u32) void {
+    _ = nvs_off;
+    const od = partition.find("otadata") orelse return;
+    var sector: u32 = 0;
+    while (sector < 2) : (sector += 1) {
+        var back: [8]u32 align(4) = undefined;
+        flash.read(od.offset + sector * flash.sector_size, &back) catch continue;
+        const raw = std.mem.asBytes(&back);
+        const seq = std.mem.readInt(u32, raw[0..4], .little);
+        const state = std.mem.readInt(u32, raw[24..28], .little);
+        const crc = std.mem.readInt(u32, raw[28..32], .little);
+        if (seq == 0xFFFFFFFF) continue;
+        if (state == 3 or state == 4) continue;
+        if (esp_rom_crc32_le(0xFFFFFFFF, raw[0..4].ptr, 4) != crc) continue;
+        var entry: [32]u8 align(4) = @splat(0);
+        @memcpy(entry[0..32], raw[0..32]);
+        std.mem.writeInt(u32, entry[24..28], 4, .little); // ABORTED
+        flash.eraseSector(od.offset + sector * flash.sector_size) catch |e| {
+            log.line("failcount: erase {s}", .{@errorName(e)});
+            return;
+        };
+        flash.write(od.offset + sector * flash.sector_size, std.mem.bytesAsSlice(u32, entry[0..])) catch |e| {
+            log.line("failcount: write {s}", .{@errorName(e)});
+            return;
+        };
+        log.line("failcount: otadata seq={d} in sector={d} -> ABORTED", .{ seq, sector });
+        return;
+    }
 }
 
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
@@ -898,6 +974,10 @@ pub export fn main() noreturn {
     }
     if (build_options.rollback_demo) {
         rollbackDemo();
+        hw.halt();
+    }
+    if (build_options.failcount) {
+        failcountStep();
         hw.halt();
     }
     if (build_options.ota and !build_options.ota_noconfirm) {

@@ -591,6 +591,33 @@ rollback: applied decision -> otadata seq=4 slot=ota_1 sector=0
 注意：demo 每次启动都会把决策落到 otadata（这是它的目的），跑完想复位就重刷一次
 `tools/flash.sh`（会写入 `ota_data_initial.bin`）。
 
+### 跨复位的失败计数：真正让 bootloader 换槽（`-Dfailcount=true`）
+
+上一节说明计数只在 RAM。这一节把它落到 **flash**（`nvs` 分区里的 ch09 kv 追加记录，
+CRC 保护），于是"连续失败 → 回退"能跨复位生效，判据是 **bootloader 自己换槽**：
+
+```text
+# 起始：otadata seq=3(ota_0,VALID) / seq=2(ota_1,VALID)，nvs 已擦净
+boot 1: I (135) boot: Loaded app from partition at offset 0x190000
+        failcount: persisted failures=0 (records=0) → 0 -> 1
+boot 2: Loaded app from partition at offset 0x190000
+        failcount: persisted failures=1 (records=1) → 1 -> 2
+boot 3: Loaded app from partition at offset 0x190000
+        failcount: persisted failures=2 (records=2)
+        failcount: state machine decided state=valid active=b rollbacks=1
+        failcount: otadata seq=3 in sector=0 -> ABORTED
+        failcount: budget reached, active otadata entry marked ABORTED; resetting
+boot 4: I (160) boot: Loaded app from partition at offset 0x310000   ← bootloader 换到 ota_1
+```
+
+三件事同时成立才算数：计数跨复位增长（`records` 从 0 到 2）、到预算时生产状态机给出
+回滚决策、**bootloader 的启动偏移从 `0x190000` 变成 `0x310000`**。
+
+证据：`logs/ch23-failcount-{1,2,3}.log`。
+
+**已知限制**：demo 在换槽后不重置计数，所以第四次启动会继续判废新槽（直到退回 factory）——
+真实实现应在确认健康时清零（`noteHealthy()` 的语义）并把计数写回 flash。
+
 **边界（必须写清）**：本 demo 证明的是**状态机的决策逻辑**，不是"跨复位的自动回退已闭环"。
 `SlotInfo.boot_attempts` / `failures` **只存在于 RAM**——otadata 的 32 字节条目里只有
 `ota_seq` / `seq_label` / `ota_state` / `crc`，没有放计数的地方。所以真机要让"连续失败 →
