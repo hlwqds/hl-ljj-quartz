@@ -591,6 +591,13 @@ rollback: applied decision -> otadata seq=4 slot=ota_1 sector=0
 注意：demo 每次启动都会把决策落到 otadata（这是它的目的），跑完想复位就重刷一次
 `tools/flash.sh`（会写入 `ota_data_initial.bin`）。
 
+**边界（必须写清）**：本 demo 证明的是**状态机的决策逻辑**，不是"跨复位的自动回退已闭环"。
+`SlotInfo.boot_attempts` / `failures` **只存在于 RAM**——otadata 的 32 字节条目里只有
+`ota_seq` / `seq_label` / `ota_state` / `crc`，没有放计数的地方。所以真机要让"连续失败 →
+回退"跨复位生效，得靠 RTC/NVS 里的计数器，或应用自己记账后调用
+`esp_ota_mark_app_invalid_rollback_and_reboot()`（IDF 的做法）。真机上的 A/B 与 ABORTED
+回退本身已由 **bootloader** 实测过；本节是同一语义的内存模型与它的交叉对照。
+
 ## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
 
 lab 自己的 `ota.zig` 做的是"写非活动槽 + otadata 状态机"；生产
