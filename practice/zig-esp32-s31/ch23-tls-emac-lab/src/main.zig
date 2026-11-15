@@ -36,6 +36,7 @@ const socket = @import("socket.zig");
 const rng = @import("rng.zig");
 const tls = @import("tls_client.zig");
 const mqtt = @import("mqtt.zig");
+const ota = @import("ota.zig");
 const cert = @import("cert.zig");
 const random = @import("random.zig");
 const build_options = @import("build_options");
@@ -317,6 +318,18 @@ fn feedTlsRecords() void {
             log.line("tls: app data {d} bytes first={x} {x}", .{
                 tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
             });
+            if (build_options.ota) {
+                if (ota.onAppData(tls_scratch[0..tls_client.last_payload_len]) catch |e| {
+                    log.line("ota: feed {s}", .{@errorName(e)});
+                    hw.halt();
+                }) |res| {
+                    log.line("ch23: ota complete match={} bytes={d} sectors={d} base=0x{x}", .{
+                        res.match, res.received, res.sectors, res.base,
+                    });
+                    if (res.match) log.raw("ch23: readback verified (sha256 of flash == sha256 of stream)\n");
+                    hw.halt();
+                }
+            }
             if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 9) {
                 const body = tls_scratch[2..tls_client.last_payload_len]; // 小包：固定头 2 字节
                 if (mqtt.decodeSuback(body)) |sa| {
@@ -624,6 +637,7 @@ pub export fn main() noreturn {
     bringup();
     rng.enable();
     if (build_options.mqtt) host_port = 8883;
+    if (build_options.ota and build_options.mqtt) @compileError("ota and mqtt are separate lab modes");
     // ISS 与本地端口都必须每轮不同（RFC 6528）：固定 ISS + 固定 4 元组会让主机上
     // 残留的旧连接（FIN-WAIT 等）把新 SYN 当成重复段，只回 ACK 不回 SYN-ACK，
     // 而板侧只看到 SYN 重传。TRNG 已经在手，直接取。
@@ -757,7 +771,16 @@ pub export fn main() noreturn {
                         tls_client.certificate_trusted, tls_client.expiry_checked, n,
                     });
                 } else {
-                    const req = "GET / HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n";
+                    if (build_options.ota) {
+                        ota.begin() catch |e| {
+                            log.line("ota: begin {s}", .{@errorName(e)});
+                            hw.halt();
+                        };
+                    }
+                    const req = if (build_options.ota)
+                        "GET /firmware.bin HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n"
+                    else
+                        "GET / HTTP/1.1\r\nHost: " ++ server_name ++ "\r\nConnection: close\r\n\r\n";
                     const n = tls_client.sealApplication(&tmp, 23, req) catch |e| {
                         log.line("tls: seal request {s}", .{@errorName(e)});
                         hw.halt();
@@ -805,7 +828,7 @@ pub export fn main() noreturn {
             resetSession();
             continue;
         }
-        if (http_sent and rx_app_len > 0 and !build_options.mqtt) {
+        if (http_sent and rx_app_len > 0 and !build_options.mqtt and !build_options.ota) {
             log.line("ch23: response {d} bytes received, halting", .{rx_app_len});
             log.line("ch23: cost sends={d} loops={d} tls_records={d} tls_bytes={d} handle_us={d} poll_us={d}", .{
                 stats.sends, stats.loops, stats.tls_records, stats.tls_in_bytes, cycToUs(stats.handle_cyc), cycToUs(stats.poll_cyc),

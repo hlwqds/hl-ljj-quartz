@@ -118,6 +118,48 @@ mqtt-stub: DISCONNECT
 几十字节所以照常工作，但再发约 1 KB 后 `Socket.send` 会一直返回 `.again`，会话停死。
 现在每收到推进 `snd_una` 的 ACK 就按增量消费，`pending` 归零。
 
+## OTA 落盘：下载 → 写 flash → 回读校验（已上板）
+
+`-Dota=true` 把 HTTP 请求换成 `GET /firmware.bin`，响应体不再只打印，而是写进 flash
+并回读比对。板子的分区表（`idf-bootstrap` 烧的那份）只有 `nvs` / `phy_init` / `factory`，
+**没有 storage**，所以落盘区是**从活表推出来的**：
+
+```text
+ota: table[0] nvs off=0x9000 size=0x6000
+ota: table[1] phy_init off=0xf000 size=0x1000
+ota: table[2] factory off=0x10000 size=0x177000
+ota: scratch base=0x187000 size=65536 (past the last partition, 3 entries)
+ota: response header 97 bytes content_length=16384
+ota: wrote 16384 bytes in 4 sector(s) at 0x187000
+ota: sha256 stream=9038ac64 readback=9038ac64 match=true
+ch23: readback verified (sha256 of flash == sha256 of stream)
+```
+
+主机侧（`tools/ota_server.py`）打印同一份载荷的完整摘要：
+
+```text
+ota-server: payload 16384 bytes sha256=9038ac64e659335ccbfdd3f684f35a26a2c9e580d9af6b4807af3adbe2c257e3
+ota-server: request GET /firmware.bin HTTP/1.1
+ota-server: sent 16384 bytes in 6 chunk(s)
+```
+
+三方一致：**服务端载荷** = **板侧流式哈希** = **板侧回读哈希**（板侧只打前 4 字节，
+完整值在服务端日志里）。证据：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
+
+### 三个必须遵守的细节
+
+| 细节                              | 原因                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| 服务端**分块**发（3000 B/条记录） | 板侧记录重组缓冲是 4096 B；`sendall(16 KiB)` 是一条 16 KiB 记录，直接 `tls: record too big` |
+| `Content-Length` 必给             | 板侧按它判断"收完"，也按它截断回读哈希                                                      |
+| 攒满 4 KiB 再擦+写                | 每来一条 record 就擦一次会把 flash 寿命和吞吐一起烧掉                                       |
+
+### 这不是可启动的 OTA
+
+写的是**表外无主 flash**（`0x187000`，紧接 `factory` 结束），不是第二个 app 分区。
+要做真 OTA 还差：第二个 app 分区 + `otadata` + bootloader 按 otadata 选分区 +
+镜像头/校验与回滚。本切片证明的是下载、落盘、回读校验这三步本身。
+
 ## 保活超时 → 自动重连（已上板）
 
 桩用 `--drop-pingresp-on 1`：第一轮收到 PINGREQ 后**保持连接打开但不回 PINGRESP**，
@@ -255,9 +297,12 @@ python3 tools/capture.py --port /dev/ttyUSB1 --seconds 20 --out /tmp/ch23.log
 
 ## 文件
 
-| 文件                                       | 说明                                                       |
-| ------------------------------------------ | ---------------------------------------------------------- |
-| `src/main.zig`                             | TCP 客户端 + TLS 接线（本文件）                            |
-| `src/tls_client.zig` …                     | `s31-firmware/components/net-tls-http` 快照                |
-| `src/socket.zig` / `wire.zig` / …          | `s31-firmware/components/net-sockets` 快照（含客户端形状） |
-| `src/tcp.zig` / `frame.zig` / `emac.zig` … | ch20/ch21/ch22 快照                                        |
+| 文件                                       | 说明                                                        |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `src/main.zig`                             | TCP 客户端 + TLS 接线（本文件）                             |
+| `src/tls_client.zig` …                     | `s31-firmware/components/net-tls-http` 快照                 |
+| `src/socket.zig` / `wire.zig` / …          | `s31-firmware/components/net-sockets` 快照（含客户端形状）  |
+| `src/tcp.zig` / `frame.zig` / `emac.zig` … | ch20/ch21/ch22 快照                                         |
+| `src/flash.zig` / `partition.zig`          | ch09 快照（OTA 落盘：ROM 读/写/擦 + 分区表解析）            |
+| `src/ota.zig`                              | HTTP 头解析、4 KiB 攒批、流式 SHA-256、回读比对             |
+| `tools/ota_server.py`                      | OTA 用 TLS 1.3 服务端（确定性载荷 + Content-Length + 分块） |

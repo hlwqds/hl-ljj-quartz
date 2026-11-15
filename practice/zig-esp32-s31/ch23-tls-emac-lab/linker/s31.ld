@@ -141,4 +141,8 @@ SECTIONS
      */
     PROVIDE(esp_rom_printf = 0x2f800024);
     PROVIDE(esp_rom_delay_us = 0x2f80003c);
+    /* ch09 快照的 flash 驱动需要这三个（OTA 落盘用），地址出处同上。 */
+    PROVIDE(esp_rom_spiflash_erase_sector = 0x2f800160);
+    PROVIDE(esp_rom_spiflash_write = 0x2f800168);
+    PROVIDE(esp_rom_spiflash_read = 0x2f80016c);
 }

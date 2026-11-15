@@ -1545,6 +1545,33 @@ ch23: response 3937 bytes received, halting
 的类型：`buildSchedule` 对转录多哈希一次、`ServerHello` 的压缩字段按 ClientHello 形状读、
 `CertificateEntry` 漏读 2 字节 extensions、去重期望值误用 `Socket.rcv_nxt`（压入与交付都会推进）。
 
+### 23.11.4 把响应体写进 flash：下载 → 落盘 → 回读（2026-11-15）
+
+同一套 TLS 链路再往前一步：`-Dota=true` 时请求 `GET /firmware.bin`，响应体不再只打印，
+而是攒批写进 flash 并整段回读校验。
+
+```text
+ota: table[2] factory off=0x10000 size=0x177000
+ota: scratch base=0x187000 size=65536 (past the last partition, 3 entries)
+ota: response header 97 bytes content_length=16384
+ota: wrote 16384 bytes in 4 sector(s) at 0x187000
+ota: sha256 stream=9038ac64 readback=9038ac64 match=true
+```
+
+判据是**三方一致**：服务端载荷摘要（`ota-server: payload 16384 bytes sha256=9038ac64…`）、
+板侧流式摘要、板侧回读摘要。日志：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
+
+三个只在真实链路上才现形的约束：
+
+| 约束                            | 现象                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| 服务端必须按 ≤4 KiB 分块发      | 板侧记录重组缓冲 4096 B，`sendall(16 KiB)` 是一条 16 KiB 记录 → `tls: record too big` |
+| `Content-Length` 必给           | 没有它板侧不知道"收完"，回读也无从截断（补齐的 `0xFF` 不能进哈希）                    |
+| 头部与 body 可能同处一条 record | 落在头部缓冲里的那段 body 必须立刻喂进去，否则永远差一截、直到超时                    |
+
+**边界**：写的是分区表外的无主 flash（紧接 `factory` 结束的 `0x187000`），不是第二个 app
+分区。可启动的 OTA 还差第二 app 分区、`otadata`、bootloader 选分区与镜像头/回滚。
+
 ### 23.11.3 为什么现在不做“半个握手”
 
 可以做——把 ClientHello 硬编码成字节数组，发出去，等 ServerHello。但：

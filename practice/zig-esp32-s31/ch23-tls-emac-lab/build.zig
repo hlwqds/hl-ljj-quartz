@@ -47,6 +47,8 @@ pub fn build(b: *std.Build) void {
     const mqtt = b.option(bool, "mqtt", "send an MQTT CONNECT/PUBLISH instead of an HTTP GET") orelse false;
     // 跑几轮完整会话后收工：1 = 只验证单轮（默认），2 = 再验证一次重连（见 README）。
     const sessions = b.option(u32, "sessions", "how many completed sessions before halting") orelse 1;
+    // OTA：GET /firmware.bin 并把响应体写进 storage 分区，回读校验（与 mqtt 互斥）。
+    const ota = b.option(bool, "ota", "download the response body into the storage partition") orelse false;
     var pin_cert: []const u8 = &.{};
     if (pin_hex.len > 0) {
         const buf = b.allocator.alloc(u8, pin_hex.len / 2) catch @panic("OOM");
@@ -62,6 +64,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(i64, "epoch", epoch);
     options.addOption(bool, "mqtt", mqtt);
     options.addOption(u32, "sessions", sessions);
+    options.addOption(bool, "ota", ota);
 
     const app = b.addExecutable(.{
         .name = "app",
