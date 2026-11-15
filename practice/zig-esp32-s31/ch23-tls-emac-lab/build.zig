@@ -59,6 +59,9 @@ pub fn build(b: *std.Build) void {
     // 镜像签名（步骤 1–3，不烧 efuse）：镜像尾部 80 字节 = magic + r||s。
     // 用生产 session.zig（出货客户端）驱动 MQTT，而不是 lab 手写流程。
     const session_lib = b.option(bool, "session_lib", "drive MQTT through the production session.zig") orelse false;
+    // 生产 OTA 模块（Ed25519 清单 + A/B 回滚）在板上跑：OTA 模式下额外校验 manifest。
+    const prod_ota = b.option(bool, "prod_ota", "verify the downloaded blob with the production ota.zig manifest") orelse false;
+    const current_version = b.option(u32, "current_version", "version reported as currently running (downgrade check)") orelse 0;
     const require_signature = b.option(bool, "require_signature", "refuse images whose ECDSA trailer does not verify") orelse false;
     const pubkey_hex = b.option([]const u8, "pubkey_hex", "ECDSA P-256 public key, 64-byte X||Y as hex") orelse "";
     // 可信时钟：连接 #1 取时写 RTC，连接 #2 用运行期 epoch 验有效期。
@@ -84,6 +87,8 @@ pub fn build(b: *std.Build) void {
     options.addOption(u32, "ota_fail_after_sectors", ota_fail_after_sectors);
     options.addOption(bool, "rtc_probe", rtc_probe);
     options.addOption(bool, "session_lib", session_lib);
+    options.addOption(bool, "prod_ota", prod_ota);
+    options.addOption(u32, "current_version", current_version);
     options.addOption(bool, "require_signature", require_signature);
     options.addOption([]const u8, "pubkey_hex", pubkey_hex);
     options.addOption(bool, "clock", clock);

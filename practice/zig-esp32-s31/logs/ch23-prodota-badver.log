@@ -1,0 +1,66 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ota: no pending entry to confirm (sector0 seq=2 state=VALID(2))
+ch23: connect 10.42.0.1:4433 fd=0 iss=0xeecf6f7e rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0xeecf6f7e ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->39665 flags=0x12 seq=0xe43ea440 ack=0xeecf6f7f win=64240 hlen=24 len=0
+tcp: established peer_iss=0xe43ea441
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303025ab4fa2f13f4c6005dc815b430be7c2c76aae8240c0a877762
+CH[32] b78f4e6fcabd00000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d0020ab1f2497b28bfa71ff8ed3886f9399737d60b0a50d0e51a9
+CH[128] e7d2d507b8b4a314
+dbg: tcp 4433->39665 flags=0x10 seq=0xe43ea441 ack=0xeecf700c win=64099 hlen=20 len=0
+dbg: tcp 4433->39665 flags=0x18 seq=0xe43ea441 ack=0xeecf700c win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 0200005603038087ec57aa459f3d57f558ff531874d8f20ab4f6178f2d6887a5
+SH[32] a93f57fdd42400130100002e002b0002030400330024001d00208c7aa989b136
+SH[64] f772a0ca99b0d37877cdde5f3b7676f01e6cef86bd290fcbcf68
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=ab1f2497 srvpub=838719c
+tls: hs_secret s=2c575764 c=966bdf86 shared=838719c th=c515453
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+dbg: tcp 4433->39665 flags=0x10 seq=0xe43ea541 ack=0xeecf700c win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: tcp 4433->39665 flags=0x10 seq=0xe43ea641 ack=0xeecf700c win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 4433->39665 flags=0x10 seq=0xe43ea641 ack=0xeecf700c win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 4433->39665 flags=0x18 seq=0xe43ea741 ack=0xeecf700c win=64099 hlen=20 len=1
+dbg: seg want=768 seq=768 len=1 deliver=true drop=0
+tls: client Finished 58 bytes queued
+ota: A/B active=ota_1 -> target=ota_0 base=0x190000 size=1572864 next_seq=3
+tls: TLS established (cert_trusted=true expiry_checked=false self_signed=true); GET queued 94 bytes
+dbg: tcp 4433->39665 flags=0x18 seq=0xe43ea742 ack=0xeecf70a4 win=64000 hlen=20 len=239
+dbg: seg want=769 seq=769 len=239 deliver=true drop=0
+dbg: seg want=1008 seq=1008 len=256 deliver=true drop=0
+dbg: seg want=1264 seq=1264 len=256 deliver=true drop=0
+tls: app data 100 bytes first=48 54
+ota: response header 96 bytes content_length=4204
+dbg: seg want=1520 seq=1520 len=256 deliver=true drop=0
+dbg: seg want=1776 seq=1776 len=256 deliver=true drop=0
+dbg: seg want=2032 seq=2032 len=256 deliver=true drop=0
+dbg: seg want=2288 seq=2288 len=256 deliver=true drop=0
+dbg: seg want=2544 seq=2544 len=256 deliver=true drop=0
+dbg: seg want=2800 seq=2800 len=256 deliver=true drop=0
+tls: app data 3000 bytes first=53 33
+tls: app data 1204 bytes first=3f e9
+ota: wrote 4204 bytes in 2 sector(s) at 0x190000
+ota: sha256 stream=97b26a1469c64a26169b8b8e60c10e80af1c0b2c92f31ad1c170dd8b3e9ebddd
+ota: sha256 readback=97b26a1469c64a26169b8b8e60c10e80af1c0b2c92f31ad1c170dd8b3e9ebddd match=true
+prod_ota: manifest rejected: BadSignature
+prod_ota: refusing to commit (otadata NOT written)
+ch23: ota complete match=true bootable=false bytes=4204 sectors=2 base=0x190000
+ch23: readback verified (sha256 of flash == sha256 of stream)

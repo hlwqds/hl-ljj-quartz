@@ -559,6 +559,40 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">顺带把 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`clean_session`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 参数化并</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**同步回生产仓**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（默认 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`true`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，行为不变）：lab 的会话</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">恢复能力现在出货客户端也有，而不是"lab 领先于生产"。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`-Dprod_ota=true`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">lab 自己的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 做的是"写非活动槽 + otadata 状态机"；生产</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`s31-firmware/components/app-mqtt-ota/src/ota.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**另一条密码学路径**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：108 字节</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">清单（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`S31O`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> + version + image_len + SHA-256 + Ed25519 签名，签名覆盖前 44 字节）。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">这一节把它快照进 lab（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`src/prod_ota.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）在真板上跑：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 正例（logs/ch23-prodota-good.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: A/B active=ota_0 -> target=ota_1 base=0x310000 next_seq=2</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest verified version=3 image_len=4096</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: version ok (current=2 -> candidate=3)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 签名覆盖的版本号被改（logs/ch23-prodota-badver.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest rejected: BadSignature</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 镜像内容被改（logs/ch23-prodota-badimg.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest rejected: Sha256Mismatch</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**"签名错"与"摘要错"必须分得开**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：改版本号落在签名覆盖范围（前 44 B）内，摘要却仍</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">匹配，所以只有 Ed25519 能拦住它——这两条日志正是这个区别的证明。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">三个实现要点：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 点         | 说明                                                                                                            |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ---------- | --------------------------------------------------------------------------------------------------------------- |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 不给整镜像 | 生产 API 新增 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`verifyDigest(manifest, digest)`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（已上游，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`8c2054f`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）：板侧分块回读算 SHA-256，216 KB 不驻留 SRAM |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 校验位置   | 在</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**写 otadata 之前**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：验不过就不提交，启动槽不变                                                               |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 密钥       | </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`trust_seed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">/</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`trusted_key`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是 RFC 8032 §7.1 TEST 1 的</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**公开测试向量**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（fixture）；私钥不进固件这条规矩不变      |</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 会话恢复：</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`clean_session=false`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold"> + 离线排队（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT 现在带 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`clean_session=false`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，桩按 MQTT 的会话语义维护状态：第一轮结束后</span></span>

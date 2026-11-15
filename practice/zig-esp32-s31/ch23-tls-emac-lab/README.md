@@ -559,6 +559,40 @@ ch23: session.zig session 1 complete inflight=0 retransmits=1 qos2_dups=0 pingre
 顺带把 `clean_session` 参数化并**同步回生产仓**（默认 `true`，行为不变）：lab 的会话
 恢复能力现在出货客户端也有，而不是"lab 领先于生产"。
 
+## 生产 OTA 模块上板：Ed25519 清单 + 降级检查（`-Dprod_ota=true`）
+
+lab 自己的 `ota.zig` 做的是"写非活动槽 + otadata 状态机"；生产
+`s31-firmware/components/app-mqtt-ota/src/ota.zig` 是**另一条密码学路径**：108 字节
+清单（`S31O` + version + image_len + SHA-256 + Ed25519 签名，签名覆盖前 44 字节）。
+这一节把它快照进 lab（`src/prod_ota.zig`）在真板上跑：
+
+```text
+# 正例（logs/ch23-prodota-good.log）
+ota: A/B active=ota_0 -> target=ota_1 base=0x310000 next_seq=2
+prod_ota: manifest verified version=3 image_len=4096
+prod_ota: version ok (current=2 -> candidate=3)
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true
+
+# 签名覆盖的版本号被改（logs/ch23-prodota-badver.log）
+prod_ota: manifest rejected: BadSignature
+prod_ota: refusing to commit (otadata NOT written)
+
+# 镜像内容被改（logs/ch23-prodota-badimg.log）
+prod_ota: manifest rejected: Sha256Mismatch
+prod_ota: refusing to commit (otadata NOT written)
+```
+
+**"签名错"与"摘要错"必须分得开**：改版本号落在签名覆盖范围（前 44 B）内，摘要却仍
+匹配，所以只有 Ed25519 能拦住它——这两条日志正是这个区别的证明。
+
+三个实现要点：
+
+| 点         | 说明                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| 不给整镜像 | 生产 API 新增 `verifyDigest(manifest, digest)`（已上游，`8c2054f`）：板侧分块回读算 SHA-256，216 KB 不驻留 SRAM |
+| 校验位置   | 在**写 otadata 之前**：验不过就不提交，启动槽不变                                                               |
+| 密钥       | `trust_seed`/`trusted_key` 是 RFC 8032 §7.1 TEST 1 的**公开测试向量**（fixture）；私钥不进固件这条规矩不变      |
+
 ## 会话恢复：`clean_session=false` + 离线排队（已上板）
 
 CONNECT 现在带 `clean_session=false`，桩按 MQTT 的会话语义维护状态：第一轮结束后

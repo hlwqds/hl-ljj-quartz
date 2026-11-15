@@ -23,6 +23,7 @@ const flash = @import("flash.zig");
 const partition = @import("partition.zig");
 const log = @import("log.zig");
 const build_options = @import("build_options");
+const prod_ota = @import("prod_ota.zig");
 
 pub const Sha256 = std.crypto.hash.sha2.Sha256;
 
@@ -402,6 +403,55 @@ pub fn confirmBoot() Error!bool {
     return confirmed;
 }
 
+/// 用生产 ota.zig 校验下载体（前 108 B 是 manifest，其后是镜像）。
+/// 镜像摘要**分块回读**计算，不把整镜像塞进 SRAM；返回是否允许提交。
+fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
+    if (total <= prod_ota.manifest_len) {
+        log.raw("prod_ota: blob shorter than the manifest\n");
+        return false;
+    }
+    var man: [prod_ota.manifest_len]u8 align(4) = undefined;
+    const man_words: usize = prod_ota.manifest_len / 4;
+    flash.read(base_off, @as([*]u32, @ptrCast(&man))[0..man_words]) catch |e| {
+        log.line("prod_ota: read manifest {s}", .{@errorName(e)});
+        return false;
+    };
+
+    var img_hasher = Sha256.init(.{});
+    var chunk: [1024]u32 align(4) = undefined;
+    var off: u32 = base_off + prod_ota.manifest_len;
+    var left: usize = total - prod_ota.manifest_len;
+    while (left > 0) {
+        const n = @min(left, chunk.len * 4);
+        const words = (n + 3) / 4;
+        flash.read(off, chunk[0..words]) catch |e| {
+            log.line("prod_ota: read image {s}", .{@errorName(e)});
+            return false;
+        };
+        img_hasher.update(std.mem.asBytes(&chunk)[0..n]);
+        left -= n;
+        off += @intCast(n);
+    }
+    var digest: [32]u8 = undefined;
+    img_hasher.final(&digest);
+
+    const m = prod_ota.verifyDigest(&man, digest) catch |e| {
+        log.line("prod_ota: manifest rejected: {s}", .{@errorName(e)});
+        return false;
+    };
+    log.line("prod_ota: manifest verified version={d} image_len={d}", .{ m.version, m.image_len });
+    if (build_options.current_version != 0) {
+        prod_ota.checkVersion(build_options.current_version, m.version) catch |e| {
+            log.line("prod_ota: version check {s} (current={d} candidate={d})", .{
+                @errorName(e), build_options.current_version, m.version,
+            });
+            return false;
+        };
+        log.line("prod_ota: version ok (current={d} -> candidate={d})", .{ build_options.current_version, m.version });
+    }
+    return true;
+}
+
 fn finish() Error!Result {
     try flushSector(true);
 
@@ -471,6 +521,13 @@ fn finish() Error!Result {
         active = false;
         return .{ .expected = expected, .received = received, .sectors = sectors, .base = base, .match = match, .bootable = false };
     }
+    // 生产清单校验放在**写 otadata 之前**：验不过就不提交，启动槽不变。
+    if (build_options.prod_ota and !verifyManifestFromFlash(base, received)) {
+        log.raw("prod_ota: refusing to commit (otadata NOT written)\n");
+        active = false;
+        return .{ .expected = expected, .received = received, .sectors = sectors, .base = base, .match = match, .bootable = false };
+    }
+
     active = false;
     if (match and bootable) try writeOtaData(next_seq, img_new);
     return .{

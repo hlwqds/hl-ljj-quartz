@@ -40,6 +40,8 @@ const ota = @import("ota.zig");
 const rtc = @import("rtc.zig");
 const clock = @import("clock.zig");
 const session = @import("session.zig");
+const prod_ota = @import("prod_ota.zig");
+const flash = @import("flash.zig");
 extern fn software_reset() void;
 extern fn esp_rom_delay_us(us: u32) void;
 const cert = @import("cert.zig");

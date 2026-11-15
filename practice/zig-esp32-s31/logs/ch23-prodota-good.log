@@ -1,0 +1,137 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=3400ms bmsr=0x796d ssr=0xbc00
+ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295))
+ch23: connect 10.42.0.1:4433 fd=0 iss=0xc5cb3b7b rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0xc5cb3b7b ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->42521 flags=0x12 seq=0x7456f687 ack=0xc5cb3b7c win=64240 hlen=24 len=0
+tcp: established peer_iss=0x7456f688
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303e4b567d57b1b003d34cb5bb86b7f02e7767c0dd05e0b700c08c0
+CH[32] e7f8b33bf45a00000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d002078fbbf3984b344d38750a7096e413465b7940599c1e3e1c5
+CH[128] 2678882c6520832b
+dbg: tcp 4433->42521 flags=0x10 seq=0x7456f688 ack=0xc5cb3c09 win=64099 hlen=20 len=0
+dbg: tcp 4433->42521 flags=0x18 seq=0x7456f688 ack=0xc5cb3c09 win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 0200005603034fb0aaeb09deb15a1c9a4f3bc8c53d780c32053b427b454dfe5f
+SH[32] e23d427b812200130100002e002b0002030400330024001d002051276cfcbf37
+SH[64] 2c53b6e7d90fe4cdc99f075335b63eef7c3bd1c3e206135b9d2a
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=78fbbf39 srvpub=c8106b78
+tls: hs_secret s=6631b679 c=797dc17c shared=c8106b78 th=f46c299
+dbg: tcp 4433->42521 flags=0x10 seq=0x7456f788 ack=0xc5cb3c09 win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=455 have=361 total=460
+dbg: tcp 4433->42521 flags=0x10 seq=0x7456f888 ack=0xc5cb3c09 win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 4433->42521 flags=0x10 seq=0x7456f888 ack=0xc5cb3c09 win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 4433->42521 flags=0x18 seq=0x7456f988 ack=0xc5cb3c09 win=64099 hlen=20 len=3
+dbg: seg want=768 seq=768 len=3 deliver=true drop=0
+tls: client Finished 58 bytes queued
+ota: A/B active=ota_0 -> target=ota_1 base=0x310000 size=1572864 next_seq=2
+tls: TLS established (cert_trusted=true expiry_checked=false self_signed=true); GET queued 94 bytes
+dbg: tcp 4433->42521 flags=0x18 seq=0x7456f98b ack=0xc5cb3ca1 win=64000 hlen=20 len=239
+dbg: seg want=771 seq=771 len=239 deliver=true drop=0
+dbg: seg want=1010 seq=1010 len=256 deliver=true drop=0
+dbg: seg want=1266 seq=1266 len=256 deliver=true drop=0
+tls: app data 100 bytes first=48 54
+ota: response header 96 bytes content_length=4204
+dbg: seg want=1522 seq=1522 len=256 deliver=true drop=0
+dbg: seg want=1778 seq=1778 len=256 deliver=true drop=0
+dbg: seg want=2034 seq=2034 len=256 deliver=true drop=0
+dbg: seg want=2290 seq=2290 len=256 deliver=true drop=0
+dbg: seg want=2546 seq=2546 len=256 deliver=true drop=0
+dbg: seg want=2802 seq=2802 len=256 deliver=true drop=0
+tls: app data 3000 bytes first=53 33
+tls: app data 1204 bytes first=3f e9
+ota: wrote 4204 bytes in 2 sector(s) at 0x310000
+ota: sha256 stream=9eaa08e235f86c216c669349fca0f54d62ba5db097a3938f88fc0766338c0440
+ota: sha256 readback=9eaa08e235f86c216c669349fca0f54d62ba5db097a3938f88fc0766338c0440 match=true
+prod_ota: manifest verified version=3 image_len=4096
+prod_ota: version ok (current=2 -> candidate=3)
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) crc=0x55f63774 readback=true
+ch23: ota complete match=true bootable=true bytes=4204 sectors=2 base=0x310000
+ch23: readback verified (sha256 of flash == sha256 of stream)
+ch23: resetting; bootloader should boot the slot just written (base=0x310000)
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x3 (SW_SYS_RESET),boot:0x58 (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x400154fe
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x33ec
+entry 0x2f06a2ba
+I (50) boot: ESP-IDF v6.1 2nd stage bootloader
+I (51) boot: compile time Nov 15 2026 22:13:06
+I (51) boot: Multicore bootloader
+I (53) boot: chip revision: v0.0
+I (54) boot: efuse block revision: v0.2
+I (57) boot.esp32s31: SPI Speed      : 80MHz
+I (61) boot.esp32s31: SPI Mode       : DIO
+I (65) boot.esp32s31: SPI Flash Size : 16MB
+I (69) boot: Enabling RNG early entropy source...
+I (73) boot: Partition Table:
+I (76) boot: ## Label            Usage          Type ST Offset   Length
+I (82) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (89) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (95) boot:  2 factory          factory app      00 00 00010000 00180000
+I (102) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (108) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (115) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (123) boot: End of partition table
+E (147) esp_image: image at 0x310000 has invalid magic byte (nothing flashed here?)
+E (147) boot: OTA app partition slot 1 is not bootable
+I (148) esp_image: segment 0: paddr=00190020 vaddr=40000020 size=214e0h (136416) map
+I (179) esp_image: segment 1: paddr=001b1508 vaddr=2f000000 size=0006ch (   108) load
+I (181) esp_image: segment 2: paddr=001b157c vaddr=2f000070 size=02b70h ( 11120) load
+I (186) esp_image: segment 3: paddr=001b40f4 vaddr=00000000 size=0bf44h ( 48964) 
+I (199) esp_image: segment 4: paddr=001c0040 vaddr=40030040 size=04f8ch ( 20364) map
+E (204) esp_image: Checksum failed. Calculated 0xa1 read 0x5e
+E (204) boot: OTA app partition slot 0 is not bootable
+I (208) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=2d090h (184464) map
+I (246) esp_image: segment 1: paddr=0003d0b8 vaddr=2f000000 size=0006ch (   108) load
+I (248) esp_image: segment 2: paddr=0003d12c vaddr=2f000070 size=02b70h ( 11120) load
+I (253) esp_image: segment 3: paddr=0003fca4 vaddr=00000000 size=00394h (   916) 
+I (258) esp_image: segment 4: paddr=00040040 vaddr=40030040 size=061a0h ( 24992) map
+I (270) boot: Loaded app from partition at offset 0x10000
+I (271) boot: Disabling RNG early entropy source...
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2800ms bmsr=0x796d ssr=0xbc40
+ota: boot confirmed seq=2 state=PENDING_VERIFY(1) -> VALID(2)
+ch23: connect 10.42.0.1:4433 fd=0 iss=0x85c27497 rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+dbg: tcp 4433->42521 flags=0x18 seq=0x74570c7a ack=0xc5cb3ca1 win=64000 hlen=20 len=1
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0x85c27497 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->43776 flags=0x12 seq=0x18969ffe ack=0x85c27498 win=64240 hlen=24 len=0
+tcp: established peer_iss=0x18969fff
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 01000084030383d8896771a922a5d66726a586d351a27d4320b23411ad7fc3be
+CH[32] 8373af144f4100000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d0020485284e1ce8b22482397ab3e39d65bcbbcc405d8989474b9
+CH[128] 00b44bd04a8a587a
+dbg: tcp 4433->43776 flags=0x10 seq=0x18969fff ack=0x85c27525 win=64099 hlen=20 len=0
+dbg: tcp 4433->43776 flags=0x14 seq=0x18969fff ack=0x85c27525 win=64099 hlen=20 len=0
+tcp: state=CLOSED
+dbg: tcp 4433->42521 flags=0x18 seq=0x74570c7a ack=0xc5cb3ca1 win=64000 hlen=20 len=1
+dbg: tcp 4433->42521 flags=0x18 seq=0x74570c7a ack=0xc5cb3ca1 win=64000 hlen=20 len=1
