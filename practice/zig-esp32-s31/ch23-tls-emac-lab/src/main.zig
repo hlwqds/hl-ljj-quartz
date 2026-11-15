@@ -661,11 +661,19 @@ fn feedTlsRecords() void {
                     },
                     .suback => |sa| {
                         log.line("mqtt: session SUBACK id={d} granted0={d}", .{ sa.packet_id, sa.granted[0] });
-                        const pid = mqtt_sess.publish("s31/status", "online", 1, now_ms) catch |e| blk: {
-                            log.line("mqtt: session publish {s}", .{@errorName(e)});
-                            break :blk 0;
-                        };
-                        log.line("mqtt: session PUBLISH qos1 id={d} (inflight={d})", .{ pid, mqtt_sess.inflightCount() });
+                        // 窗口压力：连发 burst 条 QoS1，超过 max_inflight(4) 的部分应当被拒。
+                        var n: u32 = 0;
+                        while (n < build_options.burst) : (n += 1) {
+                            const pid = mqtt_sess.publish("s31/status", "online", 1, now_ms) catch |e| {
+                                log.line("mqtt: session publish #{d} rejected: {s} (inflight={d})", .{
+                                    n + 1, @errorName(e), mqtt_sess.inflightCount(),
+                                });
+                                continue;
+                            };
+                            log.line("mqtt: session PUBLISH qos1 #{d} id={d} (inflight={d})", .{
+                                n + 1, pid, mqtt_sess.inflightCount(),
+                            });
+                        }
                     },
                     .publish => |d| log.line("mqtt: session PUBLISH in topic={s} payload={s} dup={}", .{ d.packet.topic, d.packet.payload, d.duplicate }),
                     .puback => |id| {

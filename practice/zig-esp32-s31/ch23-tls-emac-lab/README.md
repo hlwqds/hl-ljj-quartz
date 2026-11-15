@@ -545,6 +545,19 @@ ch23: session.zig session 1 complete inflight=0 retransmits=1 qos2_dups=0 pingre
 判据是**双向**的：板侧计数器 `retransmits=1` 是自报，桩侧 `dup=1` 是报文事实——两者
 同时成立才说明"5 s 没等到 PUBACK 就重发同一个 packet id 并置 DUP"。
 
+**窗口压力（inflight 饱和，已上板）**：`-Dburst=6` 让板子在 SUBACK 后连发 6 条 QoS1，
+生产客户端的 `max_inflight`（默认 4）在第 5 条开始拒绝：
+
+```text
+mqtt: session PUBLISH qos1 #4 id=5 (inflight=4)
+mqtt: session publish #5 rejected: InflightFull (inflight=4)
+mqtt: session publish #6 rejected: InflightFull (inflight=4)
+mqtt: session PUBACK id=2 (inflight=3) … → inflight=0
+```
+
+拒绝不是失败而是**背压**：应用看到 `InflightFull` 应当稍后重试，而会话本身继续把在途的
+四条发完并随 PUBACK 回收槽位。证据：`logs/ch23-mqtt-sessionlib-burst{,-stub}.log`。
+
 **字节流重组（已上板）**：`onPacket` 要求"一次喂恰好一个完整报文"，而一条 TLS record
 未必正好是一个 MQTT 包。`session_lib` 路径现在先把应用数据 `push` 进
 `mqtt.StreamReader`，再逐包 `take`/分发/`consume`；桩加 `--coalesce` 把**两个 MQTT 报文
