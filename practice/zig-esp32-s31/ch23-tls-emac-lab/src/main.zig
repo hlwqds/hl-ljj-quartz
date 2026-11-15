@@ -35,6 +35,7 @@ const wire = @import("wire.zig");
 const socket = @import("socket.zig");
 const rng = @import("rng.zig");
 const tls = @import("tls_client.zig");
+const cert = @import("cert.zig");
 const random = @import("random.zig");
 const build_options = @import("build_options");
 
@@ -42,18 +43,21 @@ const local_mac: [6]u8 = .{ 0x02, 0x00, 0x00, 0x00, 0x23, 0x01 };
 const board_ip: [4]u8 = .{ 10, 42, 0, 240 };
 const host_ip: [4]u8 = .{ 10, 42, 0, 1 };
 const host_port: u16 = 4433;
-const local_port: u16 = 40000;
+var local_port: u16 = 0;
 const mdio_timeout_us: u32 = 2_000;
 const dma_reset_timeout_us: u32 = 100_000;
-const iss: u32 = 0x2026_3333;
+var iss: u32 = 0;
 const server_name = "ch23-stub.local";
+/// 主机的自签证书（ECDSA P-256），构建期嵌入。`trust_cert_der` 是 **PIN** 语义：
+/// 对端出示的叶证书必须与它逐字节相同，CV 用这张证书的密钥验；不做链信任/域名。
+const pinned_cert = @embedFile("testdata/server-cert.der");
 
 var host_mac: ?[6]u8 = null;
 var arp_logged = false;
 var conn: tcp.Conn = .{};
 var tbl: socket.Table = .{};
 var cfd: u8 = 0;
-var bases: wire.Bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
+var bases: wire.Bases = .{ .local_iss = 0, .peer_iss = 0 };
 var peer_iss_known = false;
 
 var tls_client: tls.Client = undefined;
@@ -65,6 +69,17 @@ const tls_record_max = 16640;
 var tls_scratch: [tls_record_max]u8 = undefined;
 
 var ch_sent = false;
+var sh_dumped = false;
+var hs_logged = false;
+var rx_drop_logged = false;
+var dbg_rec: u32 = 0;
+var dbg_seg: u32 = 0;
+/// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
+/// `onSegment` 压入和 `recv()` 交付两处都会 +n，drain 过的字节会让期望值翻倍，
+/// 于是下一段被判成乱序丢弃（实测 want=1024 而 seq=512）。
+var rx_expected: u32 = 0;
+/// 最近一次真正送出去的窗口：drain 后只有比它大才需要补发 window update。
+var last_window_advertised: u16 = 0;
 var fin_sent = false;
 var http_sent = false;
 var rx_app_len: usize = 0;
@@ -72,6 +87,23 @@ var last_state: tcp.State = .closed;
 var arp_refresh_us: u64 = 0;
 
 var cwnd: u32 = 10 * tcp.MSS_ETHERNET;
+
+/// 把一段字节打成十六进制日志（每行 32 字节）。调试用；每行 ~80 B ≈ 7 ms UART。
+fn dumpHex(prefix: []const u8, bytes: []const u8) void {
+    var line: [96]u8 = undefined;
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 32) {
+        const n = @min(32, bytes.len - i);
+        var at: usize = 0;
+        for (bytes[i..][0..n]) |b| {
+            const hex = "0123456789abcdef";
+            line[at] = hex[b >> 4];
+            line[at + 1] = hex[b & 0xf];
+            at += 2;
+        }
+        log.line("{s}[{d}] {s}", .{ prefix, i, line[0..at] });
+    }
+}
 
 fn cycNow() u32 {
     return asm volatile ("csrr %[ret], mcycle"
@@ -124,6 +156,7 @@ fn sendAction(a: tcp.Action) void {
         .flags = a.flags,
         .window = socketWindow(),
     };
+    last_window_advertised = hdr.window;
     const opts: tcp.Options = if (a.flags.syn) .{ .mss = tcp.MSS_ETHERNET } else .{};
 
     if (a.payload_len > 0) {
@@ -202,29 +235,33 @@ fn fillWindow(now_us: u64) usize {
 }
 
 /// 从 socket 读走所有已收字节，追加到 TLS 字节流。
-fn drainTlsInput() void {
+fn drainTlsInput() usize {
+    var total: usize = 0;
     const s = &tbl.socks[cfd];
     var buf: [256]u8 = undefined;
     while (true) {
         const io = s.recv(&buf);
-        if (io.err == .again) return;
-        if (io.err != .ok) return;
-        if (io.n == 0) return; // EOF
+        if (io.err == .again) return total;
+        if (io.err != .ok) return total;
+        if (io.n == 0) return total; // EOF
         const n = @min(io.n, tls_in.len - tls_in_len);
         @memcpy(tls_in[tls_in_len..][0..n], buf[0..n]);
         tls_in_len += n;
+        total += n;
         stats.tls_in_bytes += n;
         if (n < io.n) {
             log.line("tls: in buf full (dropped {d})", .{io.n - n});
-            return;
+            return total;
         }
     }
+    return total;
 }
 
 /// 把字节流里的完整记录一条条交给 TLS 客户端。
 fn feedTlsRecords() void {
     var off: usize = 0;
     while (tls_in_len - off >= 5) {
+        const ct = tls_in[off];
         const len = (@as(usize, tls_in[off + 3]) << 8) | tls_in[off + 4];
         const total = 5 + len;
         if (total > tls_in.len) {
@@ -232,14 +269,34 @@ fn feedTlsRecords() void {
             off = tls_in_len;
             break;
         }
-        if (tls_in_len - off < total) break;
-        const ct = tls_in[off];
+        if (tls_in_len - off < total) {
+            if (dbg_rec < 6) {
+                dbg_rec += 1;
+                log.line("dbg: rec wait off={d} ct={d} len={d} have={d} total={d}", .{ off, ct, len, tls_in_len - off, total });
+            }
+            break;
+        }
         tls_client.onRecord(tls_in[off..][0..total], &tls_scratch) catch |e| {
-            log.line("tls: onRecord {s} ct={d} len={d}", .{ @errorName(e), ct, len });
+            log.line("tls: onRecord {s} ct={d} len={d} n0={x} n1={x} n2={x} n3={x}", .{
+                @errorName(e), ct, len, tls_in[off + 5], tls_in[off + 6], tls_in[off + 7], tls_in[off + 8],
+            });
+            if (e == error.BadServerHello) {
+                log.line("tls: sh parse err={s} (code {d})", .{
+                    @errorName(@errorFromInt(tls_client.last_parse_error)), tls_client.last_parse_error,
+                });
+            }
             off += total;
             continue;
         };
         stats.tls_records += 1;
+        if (dbg_rec < 6) {
+            dbg_rec += 1;
+            log.line("dbg: rec ok off={d} ct={d} len={d}", .{ off, ct, len });
+        }
+        if (ct == 22 and !sh_dumped and len > 4 and tls_in[off + 5] == 2) {
+            sh_dumped = true;
+            dumpHex("SH", tls_in[off + 5 ..][0..len]);
+        }
         if (tls_client.phase == .established and tls_client.last_payload_type == 23 and tls_client.last_payload_len > 0) {
             rx_app_len = tls_client.last_payload_len;
             log.line("tls: app data {d} bytes first={x} {x}", .{
@@ -254,8 +311,21 @@ fn feedTlsRecords() void {
     }
 }
 
+var dbg_tcp: u32 = 0;
 fn handleTcp(l4: []const u8, now_us: u64) void {
-    const seg = tcp.parse(l4) catch return;
+    const seg = tcp.parse(l4) catch {
+        if (dbg_tcp < 8) {
+            dbg_tcp += 1;
+            log.line("dbg: tcp parse failed len={d} first={x}", .{ l4.len, l4[0] });
+        }
+        return;
+    };
+    if (dbg_tcp < 8) {
+        dbg_tcp += 1;
+        log.line("dbg: tcp {d}->{d} flags=0x{x:0>2} seq=0x{x:0>8} ack=0x{x:0>8} win={d} hlen={d} len={d}", .{
+            seg.hdr.src_port, seg.hdr.dst_port, seg.hdr.flags.toByte(), seg.hdr.seq, seg.hdr.ack, seg.hdr.window, seg.headerLen(), seg.payload.len,
+        });
+    }
     if (seg.hdr.src_port != host_port or seg.hdr.dst_port != local_port) return;
 
     if (seg.hdr.flags.syn and seg.hdr.flags.ack and !peer_iss_known) {
@@ -268,9 +338,30 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
     } else if (peer_iss_known) {
         const rs = wire.fromTcp(seg, bases);
         // 只镜像按序段（socket 层不看 seq，重传段会重复入账）。
-        const want: u32 = @intCast(tbl.socks[cfd].rcv_nxt);
-        if (seg.payload.len == 0 or rs.seq == want) {
+        const want: u32 = rx_expected;
+        const deliver = seg.payload.len == 0 or rs.seq == want;
+        if (dbg_seg < 14 and seg.payload.len > 0) {
+            dbg_seg += 1;
+            log.line("dbg: seg want={d} seq={d} len={d} deliver={} drop={d}", .{
+                want, rs.seq, seg.payload.len, deliver, tbl.socks[cfd].rx_dropped,
+            });
+        }
+        if (deliver) {
             tbl.deliver(cfd, rs);
+            rx_expected +%= @intCast(seg.payload.len);
+            // 立刻搬走：socket 的 rx_cap 只有 256，而服务端的飞行是 256+256+3 这样
+            // 背靠背到达的；不在这里清空，第二段就会被 rxPush 丢掉一部分，记录流
+            // 静默截断（表现是"服务端发完了，客户端一条记录都没收到"）。
+            const drained = drainTlsInput();
+            feedTlsRecords();
+            // 同一段投递后就清空并重新announce，否则 rx_cap=256 的窗口在
+            // "满→空"循环里不会自己变大，对端会把整条证书记录卡在半路。
+            if (drained > 0 and socketWindow() > 0) sendAction(conn.windowUpdate());
+            const s = &tbl.socks[cfd];
+            if (s.rx_dropped > 0 and !rx_drop_logged) {
+                rx_drop_logged = true;
+                log.line("tcp: rx_dropped={d} (stream truncated!)", .{s.rx_dropped});
+            }
         }
     }
 
@@ -377,13 +468,23 @@ pub export fn main() noreturn {
     log.raw("ch23-tls-emac-lab | TLS 1.3 client over EMAC\n");
     bringup();
     rng.enable();
+    // ISS 与本地端口都必须每轮不同（RFC 6528）：固定 ISS + 固定 4 元组会让主机上
+    // 残留的旧连接（FIN-WAIT 等）把新 SYN 当成重复段，只回 ACK 不回 SYN-ACK，
+    // 而板侧只看到 SYN 重传。TRNG 已经在手，直接取。
+    var seed: [6]u8 = undefined;
+    rng.fill(&seed);
+    iss = (@as(u32, seed[0]) << 24) | (@as(u32, seed[1]) << 16) | (@as(u32, seed[2]) << 8) | seed[3];
+    local_port = 30000 + (@as(u16, seed[4]) | (@as(u16, seed[5] & 0x3f) << 8)) % 25000;
+    bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
     const reader = random.Reader{ .fillFn = boardFill, .secure = true };
-    tls_client = tls.Client.init(.{ .server_name = server_name, .trust_cert_der = null }, reader);
+    tls_client = tls.Client.init(.{ .server_name = server_name, .trust_cert_der = pinned_cert }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{
         host_ip[0], host_ip[1], host_ip[2], host_ip[3], host_port, cfd, iss, reader.cryptographicallySecure(),
     });
-    log.raw("ch23: trust=null (pinned-cert not configured: no identity check)\n");
+    log.line("ch23: trust=PIN ({d} B der, sha256 first4={x} {x} {x} {x})", .{
+        pinned_cert.len, cert.fingerprint(pinned_cert)[0], cert.fingerprint(pinned_cert)[1], cert.fingerprint(pinned_cert)[2], cert.fingerprint(pinned_cert)[3],
+    });
     sendArpRequest();
 
     var frame: [1600]u8 = undefined;
@@ -396,7 +497,9 @@ pub export fn main() noreturn {
         if (host_mac != null and !tcp_started) {
             tcp_started = true;
             conn.mss = tcp.MSS_ETHERNET;
-            sendAction(conn.activeOpen(iss, now_us));
+            const syn = conn.activeOpen(iss, now_us);
+            log.line("dbg: out syn flags=0x{x:0>2} seq=0x{x:0>8} ack=0x{x:0>8}", .{ syn.flags.toByte(), syn.seq, syn.ack });
+            sendAction(syn);
             log.raw("tcp: SYN sent\n");
         }
 
@@ -420,10 +523,30 @@ pub export fn main() noreturn {
                 _ = tbl.socks[cfd].send(tmp[0..n]);
                 ch_sent = true;
                 log.line("tls: ClientHello {d} bytes queued", .{n});
+                dumpHex("CH", tmp[5..n]);
             }
             _ = fillWindow(now_us);
-            drainTlsInput();
+            const drained = drainTlsInput();
             feedTlsRecords();
+            // 读完就要重新announce：rx_cap=256 时窗口会在 0↔256 之间循环，
+            // `free > last_advertised` 在满窗时永远不成立（对端会一直等）。
+            const free = socketWindow();
+            if (drained > 0 and free > 0) {
+                sendAction(conn.windowUpdate());
+            }
+            if (tls_client.phase == .await_flight and !hs_logged) {
+                hs_logged = true;
+                const s = tls_client.server_hs_traffic;
+                const c = tls_client.client_hs_traffic;
+                const sh_secret = tls_client.shared;
+                const th = tls_client.hs_th;
+                const pubkey = tls_client.clientPublic();
+                log.line("tls: pub={x}{x}{x}{x} srvpub={x}{x}{x}{x}", .{ pubkey[0], pubkey[1], pubkey[2], pubkey[3], sh_secret[0], sh_secret[1], sh_secret[2], sh_secret[3] });
+                log.line("tls: hs_secret s={x}{x}{x}{x} c={x}{x}{x}{x} shared={x}{x}{x}{x} th={x}{x}{x}{x}", .{
+                    s[0], s[1], s[2], s[3], c[0], c[1], c[2], c[3],
+                    sh_secret[0], sh_secret[1], sh_secret[2], sh_secret[3], th[0], th[1], th[2], th[3],
+                });
+            }
 
             if (tls_client.phase == .ready_client_finished and !fin_sent) {
                 var tmp: [256]u8 = undefined;
@@ -463,6 +586,10 @@ pub export fn main() noreturn {
         if (hw.elapsedUs(start_us) > 60_000_000) {
             log.line("ch23: timeout tcp={s} tls={s} ch={} fin={} http={} rx_app={d}", .{
                 conn.state.name(), @tagName(tls_client.phase), ch_sent, fin_sent, http_sent, rx_app_len,
+            });
+            log.line("ch23: stats tls_records={d} tls_in_len={d} rx_dropped={d} rcv_nxt={d} window_adv={d}", .{
+                stats.tls_records, tls_in_len, tbl.socks[cfd].rx_dropped,
+                tbl.socks[cfd].rcv_nxt, last_window_advertised,
             });
             hw.halt();
         }

@@ -19,8 +19,6 @@
 //! **信任边界**：`Options.trust_cert_der` 为 null 时只做"证书自洽 + CertificateVerify
 //! 签名"（用对端证书里的公钥验），**不判断这张证书是否可信**（无根 CA、无域名匹配）。
 //! 这时 `certificate_trusted` 保持 false，日志/文档必须照此写。
-
-//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_client.zig` @ f4ca50b（逐字节一致）。
 const std = @import("std");
 const record = @import("tls_record.zig");
 const handshake = @import("tls_handshake.zig");
@@ -42,6 +40,8 @@ pub const Error = error{
     RecordAuthFailed,
     /// 对端发来 alert（`alert` 字段带 level/description）。
     ServerAlert,
+    /// ServerHello 解析失败（细节见 `last_parse_error`，可用 `@errorFromInt` 还原名字）。
+    BadServerHello,
     /// 配了 trust 证书，但对端出示的叶证书不是钉住的那张。
     CertificatePinMismatch,
     /// 配了 trust 证书但 CertificateVerify 验不过（签名或 scheme 不对）。
@@ -98,6 +98,9 @@ pub const Client = struct {
     leaf_fingerprint: [32]u8 = @splat(0),
 
     alert: ?Alert = null,
+    /// 最近一次 ServerHello 解析失败的原始错误码（板上没有 stderr，driver 用
+    /// `@errorFromInt` 还原成具体名字；这个字段就是在定位"压缩方法读错字节"时加的）。
+    last_parse_error: u16 = 0,
     /// 应用数据阶段最近一条记录的内容位置（内容留在调用方的 scratch 里）。
     last_payload_len: usize = 0,
     last_payload_type: u8 = 0,
@@ -162,7 +165,10 @@ pub const Client = struct {
 
         // 转录在 ServerHello **之后**取快照（CH..SH）。
         self.flight.transcript.add(sh_msg);
-        const sh = handshake.parseServerHello(sh_msg) catch return Error.UnexpectedState;
+        const sh = handshake.parseServerHello(sh_msg) catch |e| {
+            self.last_parse_error = @intFromError(e);
+            return Error.BadServerHello;
+        };
         self.shared = x25519.scalarmult(self.secret, sh.key_share) catch return Error.NoKeyShare;
 
         const th = self.level();
@@ -358,9 +364,8 @@ fn buildServerHello(buf: []u8, server_pub: [32]u8) []const u8 {
     buf[i] = 0x13;
     buf[i + 1] = 0x01;
     i += 2;
-    buf[i] = 1;
-    buf[i + 1] = 0;
-    i += 2;
+    buf[i] = 0; // legacy_compression_method（单字节，RFC 8446 §4.1.3）
+    i += 1;
     const exts_len_off = i;
     i += 2;
     const exts_start = i;

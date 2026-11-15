@@ -39,7 +39,10 @@ const netstub = @import("netstub.zig");
 pub const max_fds: usize = 8;
 /// 每条连接的接收缓冲。256 字节足够装两段 128 字节的 `netstub` 载荷，
 /// 也足够演示“部分读”。
-pub const rx_cap: usize = 256;
+// **本 lab 的偏离**：生产组件是 256；TLS 的一条 Certificate 记录 ~460 B，
+// 256 字节的接收缓冲会在记录中途卡住（已实测 have=105 total=461）。这里改成
+// 1024 只为把握手跑通，验证后再决定生产值（改生产要同步 ch22 的窗口证据）。
+pub const rx_cap: usize = 1024;
 /// 每条连接的发送缓冲。1 KiB 是本组件的背压演示尺寸：待发 3 KiB 时
 /// `send` 只接受 1024 字节并返回 1024，其余由调用方持有。
 pub const tx_cap: usize = 1024;

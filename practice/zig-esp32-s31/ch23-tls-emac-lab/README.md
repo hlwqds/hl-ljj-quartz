@@ -2,10 +2,35 @@
 
 > 所属章节：[[ch23-tls-http|第二十三章：TLS 与 HTTP]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
 
-> [!warning] 状态：**已编译 + 主机用例 220/220，未上板**（2026-11-15）
+> [!warning] 状态：**已上板，握手密钥与 openssl keylog 逐字节一致；证书飞行卡在接收路径**（2026-11-15）
 >
-> 板侧往返（`openssl s_server` + 真实握手 + HTTP GET）尚未跑。本 README 只描述
-> 已实现并验证的部分，不预填任何板侧日志。
+> 已达成（真实板 + 真实 `openssl s_server -tls1_3`）：
+>
+> - TCP 主动握手、ClientHello 经 `Socket.send` 上线、ServerHello 解析；
+> - 客户端算出的握手流量密钥与服务器 keylog **逐字节相同**：
+>
+> ```text
+> 板侧  tls: hs_secret s=b0889b1e c=239672ba shared=b53f9ee9 th=bd54fa4b
+> keylog SERVER_HANDSHAKE_TRAFFIC_SECRET b0889b1e…
+> keylog CLIENT_HANDSHAKE_TRAFFIC_SECRET 239672ba…
+> ```
+>
+> 已打通：加密飞行能解密（EE 45 B、Certificate 461 B 记录都过了 AEAD），说明
+> 密钥调度与记录保护在真实链路上都成立。
+>
+> **未完成**：Certificate 消息解析报 `BadCertificate`，随后 CV/Finished 级联失败。
+> 下一个定位点是把解密后的 Certificate 明文 hex 打出来，与主机的 `cert.der` 对拍。
+>
+> 已修的两个真 bug（都在这一轮板上暴露）：
+>
+> - 去重期望值不能用 `Socket.rcv_nxt`——它在压入与 `recv()` 交付两处都推进，drain
+>   之后期望翻倍，下一段被判乱序丢弃（实测 `want=1024 seq=512`）。改用驱动自持的
+>   `rx_expected`。
+> - 读完必须补发窗口更新（`rx_cap` 小的时候窗口在 0↔cap 之间循环，靠"变大"触发的
+>   条件永远不成立）。
+>
+> 证据：`logs/ch23-tls-board.log`（板侧）、`logs/ch23-tls-keylog.txt`（服务器端的
+> 同名密钥，来自 keylog 的 client_random `427d9ed2…` 那一轮）。
 
 ## 这一节 wires 什么
 
