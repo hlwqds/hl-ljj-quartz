@@ -180,62 +180,40 @@ TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），小帧继�
 现在 `action` 13.6 + `handle` 1.0 + `poll` 0.4 ≈ 15.0 ms，对 `elapsed` 的 ~23–26 ms 仍有
 ~10 ms 未归因；试过再加一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加会超过 `elapsed_us`
 （口径不闭合），所以撤掉了——宁可少一个数，也不留一个读不懂的数。
-下一刀是压**每字节**成本。宽度路线的前提已经实测定掉了：
+下一刀是压**每字节**成本。宽度路线的前提已经实测定掉了（一次性实验，代码已撤，结论留在这里）：
 
 ```text
-ch21: PROBE-START unaligned u32
 ch21: PROBE-DONE unaligned_u32=ok value=0xdeadbeef
 ```
 
-`*align(1) u32` 在偏移 2 上写读都正常 → **本核支持非对齐 32 位访存**，所以载荷在
-`tx_buf` 第 54 字节（2 mod 4）也可以按 4 字节处理，不需要改布局、也不需要退回 2 字节档
-（`../logs/ch21-cwnd-probe.log`）。
+`*align(1) u32` 在偏移 2 上写读正常 → **本核支持非对齐 32 位访存**，所以载荷在
+`tx_buf` 第 54 字节（2 mod 4）也可以按 4 字节处理，不必改布局、也不必退回 2 字节档
+（`../logs/ch21-cwnd-probe.log` 是那次实验的日志）。
 
-同一次还加了 `mcycle` 计时（自由运行、无 MMIO）：`total_cyc=2684830 → body_us=33560`
-对 `elapsed_us=33828`（99.2%），循环体的账终于闭合。body 内 `action` 13.58 ms（`asm` 12.58 +
-`tx` 0.74），`handle` 1.0 与 `poll` 0.19 在 body 之外——**body 内仍有 ~19 ms 不在
-`sendAction` 里**（`conn.tick` / `fillWindow` 的记账 / 各种检查），下一层要单独包 `fillWindow`。
+## 计时用 `mcycle`，不用 `hw.nowUs()`
 
-## 丢包恢复（R2.1b）：丢一个中间段
+热路径的分段计时已全部改成 `csrr mcycle`（CSR 读，不走 APB），因为 `hw.nowUs()` 要写
+`T0UPDATE` 再自旋等闩锁位——空闲时 0.85 µs/次，但理论上会被 DMA 的总线流量拖慢。
+换过去之后 **`asm_us`/`action_us` 与之前用 nowUs 的轮次几乎一致（12550/13394 ≈ 12580/13577）**
+→ “nowUs 在总线忙时变慢、污染了分项”这个假设**被证伪**；`elapsed_us` 里那部分差异来自
+主机负载，不是装置。
 
-注入点必须是**中间段**：起始 `cwnd` 只有 1 MSS，丢第一个数据段时后面没有段能产生
-重复 ACK，只会走 RTO。所以用计数器规则丢第 10 个数据段（`--packet 9`）：
+安静环境下连续两轮（`../logs/ch21-cwnd-mcyc.log`、`ch21-cwnd-mcyc2.log`）：
 
-```bash
-sudo iptables -I INPUT 1 -i enp0s31f6 -p tcp --sport 40000 --dport 9000 \
-  --tcp-flags PSH,ACK PSH,ACK -m statistic --mode nth --every 100 --packet 9 -j DROP
-# 跑完删除（参数必须一字不差）；先确认命中：iptables -vnL INPUT --line-numbers 的 pkts 应为 1
-```
+| 指标                   | 轮 A          | 轮 B          |
+| ---------------------- | ------------- | ------------- |
+| `elapsed_us`           | 21689         | **21200**     |
+| 板侧吞吐               | 3021623       | **3091320**   |
+| 主机                   | 13.40 ms      | 13.03 ms      |
+| `asm_us` / `action_us` | 12550 / 13394 | 12550 / 13394 |
+| `body_us`              | 21463         | 21047         |
 
-板侧反应（`../logs/ch21-cwnd-loss.log`）：
+**测量纪律**：之前那些 23–34 ms 的轮次是与 `gen-code-site.mjs` 并行跑出来的（生成器占满
+CPU），**已被污染**，不能当作回归。任何优化结论都要在安静环境下连跑两轮。
 
-```text
-ch21: dupack3   seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
-ch21: fast-retx seq=0x20265577 acked=13140 cwnd=11680(8MSS) ssthresh=7300 srtt=1835us inflight=11680
-ch21: complete  bytes=65536 elapsed_us=35884 throughput_Bps=1826329 cwnd=13140 ssthresh=7300 srtt=2814us samples=32 fast_retx=1 timeouts=0
-```
-
-对照 RFC 5681 §3.2：`ssthresh = max(FlightSize/2, 2·MSS) = 14600/2 = 7300`、
-`cwnd = ssthresh + 3·MSS = 11680`；补洞 ACK 到达后 `cwnd` 回落到 `ssthresh` 再增长
-（结束 13140）。`timeouts=0` 说明走的是快重传而不是超时恢复。主机侧 `mismatches=0`——
-重传补回同一串图案字节，没丢也没重复。
-
-零拷贝路径复测（当前源码）：`fast_retx=1`、`ssthresh`=7300、`cwnd`=11680、`mismatches=0`，
-且那轮洞出现时在途从 11680 涨到 14600（`../logs/ch21-cwnd-opt3-loss.log`）——重传段也走
-`tx_buf` 直接组帧，字节仍逐字节正确。
-
-日志：`../logs/ch21-cwnd-loss.log`（零拷贝之前的镜像，留作历史）、
-`../logs/ch21-cwnd-opt3-loss.log`（当前源码）。
-
-## 吞吐看哪一个数
-
-- **板侧 `throughput_Bps` 是权威口径**：从第一个数据字节发出，到最后一个 ACK 回来。
-- 主机侧 `bps` 只用来证明“收满 65536 字节且逐字节正确”；它的 `elapsed_ms` 里含
-  Python 逐字节校验循环（64K 次比较，十几毫秒），所以两边差 1.2~1.3 倍是正常的，
-  不是实现问题。
-- 板侧 **2.80 MB/s**（`elapsed 23433 µs`）仍低于 `cwnd/RTT`。差距来自每字节的 CPU：
-  数据帧现在走零拷贝，`asm_us` ≈ 280 µs/段（图案 + 校验和 + 三个头，已无整帧拷贝）
-  对一帧线上时间 12 µs，差 ~23×；此外 `handle_us` ≈ 150–210 µs/轮（收帧处理）与 ACK 批量节奏也计入。
+残差：21.2–21.7 ms 减去（`action` 13.4 + `handle` 0.9 + `poll` 0.3–0.6）仍有 **~6.6–7.1 ms
+未归因**；下一层在窗口内布 `mcycle` 检查点（首段发出 → 每次 `fillWindow` 前后 → `poll` 前后
+→ `handle` 前后），把残差切到具体区间。
 
 ## 三个会让人误判成“代码坏了”的环境坑
 

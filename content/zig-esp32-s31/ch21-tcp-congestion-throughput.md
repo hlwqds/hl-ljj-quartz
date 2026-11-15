@@ -1108,6 +1108,12 @@ ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fil
 所以下一步可以按 4 字节处理图案与校验和，而不必先改帧布局。同一次还引入 `mcycle`
 计时：`body_us` 33560 对 `elapsed_us` 33828（99.2%），循环体的账闭合。
 
+顺带把分段计时从 `hw.nowUs()` 换成 `csrr mcycle`（CSR 读，不走 APB）：换过去后
+`asm`/`action` 与用 nowUs 的轮次几乎一致（12550/13394 vs 12580/13577），**说明 nowUs
+并没有在总线忙时变慢**——真正让几轮数字从 21 ms 漂到 34 ms 的，是主机上同时跑着
+`gen-code-site`（生成器占满 CPU）。安静环境下连续两轮是 **21.7 / 21.2 ms、3.02 / 3.09 MB/s**
+（`logs/ch21-cwnd-mcyc{,2}.log`），残差 ~6.6–7.1 ms 仍未归因。
+
 **第 2 轮优化（零拷贝组帧，已验证）**：数据段直接组进 `emac.tx_buf`（ETH 14 + IPv4 20 +
 TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），两次整帧拷贝一起消失。
 `elapsed_us` 33684 → **23288（−30.9%）**、吞吐 **2814153 B/s**、主机 **4.73 MB/s**、

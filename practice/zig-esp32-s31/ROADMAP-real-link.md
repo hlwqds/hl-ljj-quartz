@@ -60,12 +60,16 @@ UART（改成只打一次后 **1012 µs**，`logs/ch21-cwnd-cost2.log`），所�
 - **对齐问题已答（2026-11-15）**：`*align(1) u32` 在本核上偏移 2 写读正常
   （`PROBE-DONE unaligned_u32=ok`，`logs/ch21-cwnd-probe.log`）→ **4 字节宽度可用**，
   不必改帧布局、也不必退回 2 字节档。下一步就直接把图案与校验和按 4 字节写/读。
-- **账已用 mcycle 闭合**：`total_cyc=2684830 → body_us=33560` vs `elapsed_us=33828`（99.2%）。
-  body 内 `action` 13.58（`asm` 12.58 + `tx` 0.74），`handle` 1.0、`poll` 0.19 在 body 之外；
-  **body 内 ~19 ms 仍不在 `sendAction` 里**（`conn.tick` / `fillWindow` 记账 / 检查），
-  下一层单独包 `fillWindow`。
-- 运行间波动大（elapsed 23.1–33.8 ms、吞吐 1.94–2.84 MB/s），单次差值 <30% 一律当噪声；
-  任何优化都要连跑两轮再下结论。
+- **计时尺已换成 `mcycle`**（CSR 读，不走 APB）：`asm`/`action` 与 nowUs 轮次一致
+  （12550/13394 vs 12580/13577）→ “nowUs 在总线忙时变慢”**被证伪**；
+  `hw.nowUs()` 只留给 TCP 的 RTO/2MSL 用。
+- **之前那批 23–34 ms 是污染的**：那几轮与 `gen-code-site.mjs` 并行跑（生成器占满 CPU）。
+  安静环境连跑两轮是 **21.7 / 21.2 ms、3.02 / 3.09 MB/s**（`logs/ch21-cwnd-mcyc{,2}.log`）。
+  纪律：计时测量期间不跑生成器；优化结论连跑两轮。
+- **残差 ~6.6–7.1 ms 仍未归因**（`action` 13.4 + `handle` 0.9 + `poll` 0.3–0.6 之外）。
+  下一层：窗口内 `mcycle` 检查点（首段发出 → `fillWindow` 前后 → `poll` 前后 → `handle` 前后），
+  把残差切到具体区间；若落在 `poll` 之后到 `handle` 之间，基本就是“板子在等某个事件”，
+  要往 EMAC 的 RX 描述符/中断语义上想。
 
 ## R2：传输与服务
 

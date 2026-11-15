@@ -56,27 +56,34 @@ var arp_logged = false;
 /// 只打一行（`complete`），不进热路径日志——理由同 trace 缓冲。
 const Stats = struct {
     sends: u32 = 0,
-    build_us: u64 = 0, // buildTestFrame：payload 拷贝进 tx_buf
-    tx_us: u64 = 0, // txFrame：踢 DMA + 等 OWN 位清零
-    poll_us: u64 = 0, // rxPollCopy 累计
+    build_cyc: u64 = 0, // buildTestFrame：payload 拷贝进 tx_buf
+    tx_cyc: u64 = 0, // txFrame：踢 DMA + 等 OWN 位清零
+    poll_cyc: u64 = 0, // rxPollCopy 累计
     poll_idle: u32 = 0, // rxPollCopy 返回 null 的次数（= 空转等 ACK）
-    fill_us: u64 = 0, // sender.fill：按 offset 现算图案（零拷贝路径已含在 asm_us 里）
-    cksum_us: u64 = 0, // checksum.fillTcp：伪首部 + 段校验和
-    action_us: u64 = 0, // 整个 sendAction（含组帧、校验和、TX）
-    asm_us: u64 = 0, // 零拷贝路径：在 tx_buf 里组帧（ETH+IP+TCP 头 + 图案 + 校验和）
-    handle_us: u64 = 0, // 整个 handleFrame（RX 校验 + 状态机 + 回包）
-    rx_verify_us: u64 = 0, // 其中：IPv4/TCP 解析 + 校验和验证
-    rx_state_us: u64 = 0, // 其中：conn.onSegment + snd.onAck + cwnd.onAck + record
+    fill_cyc: u64 = 0, // sender.fill：按 offset 现算图案（零拷贝路径已含在 asm_cyc 里）
+    cksum_cyc: u64 = 0, // checksum.fillTcp：伪首部 + 段校验和
+    action_cyc: u64 = 0, // 整个 sendAction（含组帧、校验和、TX）
+    asm_cyc: u64 = 0, // 零拷贝路径：在 tx_buf 里组帧（ETH+IP+TCP 头 + 图案 + 校验和）
+    handle_cyc: u64 = 0, // 整个 handleFrame（RX 校验 + 状态机 + 回包）
+    rx_verify_cyc: u64 = 0, // 其中：IPv4/TCP 解析 + 校验和验证
+    rx_state_cyc: u64 = 0, // 其中：conn.onSegment + snd.onAck + cwnd.onAck + record
     loops: u32 = 0,
     /// 主循环体的总周期数（mcycle 差值，自由运行、无 MMIO）——用来把 elapsed 的账闭合。
     cyc_total: u64 = 0,
 };
 
-/// 读 `mcycle` 低 32 位。80 MHz 下 53.7 s 才回绕，单次传输窗口远小于它。
-fn mcycleLo() u32 {
+/// 读 `mcycle` 低 32 位。CSR 读，**不走 APB 总线**——DMA 忙时也不会被拖慢，
+/// 所以计时用它，而不是 `hw.nowUs()`（后者要写 T0UPDATE 再自旋等闩锁位）。
+/// 80 MHz 下 53.7 s 才回绕，单次传输窗口远小于它。
+fn cycNow() u32 {
     return asm volatile ("csrr %[ret], mcycle"
         : [ret] "=r" (-> u32),
     );
+}
+
+/// 周期 → 微秒（本板 80 MHz）。
+fn cycToUs(c: u64) u64 {
+    return c / 80;
 }
 var stats: Stats = .{};
 var conn: tcp.Conn = .{};
@@ -89,20 +96,20 @@ var first_send_us: u64 = 0;
 var last_state: tcp.State = .closed;
 
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
-    const t0 = hw.nowUs();
+    const t0 = cycNow();
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
-    const t1 = hw.nowUs();
-    stats.build_us += t1 - t0;
+    const t1 = cycNow();
+    stats.build_cyc += t1 -% t0;
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
-    stats.tx_us += hw.nowUs() - t1;
+    stats.tx_cyc += cycNow() -% t1;
     stats.sends += 1;
 }
 
 /// 零拷贝路径：帧已经在 `emac.tx_buf` 里组好，只踢 DMA 并等 OWN。
 fn txInPlace(len: usize) void {
-    const t0 = hw.nowUs();
+    const t0 = cycNow();
     _ = emac.txFrame(len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
-    stats.tx_us += hw.nowUs() - t0;
+    stats.tx_cyc += cycNow() -% t0;
     stats.sends += 1;
 }
 
@@ -110,9 +117,9 @@ fn txInPlace(len: usize) void {
 /// 现算图案；重复段、快重传与 RTO 都走这里，所以“重传的字节”与首发逐字节相同。
 fn sendAction(a: tcp.Action) void {
     if (!a.send) return;
-    const w0 = hw.nowUs();
+    const w0 = cycNow();
     sendActionInner(a);
-    stats.action_us += hw.nowUs() - w0;
+    stats.action_cyc += cycNow() -% w0;
 }
 
 fn sendActionInner(a: tcp.Action) void {
@@ -131,7 +138,7 @@ fn sendActionInner(a: tcp.Action) void {
     // TCP 校验和、`ipv4.total_len`、以太网最小帧 60 字节、载荷按 offset 现算）。
     if (a.payload_len > 0 and data_started) {
         const offset: usize = @intCast(a.seq -% snd.first_seq);
-        const asm_t0 = hw.nowUs();
+        const asm_t0 = cycNow();
         const flen = data_frame.buildDataFrame(emac.tx_buf[0..], &snd, .{
             .src_mac = local_mac,
             .dst_mac = host_mac.?,
@@ -143,7 +150,7 @@ fn sendActionInner(a: tcp.Action) void {
             .total = snd.total,
             .ip_id = 0x2100,
         }) catch return;
-        stats.asm_us += hw.nowUs() - asm_t0;
+        stats.asm_cyc += cycNow() -% asm_t0;
         txInPlace(flen);
         return;
     }
@@ -152,9 +159,9 @@ fn sendActionInner(a: tcp.Action) void {
     var tseg: [tcp.MAX_HEADER + 1460]u8 = undefined;
     const hlen = tcp.encode(hdr, opts, "", &tseg) catch return;
     const total = hlen;
-    const c0 = hw.nowUs();
+    const c0 = cycNow();
     _ = checksum.fillTcp(board_ip, host_ip, tseg[0..total]);
-    stats.cksum_us += hw.nowUs() - c0;
+    stats.cksum_cyc += cycNow() -% c0;
     var pkt: [data_frame.ip_len + tcp.MAX_HEADER]u8 = undefined;
     var ih = ipv4.Header{ .total_len = @intCast(data_frame.ip_len + total), .id = 0x2100, .ttl = 64, .protocol = 6, .src = board_ip, .dst = host_ip };
     const ihl = ih.write(pkt[0..data_frame.ip_len]) catch return;
@@ -270,8 +277,8 @@ fn dumpTrace() void {
 
 fn handleTcp(l4: []const u8, now_us: u64) void {
     const seg = tcp.parse(l4) catch return;
-    const s0 = hw.nowUs();
-    defer stats.rx_state_us += hw.nowUs() - s0;
+    const s0 = cycNow();
+    defer stats.rx_state_cyc += cycNow() -% s0;
     if (seg.hdr.dst_port != local_port or seg.hdr.src_port != host_port) return;
 
     const prev_una = conn.snd_una;
@@ -310,9 +317,9 @@ fn handleIpv4(src_mac: [6]u8, payload: []const u8, now_us: u64) void {
     const l4 = h.payload(payload) catch return;
     switch (h.protocol) {
         6 => {
-            const v0 = hw.nowUs();
+            const v0 = cycNow();
             const ok = checksum.verifyTcp(h.src, h.dst, l4);
-            stats.rx_verify_us += hw.nowUs() - v0;
+            stats.rx_verify_cyc += cycNow() -% v0;
             if (!ok) {
                 log.line("tcp: bad checksum from {d}.{d}.{d}.{d}", .{ h.src[0], h.src[1], h.src[2], h.src[3] });
                 return;
@@ -336,9 +343,9 @@ fn handleIpv4(src_mac: [6]u8, payload: []const u8, now_us: u64) void {
 }
 
 fn handleFrame(frame: []const u8, now_us: u64) void {
-    const w0 = hw.nowUs();
+    const w0 = cycNow();
     handleFrameInner(frame, now_us);
-    stats.handle_us += hw.nowUs() - w0;
+    stats.handle_cyc += cycNow() -% w0;
 }
 
 fn handleFrameInner(frame: []const u8, now_us: u64) void {
@@ -421,7 +428,7 @@ pub export fn main() noreturn {
     var frame: [1600]u8 = undefined;
     const start_us = hw.nowUs();
     while (true) {
-        const cyc0 = mcycleLo();
+        const cyc0 = cycNow();
         const now_us = hw.nowUs();
 
         if (host_mac != null and !syn_sent) {
@@ -451,27 +458,6 @@ pub export fn main() noreturn {
             cwnd.mss = @as(u32, conn.mss);
             // 计时起点在 `fillWindow` 里打（第一段真正发出那一刻）：
             // 这一行 UART 有 ~110 B ≈ 9.6 ms，落在窗口里会把吞吐算小 30%。
-            // 探针：非对齐 32 位访存在本核上是否可用（决定 4 字节宽度那条路能不能走）。
-            // 载荷在 tx_buf 的第 54 字节，天生 2-mod-4；若这里 trap，串口会先打 PROBE-START。
-            log.raw("ch21: PROBE-START unaligned u32\n");
-            var probe_buf: [8]u8 align(4) = .{ 0, 1, 2, 3, 4, 5, 6, 7 };
-            const p_unaligned: *align(1) u32 = @ptrCast(probe_buf[2..6].ptr);
-            p_unaligned.* = 0xDEAD_BEEF;
-            const back = p_unaligned.*;
-            log.line("ch21: PROBE-DONE unaligned_u32={s} value=0x{x:0>8} bytes={d},{d}", .{
-                if (back == 0xDEAD_BEEF) "ok" else "MISMATCH",
-                back,
-                probe_buf[2],
-                probe_buf[3],
-            });
-
-            // 校准 hw.nowUs() 自身单价：所有分段计时都靠它，先知道“尺子”多贵。
-            // 200 次取平均（每次调用 = 写 update 寄存器 + 等 bit 清零 + 两次读）。
-            const cal_t0 = hw.nowUs();
-            var cal_i: u32 = 0;
-            while (cal_i < 200) : (cal_i += 1) _ = hw.nowUs();
-            const nowus_ns: u64 = (hw.nowUs() - cal_t0) * 1000 / 200;
-            log.line("ch21: nowus_cal us={d} ns_per_call={d}", .{ (hw.nowUs() - cal_t0) / 200, nowus_ns });
             log.line("ch21: data start seq=0x{x:0>8} total={d} mss={d} snd_wnd={d} cap={d}", .{
                 conn.snd_nxt, total_bytes, conn.mss, conn.snd_wnd, cwnd.inFlightLimit(rwnd()),
             });
@@ -495,9 +481,13 @@ pub export fn main() noreturn {
                     cwnd.timeouts,
                 });
                 log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} asm_us={d} action_us={d} handle_us={d} rx_verify_us={d} rx_state_us={d}", .{
-                    stats.sends,        stats.loops,     stats.build_us,     stats.tx_us,       stats.poll_us,
-                    stats.poll_idle,    stats.fill_us,   stats.cksum_us,     stats.asm_us,      stats.action_us,
-                    stats.handle_us,    stats.rx_verify_us, stats.rx_state_us,
+                    stats.sends,     stats.loops,           cycToUs(stats.build_cyc), cycToUs(stats.tx_cyc),
+                    cycToUs(stats.poll_cyc), stats.poll_idle, cycToUs(stats.fill_cyc), cycToUs(stats.cksum_cyc),
+                    cycToUs(stats.asm_cyc),  cycToUs(stats.action_cyc), cycToUs(stats.handle_cyc),
+                    cycToUs(stats.rx_verify_cyc), cycToUs(stats.rx_state_cyc),
+                });
+                log.line("ch21: cyc total_cyc={d} body_us={d}", .{
+                    stats.cyc_total, cycToUs(stats.cyc_total),
                 });
                 log.line("ch21: cyc total_cyc={d} body_us={d}", .{
                     stats.cyc_total, stats.cyc_total / 80,
@@ -523,17 +513,17 @@ pub export fn main() noreturn {
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
         stats.loops += 1;
-        stats.cyc_total += mcycleLo() -% cyc0;
+        stats.cyc_total += cycNow() -% cyc0;
         // 注：曾试过在这里再包一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加后
         // 超过 `elapsed_us`（`now_us` 取自循环顶、`elapsed` 取自首段发出），口径不闭合，
         // 所以撤掉——宁可少一个数，也不留一个读不懂的数。
-        const p0 = hw.nowUs();
+        const p0 = cycNow();
         const r = emac.rxPollCopy(200, &frame) catch |e| {
-            stats.poll_us += hw.nowUs() - p0;
+            stats.poll_cyc += cycNow() -% p0;
             if (e == error.RxError) log.line("rx: error des0=0x{x:0>8}", .{emac.last_rx_err_des0});
             continue;
         };
-        stats.poll_us += hw.nowUs() - p0;
+        stats.poll_cyc += cycNow() -% p0;
         if (r) |len| {
             if (len <= frame.len) handleFrame(frame[0..len], now_us);
         } else stats.poll_idle += 1;
