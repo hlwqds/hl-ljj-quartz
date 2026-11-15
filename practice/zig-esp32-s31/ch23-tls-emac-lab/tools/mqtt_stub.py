@@ -40,7 +40,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None, dup_qos2: bool = False, drop_first_puback: bool = False) -> None:
     if retained is None:
         retained = {}
     if state is None:
@@ -108,6 +108,7 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                 s.sendall(b"\x30" + bytes([2 + len(topic) + len(payload)]) + struct.pack(">H", len(topic)) + topic + payload)
                 print("mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'", flush=True)
             elif ptype == 3:  # PUBLISH
+                pflags = hdr
                 qos = (hdr >> 1) & 0x3
                 tlen = struct.unpack(">H", body[0:2])[0]
                 topic = body[2:2 + tlen].decode(errors="replace")
@@ -117,7 +118,11 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                     continue
                 packet_id = struct.unpack(">H", body[2 + tlen:4 + tlen])[0]
                 payload = body[4 + tlen:]
-                print(f"mqtt-stub: PUBLISH qos{qos} id={packet_id} topic={topic!r} payload={payload!r}", flush=True)
+                dup = bool(pflags & 0x08)
+                print(f"mqtt-stub: PUBLISH qos{qos} id={packet_id} dup={int(dup)} topic={topic!r} payload={payload!r}", flush=True)
+                if drop_first_puback and qos == 1 and not dup:
+                    print("mqtt-stub: PUBACK suppressed (waiting for the retransmission)", flush=True)
+                    continue
                 if qos == 2:
                     s.sendall(b"\x50\x02" + struct.pack(">H", packet_id))  # PUBREC
                     print(f"mqtt-stub: PUBREC id={packet_id} sent", flush=True)
@@ -164,6 +169,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8883)
     ap.add_argument("--accepts", type=int, default=1, help="how many connections to serve (reconnect test uses 2)")
     ap.add_argument("--dup-qos2", action="store_true", help="send the same QoS2 publish twice (dedupe test)")
+    ap.add_argument("--drop-first-puback", action="store_true", help="ignore the first QoS1 PUBLISH, ack the retransmission")
     ap.add_argument("--drop-pingresp-on", type=int, nargs="*", default=[],
                     help="1-based session indexes that never answer PINGREQ (keepalive-timeout test)")
     args = ap.parse_args()
@@ -183,7 +189,7 @@ def main() -> int:
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state, dup_qos2=args.dup_qos2, drop_first_puback=args.drop_first_puback)
     return 0
 
 

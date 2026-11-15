@@ -519,15 +519,31 @@ ch23: session.zig exchange complete, halting
 
 **三条只有生产客户端才有的证据**（lab 手写路径没有）：
 
-| 证据          | 怎么跑                                                                                                     | 日志                                   |
-| ------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| inflight 窗口 | 单会话即可：`PUBLISH qos1 id=2 (inflight=1)` → `PUBACK id=2 (inflight=0)`                                  | `ch23-mqtt-sessionlib.log`             |
-| **QoS2 去重** | 桩 `--dup-qos2` 用**同一个 packet id** 发两遍：第一遍 `dup=false`，第二遍 `dup=true`，收工行 `qos2_dups=1` | `ch23-mqtt-sessionlib-dup{,-stub}.log` |
-| 会话恢复      | `-Dsessions=2` + 桩 `--accepts 2`：第二轮 `session_present=true`，并补投 `queued-while-offline`            | `ch23-mqtt-sessionlib.log`             |
+| 证据           | 怎么跑                                                                                                     | 日志                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| inflight 窗口  | 单会话即可：`PUBLISH qos1 id=2 (inflight=1)` → `PUBACK id=2 (inflight=0)`                                  | `ch23-mqtt-sessionlib.log`                 |
+| **QoS2 去重**  | 桩 `--dup-qos2` 用**同一个 packet id** 发两遍：第一遍 `dup=false`，第二遍 `dup=true`，收工行 `qos2_dups=1` | `ch23-mqtt-sessionlib-dup{,-stub}.log`     |
+| 会话恢复       | `-Dsessions=2` + 桩 `--accepts 2`：第二轮 `session_present=true`，并补投 `queued-while-offline`            | `ch23-mqtt-sessionlib.log`                 |
+| **重传与 DUP** | 桩 `--drop-first-puback`：第一次 QoS1 PUBLISH 不回 PUBACK，5 s 后会话自己重传                              | `ch23-mqtt-sessionlib-retrans{,-stub}.log` |
 
 去重那条尤其说明问题：去重表在 `Session` 内部，**每次重连都会重建**，所以跨连接的
 "重复"不会被抑制（第二轮那条 `retained-qos2` 仍是 `dup=false`）——这是协议上正确的
 语义（会话内的去重），也让"去重已验证"这个说法有了明确边界。
+
+重传那轮的双方证据：
+
+```text
+# 桩侧
+PUBLISH qos1 id=2 dup=0 topic='s31/status' payload=b'online'
+PUBACK suppressed (waiting for the retransmission)
+PUBLISH qos1 id=2 dup=1 topic='s31/status' payload=b'online'   ← 会话自己重传，DUP 位置位
+PUBACK id=2 sent
+# 板侧
+ch23: session.zig session 1 complete inflight=0 retransmits=1 qos2_dups=0 pingreq=1
+```
+
+判据是**双向**的：板侧计数器 `retransmits=1` 是自报，桩侧 `dup=1` 是报文事实——两者
+同时成立才说明"5 s 没等到 PUBACK 就重发同一个 packet id 并置 DUP"。
 
 **已知限制**：`onPacket` 要求"一次喂恰好一个完整报文"，而这里一条 TLS record 正好是
 一个 MQTT 包（桩的行为）。换真 broker 时会遇到"一 record 多包/一包跨 record"，
