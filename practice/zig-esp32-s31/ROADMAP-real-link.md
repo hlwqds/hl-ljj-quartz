@@ -276,13 +276,12 @@ socket 永远进不了 `established`，而现象像“握手没收到”——�
 
 ### R2.3 已开工（2026-11-15）：先定熵源，再写首包
 
-| 段    | 内容                                                                                                             | 状态                                                                                                                                                                             |
-| ----- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R2.3a | 熵源接缝 `random.Reader`（tagged union）+ 测试用 `Deterministic`（SplitMix64，明示非密码学安全）                 | ✅ 固件 `4f6f1ee`                                                                                                                                                                |
-| R2.3a | ClientHello 编码（记录/握手/扩展三层长度、SNI、supported_versions、key_share、RFC 8446 §5.1 的 0x0301 记录版本） | ✅ 同上，net-tls-http 32 → 39                                                                                                                                                    |
-| R2.3b | **硬件熵源** LP TRNG                                                                                             | ✅ 板级 `rng.zig`：地址/序列取自本机 IDF（`DR_REG_TRNG_BASE=0x20814000`、数据 `+0x48`、`LP_PERICLKRST.rng_ctrl@0x2071003c`）；板上冒烟 `rng: distinct=1`（`logs/rng-smoke.log`） |
-| R2.3c | 握手驱动（消费 ServerHello…Finished、密钥调度切换、应用数据）                                                    | 进行中：`Transcript` + `parseServerHello` 已进生产组件（固件 `02d7ad0`，net-tls-http 38 → 42）；余下是记录层收发与 Finished 校验                                                 |
-| R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                                                            | 待做                                                                                                                                                                             |
+| 段    | 内容                                                                   | 状态                                                                                                                                                                                      |
+| ----- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2.3a | 熵源接缝 `random.Reader`（函数指针 + `secure` 标志）+ ClientHello 编码 | ✅ 固件 `4f6f1ee`（接缝改为只留接口，确定性流移进测试）、`02d7ad0`；net-tls-http 44 项                                                                                                    |
+| R2.3b | **硬件熵源** LP TRNG                                                   | ✅ 板级 `rng.zig`：地址/序列取自本机 IDF（`DR_REG_TRNG_BASE=0x20814000`、数据 `+0x48`、`LP_PERICLKRST.rng_ctrl@0x2071003c`）；板上冒烟 `rng: distinct=1`（`logs/rng-smoke.log`）          |
+| R2.3c | 握手驱动（消费 ServerHello…Finished、密钥调度切换、应用数据）          | 部分完成：`Transcript` + `parseServerHello`（硬校验套件/版本/key_share，固件 `02d7ad0` + `38bf58b`）；余下：EncryptedExtensions/Certificate/CertificateVerify/Finished 的消费与记录层切换 |
+| R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                  | 待做                                                                                                                                                                                      |
 
 **证据边界（必须写进任何 R2.3 的结论里）**：随机数来自板级 TRNG（`secure = true`）时，
 那轮 TLS 的随机性才算真实；只要来源是测试流（`secure = false`），结论只能到
