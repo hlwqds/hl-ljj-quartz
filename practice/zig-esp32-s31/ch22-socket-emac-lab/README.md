@@ -126,6 +126,27 @@ received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 
 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，说明重传载荷来自 `tx_buf`
 而不是可再生图案。**快重传路径仍未被验证**。这是 lab 侧模拟的丢包，**不是**网络丢包。
 
+## 熵源冒烟：LP TRNG（TLS 的前置）
+
+R2.3 要真实熵，所以先确认 TRNG 出数。地址与序列**照抄本机 IDF**
+（`/home/huanglin/esp/esp-idf`，路径可由 `idf-bootstrap/build/CMakeCache.txt` 的 `IDF_PATH` 找回）：
+`DR_REG_TRNG_BASE=0x20814000`、数据寄存器 `+0x48`、`conf` 的 bit31/bit30（采样/noise CRC）、
+`date` 的 bit28（模块时钟）、`LP_PERICLKRST` 的 `rng_ctrl`（`0x20710_03c`）bit30/bit31；
+读取节奏按 `esp_hw_support/hw_random.c`（XOR 累积 + 每次读之间等 APB 周期）。
+
+```bash
+zig build ... -Drng-smoke=true     # 开机读两次 32 B、打印十六进制并 halt
+```
+
+```text
+# logs/rng-smoke.log
+rng: a=a964b65e6e01ac13293ed1eba307085a4b4c5550558f216b619456eba976f7cf
+rng: b=20da69809bd99758714c21ad830e605167b6fb55ceaca64485aa1eb67ec91bd6
+rng: distinct=1
+```
+
+这是**冒烟**（两次样本不同），不是统计检验；`distinct=1` 只排除“读回固定值/全零”这类接错线的错误。
+
 ## 主机侧判据
 
 ```bash

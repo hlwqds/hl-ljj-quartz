@@ -28,10 +28,14 @@ pub fn build(b: *std.Build) void {
     // 主机的 dup-ACK 或 RTO 会触发重发，而重发的字节来自 socket 的 tx_buf
     // （`drainTx` 只在 ACK 之后调，所以数据还在）。
     const drop_tx = b.option(usize, "drop-tx", "pretend the Nth data segment was lost on the wire (0 = off)") orelse 0;
+    // 熵源冒烟：开机读两次 32 字节，打印十六进制并 halt。用来在板上确认
+    // LP TRNG 的使能/读取序列（0x20814000）真的出数，而不是等 TLS 握手时才暴露。
+    const rng_smoke = b.option(bool, "rng-smoke", "read two 32-byte TRNG blocks and halt") orelse false;
 
     const options = b.addOptions();
     options.addOption(bool, "skip_mdio", skip_mdio);
     options.addOption(usize, "drop_tx", drop_tx);
+    options.addOption(bool, "rng_smoke", rng_smoke);
 
     const app = b.addExecutable(.{
         .name = "app",

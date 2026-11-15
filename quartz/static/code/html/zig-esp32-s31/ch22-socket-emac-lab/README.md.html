@@ -126,6 +126,27 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">是这次丢弃的代价而不是数据面变慢；主机</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**仍旧逐字节全对**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，说明重传载荷来自 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tx_buf`</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">而不是可再生图案。</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**快重传路径仍未被验证**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。这是 lab 侧模拟的丢包，</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**不是**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">网络丢包。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 熵源冒烟：LP TRNG（TLS 的前置）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">R2.3 要真实熵，所以先确认 TRNG 出数。地址与序列</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**照抄本机 IDF**</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`/home/huanglin/esp/esp-idf`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，路径可由 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`idf-bootstrap/build/CMakeCache.txt`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`IDF_PATH`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 找回）：</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`DR_REG_TRNG_BASE=0x20814000`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、数据寄存器 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`+0x48`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`conf`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 bit31/bit30（采样/noise CRC）、</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`date`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 bit28（模块时钟）、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`LP_PERICLKRST`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`rng_ctrl`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`0x20710_03c`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）bit30/bit31；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">读取节奏按 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`esp_hw_support/hw_random.c`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（XOR 累积 + 每次读之间等 APB 周期）。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">zig</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> build</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ...</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -Drng-smoke=true</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">     # 开机读两次 32 B、打印十六进制并 halt</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># logs/rng-smoke.log</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">rng: a=a964b65e6e01ac13293ed1eba307085a4b4c5550558f216b619456eba976f7cf</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">rng: b=20da69809bd99758714c21ad830e605167b6fb55ceaca64485aa1eb67ec91bd6</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">rng: distinct=1</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">这是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**冒烟**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（两次样本不同），不是统计检验；</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`distinct=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 只排除“读回固定值/全零”这类接错线的错误。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 主机侧判据</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>

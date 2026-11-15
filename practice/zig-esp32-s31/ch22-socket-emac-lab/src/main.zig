@@ -39,6 +39,7 @@ const build_options = @import("build_options");
 const netstub = @import("netstub.zig");
 const wire = @import("wire.zig");
 const socket = @import("socket.zig");
+const rng = @import("rng.zig");
 
 const local_mac: [6]u8 = .{ 0x02, 0x00, 0x00, 0x00, 0x22, 0x01 };
 const board_ip: [4]u8 = .{ 10, 42, 0, 240 };
@@ -474,8 +475,25 @@ fn bringup() void {
     hw.delayUs(1_000_000);
 }
 
+fn rngSmoke() noreturn {
+    rng.enable();
+    var a: [32]u8 = undefined;
+    var b: [32]u8 = undefined;
+    rng.fill(&a);
+    rng.fill(&b);
+    var ha: [64]u8 = undefined;
+    var hb: [64]u8 = undefined;
+    for (a, 0..) |v, i| _ = std.fmt.bufPrint(ha[i * 2 ..][0..2], "{x:0>2}", .{v}) catch {};
+    for (b, 0..) |v, i| _ = std.fmt.bufPrint(hb[i * 2 ..][0..2], "{x:0>2}", .{v}) catch {};
+    log.line("rng: a={s}", .{ha});
+    log.line("rng: b={s}", .{hb});
+    log.line("rng: distinct={d}", .{@intFromBool(!std.mem.eql(u8, &a, &b))});
+    hw.halt();
+}
+
 pub export fn main() noreturn {
     log.raw("ch22-socket-emac-lab | form B (socket layer on a real EMAC link)\n");
+    if (build_options.rng_smoke) rngSmoke();
     bringup();
     lfd = tbl.listen();
     if (lfd < 0) trap.panic("no fd for listen", .{});
