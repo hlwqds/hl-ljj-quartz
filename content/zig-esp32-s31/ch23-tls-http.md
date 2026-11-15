@@ -1633,7 +1633,20 @@ I (179) boot: Loaded app from partition at offset 0x10000
 `ota_0` 里的半截镜像没有被任何条目指向，永远不会被选中。这条性质来自**顺序**——
 先写镜像、回读校验，最后才写 otadata。证据：`logs/ch23-ota-powerloss.log`。
 
-**边界**：镜像签名与 secure boot、`ota_1` 的 A/B 轮换仍未做；
+**A/B 轮换（2026-11-16 上板）**：分区表加 `ota_1`（`0x310000`）、`otadata` 移到
+`0x490000`；每次升级写**非活动槽**、`seq` 递增、新条目写进**另一个扇区**，于是上一条好
+记录始终保留。两次连续升级后两个扇区都在：
+
+```text
+sector0: seq=2 state=VALID(2)      ← 上一版（ota_1）
+sector1: seq=3 state=VALID(2)      ← 当前（ota_0）
+```
+
+把当前槽的条目改成 `PENDING_VERIFY` 再复位，bootloader 判 `ABORTED` 并启动**另一个槽**
+（`Loaded app from partition at offset 0x310000`），不是 factory——这才是 A/B 的意义。
+证据：`logs/ch23-ota-ab-{1,2,fallback}.log`。
+
+**边界**：镜像签名与 secure boot、防降级（anti-rollback）仍未做；
 镜像体是未签名的本工程 `app.bin`。
 
 ### 23.11.6 可信时钟：两阶段取时 → 运行期 epoch 验有效期（2026-11-15）

@@ -57,9 +57,13 @@ const img_new: u32 = 0;
 const img_pending: u32 = 1;
 const img_valid: u32 = 2;
 
-/// 目标是不是 `ota_0`（可启动槽）。是的话收工前还要写 otadata 再复位。
+/// 目标是不是 OTA 槽。是的话收工前还要写 otadata 再复位。
 var bootable = false;
 var otadata_off: u32 = 0;
+/// A/B：当前活动槽（0/1，未选过时为 0）与下一条 otadata 的 seq。
+var active_seq: u32 = 0;
+var active_sector: u32 = 0;
+var next_seq: u32 = 1;
 
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn software_reset() void;
@@ -84,10 +88,30 @@ pub fn begin() Error!void {
     bootable = false;
     otadata_off = 0;
 
-    // 有 ota_0 + otadata 就写**可启动槽**（本次升级）；否则退回表外 scratch
-    // （只证明下载/落盘/回读，不参与启动）。
-    if (partition.find("ota_0")) |slot| {
-        if (partition.find("otadata")) |od| {
+    // A/B：写**当前没在用的那个槽**，校验通过后再把 otadata 指过去。
+    // 槽位 = (ota_seq - 1) % ota_app_count；这里只有 ota_0/ota_1 两个 OTA 槽。
+    if (partition.find("otadata")) |od| {
+        const a = partition.find("ota_0");
+        const b = partition.find("ota_1");
+        if (a != null and b != null) {
+            otadata_off = od.offset;
+            const active_slot = readActiveSlot();
+            const target = if (active_slot == 0) b.? else a.?;
+            const target_index: u32 = if (active_slot == 0) 1 else 0;
+            base = target.offset;
+            capacity = target.size;
+            next_seq = if (active_seq == 0) 1 else active_seq + 1;
+            // 新 seq 必须映射到目标槽：(seq-1) % 2 == target_index
+            while ((next_seq - 1) % 2 != target_index) next_seq += 1;
+            bootable = true;
+            active = true;
+            resetBuffers();
+            log.line("ota: A/B active=ota_{d} -> target=ota_{d} base=0x{x} size={d} next_seq={d}", .{
+                active_slot, target_index, base, capacity, next_seq,
+            });
+            return;
+        }
+        if (a) |slot| {
             base = slot.offset;
             capacity = slot.size;
             otadata_off = od.offset;
@@ -234,6 +258,33 @@ fn flushSector(pad: bool) Error!void {
 ///   2. `ota_state` 由写入方写 `NEW`(0)：bootloader 首启改成 `PENDING_VERIFY`(1)，
 ///      应用确认后写 `VALID`(2)；没确认就复位则被判 `ABORTED`(4) 并退回 factory；
 ///   3. 槽位 = `(ota_seq - 1) % ota_app_count`，所以 seq=1 → ota_0。
+/// 读 otadata，返回当前活动槽（0 或 1）以及它的 seq。两个条目都无效时视为 0/0。
+fn readActiveSlot() u32 {
+    var best_seq: u32 = 0;
+    var best_slot: u32 = 0;
+    var best_sector: u32 = 0;
+    var slot: u32 = 0;
+    while (slot < 2) : (slot += 1) {
+        var back: [8]u32 align(4) = undefined;
+        flash.read(otadata_off + slot * flash.sector_size, &back) catch continue;
+        const raw = std.mem.asBytes(&back);
+        const seq = std.mem.readInt(u32, raw[0..4], .little);
+        const state = std.mem.readInt(u32, raw[24..28], .little);
+        const crc = std.mem.readInt(u32, raw[28..32], .little);
+        if (seq == 0xFFFFFFFF) continue;
+        if (state == 3 or state == 4) continue; // INVALID / ABORTED
+        if (esp_rom_crc32_le(0xFFFFFFFF, raw[0..4].ptr, 4) != crc) continue;
+        if (seq > best_seq) {
+            best_seq = seq;
+            best_slot = (seq - 1) % 2;
+            best_sector = slot;
+        }
+    }
+    active_seq = best_seq;
+    active_sector = best_sector;
+    return best_slot;
+}
+
 fn stateName(state: u32) []const u8 {
     return switch (state) {
         img_new => "NEW",
@@ -252,14 +303,18 @@ fn writeOtaData(seq: u32, state: u32) Error!void {
     const crc = esp_rom_crc32_le(0xFFFFFFFF, entry[0..4].ptr, 4);
     std.mem.writeInt(u32, entry[28..32], crc, .little);
 
-    try flash.eraseSector(otadata_off);
-    try flash.write(otadata_off, std.mem.bytesAsSlice(u32, entry[0..]));
+    // 写**另一个**扇区：当前活动条目必须保留，否则 A/B 的意义（回滚目标、断电窗口）
+    // 就没了。第一次升级时 active_sector 为 0，于是写 sector 1。
+    const target_sector = if (active_seq == 0) 0 else active_sector ^ 1;
+    const target_off = otadata_off + target_sector * flash.sector_size;
+    try flash.eraseSector(target_off);
+    try flash.write(target_off, std.mem.bytesAsSlice(u32, entry[0..]));
 
     var back: [8]u32 align(4) = undefined;
-    try flash.read(otadata_off, &back);
+    try flash.read(target_off, &back);
     const same = std.mem.eql(u8, std.mem.asBytes(&back), entry[0..]);
-    log.line("ota: otadata seq={d} state={s}({d}) crc=0x{x:0>8} readback={}", .{
-        seq, stateName(state), state, crc, same,
+    log.line("ota: otadata seq={d} -> ota_{d} sector={d} state={s}({d}) crc=0x{x:0>8} readback={}", .{
+        seq, (seq - 1) % 2, target_sector, stateName(state), state, crc, same,
     });
     if (!same) return Error.VerifyFailed;
 }
@@ -349,7 +404,7 @@ fn finish() Error!Result {
     log.line("ota: sha256 stream={s}", .{stream_hex});
     log.line("ota: sha256 readback={s} match={}", .{ read_hex, match });
     active = false;
-    if (match and bootable) try writeOtaData(1, img_new);
+    if (match and bootable) try writeOtaData(next_seq, img_new);
     return .{
         .expected = expected,
         .received = received,

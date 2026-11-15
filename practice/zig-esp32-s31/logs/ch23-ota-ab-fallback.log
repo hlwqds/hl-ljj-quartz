@@ -1,0 +1,14 @@
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2500ms bmsr=0x796d ssr=0xbc40
+ota: no pending entry to confirm (sector0 seq=2 state=VALID(2))
+ch23: connect 10.42.0.1:4433 fd=0 iss=0x02601a57 rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0x02601a57 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+tcp: retransmit seq=0x02601a57 len=0
+tcp: retransmit seq=0x02601a57 len=0
+tcp: retransmit seq=0x02601a57 len=0

@@ -1,13 +1,11 @@
 # ch23 的 OTA 实验分区表（由 gen_esp32part.py 生成 partition-table.bin）。
 #
-# 与 single-app-large 的区别：多出 ota_0 与 otadata，bootloader 才能按 otadata
-# 选择从 ota_0 启动。factory 保持在 0x10000（tools/flash.sh 的应用行依赖它）。
-#
-# 注意：otadata 必须是 0x2000 对齐、两个扇区；ota_0 的 offset 留空由生成器
-# 自动排到 factory 之后。
+# 2026-11-16：加 ota_1，做 A/B 轮换。factory 保持在 0x10000（tools/flash.sh 的
+# 应用行依赖它）。otadata 必须 4 KiB 对齐、两个扇区。
 # name,     type, subtype,  offset,   size
 nvs,        data, nvs,      0x9000,   0x6000
 phy_init,   data, phy,      0xf000,   0x1000
 factory,    app,  factory,  0x10000,  0x180000
 ota_0,      app,  ota_0,    ,         0x180000
+ota_1,      app,  ota_1,    ,         0x180000
 otadata,    data, ota,      ,         0x2000

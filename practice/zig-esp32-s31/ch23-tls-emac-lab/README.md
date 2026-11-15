@@ -233,7 +233,7 @@ otadata 条目（IDF `esp_ota_select_entry_t`，32 B）三个容易**静默失�
 | ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | CRC 覆盖范围 | 只覆盖 `ota_seq` 4 字节，初值 `0xFFFFFFFF`                                             | 覆盖整条会被判 CRC 错 → 条目忽略 → 退回 factory                                                               |
 | `ota_state`  | `NEW`(0) / `PENDING_VERIFY`(1) / `VALID`(2) / `ABORTED`(4)（`esp_flash_partitions.h`） | 写入方直接写 `VALID` 会跳过确认窗口；`INVALID`(3)/`ABORTED`(4) 会被直接判无效，未知值不被拒但永远进不了确认链 |
-| 槽位         | `(ota_seq - 1) % ota_app_count`，`seq=1` → `ota_0`                                     | `seq=2` 会指向空的 `ota_1` → 启动失败                                                                         |
+| 槽位         | `(ota_seq - 1) % ota_app_count`：`seq=1/3/5…` → `ota_0`，`seq=2/4/6…` → `ota_1`        | 算错槽位会写进正在运行的那一个；A/B 下还会把旧的好条目擦掉（见下文）                                          |
 
 ### 回滚闭环（bootloader 侧，`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`）
 
@@ -300,12 +300,60 @@ ota: no pending entry to confirm (sector0 seq=4294967295 state=OTHER(4294967295)
 这条性质来自顺序而不是运气：**先写镜像、回读校验，最后才写 otadata**。把 otadata 提前
 写，半截镜像就会被选中——这正是 IDF 要求"写非活动槽、最后翻 otadata"的原因。
 
-### 边界：镜像签名与 A/B 轮换仍未做
+### A/B 轮换：写非活动槽、保留上一条好记录（已上板）
+
+分区表加 `ota_1`（`0x310000/1.5 MiB`），`otadata` 移到 `0x490000`。`ota.zig` 读 otadata
+选出**当前活动槽**，然后写**另一个**槽，`seq` 递增、写进**另一个扇区**——上一条好记录
+必须留着，否则 A/B 就退化成单槽（断电窗口变大、回滚目标消失）。
+
+两次连续升级的实测（`logs/ch23-ota-ab-{1,2}.log`）：
+
+```text
+# 第 1 次：factory → ota_1
+ota: A/B active=ota_0 -> target=ota_1 base=0x310000 size=1572864 next_seq=2
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) crc=0x55f63774 readback=true
+I (197) boot: Loaded app from partition at offset 0x310000
+ota: boot confirmed seq=2 state=PENDING_VERIFY(1) -> VALID(2)
+
+# 第 2 次：ota_1 → ota_0
+ota: A/B active=ota_1 -> target=ota_0 base=0x190000 size=1572864 next_seq=3
+ota: otadata seq=3 -> ota_0 sector=1 state=NEW(0) crc=0xed4a5011 readback=true
+I (193) boot: Loaded app from partition at offset 0x190000
+ota: boot confirmed seq=3 state=PENDING_VERIFY(1) -> VALID(2)
+```
+
+复位后 esptool 读两个扇区，**两条记录都在**：
+
+```text
+sector0: seq=2 state=VALID(2) crc_ok=True slot=1   ← 上一版（ota_1），可回滚
+sector1: seq=3 state=VALID(2) crc_ok=True slot=0   ← 当前（ota_0）
+```
+
+**回退到另一个槽**（`logs/ch23-ota-ab-fallback.log`）——把 sector1 的条目改成
+`PENDING_VERIFY`（模拟"新固件启动后没确认"），复位后 bootloader 判 `ABORTED` 并选
+**另一个槽**，不是 factory：
+
+```text
+I (157) boot: Loaded app from partition at offset 0x310000        ← ota_1，不是 0x10000
+ota: no pending entry to confirm (sector0 seq=2 state=VALID(2))
+# esptool 读两个扇区：
+sector0: seq=2 state=VALID(2)      ← 上一版，仍在
+sector1: seq=3 state=ABORTED(4)    ← 被判废的那次
+```
+
+复现时注意：`write-flash` 结束会自动复位，bootloader 当场就把 `PENDING_VERIFY` 改成
+`ABORTED`，所以写完立刻读会看到 `state=4` 而不是 `1`——这是预期，不是写失败。
+
+写另一个扇区这一点是刻意做的：早期实现恒写 sector 0，第二次升级会先擦掉当前活动条目，
+断电窗口从"0"变成"整段擦写期"，回滚目标也从上一版退化为 factory。
+
+### 边界：镜像签名与 secure boot 仍未做
 
 现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata`（`NEW`）→ 复位后
 bootloader 标 `PENDING_VERIFY` 并从新槽启动 → 应用确认成 `VALID`；不确认则
-bootloader 标 `ABORTED` 并退回 factory；擦写中途掉电也不会改变启动槽（见上一节）。
-**没有**做：镜像签名与 secure boot、`ota_1` 的 A/B 轮换。
+bootloader 标 `ABORTED` 并**回退到另一个槽**（A/B 下实测落到 `0x310000`，不是 factory）；
+擦写中途掉电也不会改变启动槽。
+**没有**做：镜像签名与 secure boot（`CONFIG_SECURE_BOOT`）、防降级（anti-rollback）。
 
 ## 保活超时 → 自动重连（已上板）
 
