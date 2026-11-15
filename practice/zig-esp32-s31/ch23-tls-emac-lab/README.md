@@ -78,34 +78,26 @@ ch23: trust=null (pinned-cert not configured: no identity check)
 
 ### 有效期闸门：真机上的正反两例
 
-板侧没有 RTC 墙钟，但可以用 `-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，
-让有效期检查真的能失败（否则这条检查永远绿，等于没做）：
+板侧没有 RTC 墙钟，`-Depoch=<unix 秒>` 显式注入一个**标注为不可信**的时间，让有效期
+检查真的能失败。**两个 epoch 由 `tools/gen-cert.sh` 算出**（写进 `certs/epochs.txt`）：
+
+| 用途 | 取值                | 板侧结果                                                        |
+| ---- | ------------------- | --------------------------------------------------------------- |
+| 正例 | 生成当天（窗口内）  | `expiry_checked=true` → 握手完成 → `response 3937 bytes`        |
+| 反例 | **notAfter + 1 天** | `tls: onRecord CertificateExpired` → 握手停在证书，**不发 GET** |
 
 ```bash
-# 正例：epoch = 2026-11-15（当天）
-zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Depoch=1794700800
-# → ch23: clock=build-epoch 2026-11-15 (UNTRUSTED …)
-# → tls: TLS established (cert_trusted=true expiry_checked=true …)  response 3937 bytes
-
-# 反例：epoch = 2030-01-01（证书已过期）
-zig build ... -Depoch=1893456000
-# → tls: onRecord CertificateExpired ct=23 len=456 …        ← 闸门在板上真的关上了
+sh tools/gen-cert.sh              # 同时打印：pin 命令 + 两个 -Depoch 值
+source certs/epochs.txt
+zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Depoch=$valid_epoch
+zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Depoch=$expired_epoch
 ```
 
-证据：`logs/ch23-tls-chain-expiry-ok.log`（正例）、`logs/ch23-tls-chain-expired.log`（反例）。
+**别写死年份**：证书有效期是生成时决定的（当前 10 年），写死的年份可能正好落在窗口内，
+负例就会静默变成正例。脚本按 `openssl x509 -enddate` 取 notAfter 再 +1 天。
+
+证据：`logs/ch23-tls-chain-expiry-ok.log`、`logs/ch23-tls-chain-expired.log`。
 不传 `-Depoch` 时 `now = null`，日志写 `expiry=unverified (no trusted clock)`。
-
-板侧没有可信时钟，链模式会**跳过有效期并标注**：
-
-```text
-ch23: trust=CHAIN anchor=426 B (sha256 first4=15 35 f7 ca) expiry=unverified (no trusted clock)
-tls: TLS established (cert_trusted=true expiry_checked=false self_signed=true); GET queued 82 bytes
-ch23: response 3937 bytes received, halting
-```
-
-拿构建期常量当 `now` 会让有效期检查**永远通过**，所以宁可明确写"未验"。
-链模式的主机侧用例覆盖了：真签名 CV 的完整握手、过期 → `CertificateExpired`、
-主机名不符 → `CertificateHostnameMismatch`、坏锚 → `CertificateChainFailed`。
 
 ## 常驻服务端与 PIN（已跑通）
 

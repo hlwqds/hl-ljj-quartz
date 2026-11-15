@@ -114,3 +114,4 @@ practice/onvif-labs/tests/runs/smoke-xml/
 practice/zig-esp32-s31/ch01-board-id/s31-factory-16mb.bin
 practice/zig-esp32-s31/ch23-tls-emac-lab/certs/*.pem
 practice/zig-esp32-s31/ch23-tls-emac-lab/certs/*.der
+practice/zig-esp32-s31/ch23-tls-emac-lab/certs/epochs.txt
