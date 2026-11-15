@@ -20,7 +20,7 @@
 //! 签名"（用对端证书里的公钥验），**不判断这张证书是否可信**（无根 CA、无域名匹配）。
 //! 这时 `certificate_trusted` 保持 false，日志/文档必须照此写。
 
-//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_client.zig` @ 69d764b。
+//! 快照来源：`s31-firmware/components/net-tls-http/src/tls_client.zig` @ 425fb04。
 const std = @import("std");
 const record = @import("tls_record.zig");
 const handshake = @import("tls_handshake.zig");
@@ -883,4 +883,16 @@ test "client+chain: 过期/主机名不符/错误锚各自在证书这一步失�
     var stream3 = TestStream{};
     var c3 = Client.init(.{ .server_name = "ch23.local", .trust_anchor_der = "not-a-cert", .now = null }, stream3.reader());
     try std.testing.expectError(Error.CertificateChainFailed, driveToCv(&c3, &srv_tr, &sched, &srv_hs));
+}
+
+test "client+chain: now=null 时链校验通过但 expiry_checked=false（降级必须可见）" {
+    var stream = TestStream{};
+    var client = Client.init(chainOptions(cert.fixture_der, null), stream.reader());
+    var srv_tr: handshake.Transcript = undefined;
+    var sched: ks.Schedule = undefined;
+    var srv_hs: protect.KeyState = undefined;
+    try driveToCv(&client, &srv_tr, &sched, &srv_hs);
+    // 链本身可信，但没有时钟就不许声称验过有效期。
+    try std.testing.expect(client.certificate_trusted);
+    try std.testing.expect(!client.expiry_checked);
 }

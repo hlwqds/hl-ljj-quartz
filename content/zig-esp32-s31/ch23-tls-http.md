@@ -1494,12 +1494,12 @@ ASSERT(_rodata_start % 64 == 0,
 
 ### 23.11.1 本章正文没做、由联调 lab 补上的三件事
 
-| 项                             | 状态       | 证据                                                                                                              |
-| ------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| ClientHello/ServerHello 编解码 | **已上板** | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致** |
-| Finished 的 `verify_data`      | **已上板** | `client Finished 58 bytes queued` → `TLS established`                                                             |
-| 记录解密 + HTTP                | **已上板** | `app data 3761 bytes first=48 54`（"HT"）、`response 3761 bytes received`                                         |
-| 证书链与主机名匹配             | **仍未做** | 只做 **PIN**：叶证书必须等于钉住的 DER；不判根 CA / 域名 / 有效期                                                 |
+| 项                             | 状态           | 证据                                                                                                                                                                                                   |
+| ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                      |
+| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                  |
+| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                               |
+| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**仍缺**：CA 库、可信时钟（有效期在板上标注 `unverified`）、多级链、revocation |
 
 ### 23.11.2 真实握手需要的判据（等 ch17 + ch22）
 
@@ -1535,8 +1535,8 @@ tls: ClientHello 141 bytes queued
 tls: hs_secret s=b0889b1e c=239672ba …       # 与 openssl keylog 逐字节一致
 tls: client Finished 58 bytes queued
 tls: TLS established (cert_trusted=true self_signed=true); GET queued 82 bytes
-tls: app data 3761 bytes first=48 54
-ch23: response 3761 bytes received, halting
+tls: app data 3937 bytes first=48 54
+ch23: response 3937 bytes received, halting
 ```
 
 这一轮在板上暴露并修掉四个**只在真链路上才现形**的 bug，都属于"两边一起写错、单测全绿"
@@ -1616,10 +1616,12 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 - [x] `main: verdict=pass` 后停在 `wfi`
 - [x] 本章引用的每一行 `check:` 都与 `logs/ch23-boot.log` 逐字一致
 - [x] 真实握手与 HTTPS GET：`ch23-tls-emac-lab` 对 `openssl s_server -tls1_3` 完成握手、
-      发出 GET 并收到 3761 B 响应（`logs/ch23-tls-board.log`）
+      发出 GET 并收到约 3.9 KB 响应（`logs/ch23-tls-board.log`）
 - [x] 握手流量密钥与 `openssl -keylogfile` 逐字节一致（ECDHE/转录/HKDF 在真机成立）
 - [x] 未修改任何索引、套件 README 或既有章节工程
-- [ ] 证书链验证与主机名匹配（待 CA store 与可信时钟）
+- [x] 主机名匹配（SAN dNSName，单级通配符）与链签名校验：`chain.zig`，板侧跑通锚模式
+- [ ] CA 库（根证书集合）与可信时钟（当前有效期在板上标注 `unverified`）
+- [ ] 多级链（>1 个中间证书）与 revocation
 
 ---
 
