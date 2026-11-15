@@ -54,7 +54,7 @@ OTA 服务器说话，边界就不是我们定的：对面期望的是 TLS 1.3 �
 >
 > 本章的全部证据只有两种来源：
 >
-> 1. **主机侧单测**（`zig build test`，60 个用例）：已知答案来自 RFC 5869 A.1、
+> 1. **主机侧单测**（`zig build test`，68 个用例）：已知答案来自 RFC 5869 A.1、
 >    RFC 7748 §6.1、NIST SP 800-38D；HkdfLabel 的结构用手工拼的字节对拍；
 > 2. **板侧自检**（`practice/zig-esp32-s31/logs/ch23-boot.log`）：
 >    `checks: passed=13 failed=0 total=13` 与 `main: verdict=pass`。
@@ -1281,7 +1281,7 @@ check: http response status=200 cl=9 total=97 conn=keep-alive close=1 ok=1
 | `src/aead.zig`             | AES-128-GCM + nonce/AD                            | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/aead.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/aead.zig)                         |
 | `src/cert.zig`             | DER 构造/解析/验签                                | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/cert.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/cert.zig)                         |
 | `src/http.zig`             | HTTP/1.1 解析与响应                               | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/http.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/http.zig)                         |
-| `src/host_tests.zig`       | 主机侧 60 个用例的根                              | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig)             |
+| `src/host_tests.zig`       | 主机侧 68 个用例的根                              | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/host_tests.zig)             |
 | `src/gen_cert_fixture.zig` | 生成 fixture 的工具                               | [/static/code/#/zig-esp32-s31/ch23-tls-http/src/gen_cert_fixture.zig](/static/code/#/zig-esp32-s31/ch23-tls-http/src/gen_cert_fixture.zig) |
 | `tools/flash.sh`           | 烧录（替换应用行）                                | [/static/code/#/zig-esp32-s31/ch23-tls-http/tools/flash.sh](/static/code/#/zig-esp32-s31/ch23-tls-http/tools/flash.sh)                     |
 
@@ -1601,7 +1601,7 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 
 ## 自查清单
 
-- [x] `zig build test` 退出 0，`60/60 tests passed`（主机 x86_64 / Zig 0.17.1）
+- [x] `zig build test` 退出 0，`68/68 tests passed`（主机 x86_64 / Zig 0.17.1）
 - [x] 每个已知答案都标注了出处：RFC 5869 A.1、RFC 7748 §6.1、
       NIST SP 800-38D Test Case 1/2、RFC 8446 §7.1 结构、**RFC 8448 §3 的
       完整 handshake 密钥链**（early/derived/handshake/c hs/s hs 五项）
