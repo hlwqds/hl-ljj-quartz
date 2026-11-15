@@ -42,5 +42,32 @@ cat "$OUT/leaf.pem" "$OUT/mid.pem" > "$OUT/chain.pem"
   -days 1825 -sha256 -extfile "$OUT/mid.ext" -out "$OUT/rogue-mid.pem"
 cat "$OUT/leaf.pem" "$OUT/rogue-mid.pem" > "$OUT/rogue-chain.pem"
 
-echo "generated: certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem}"
-echo "anchor hex: -Dpin-cert-hex=\$(od -An -v -tx1 certs/root.der | tr -d ' \\n')"
+# CRL：吊销 leaf 的那张（负例）与空 CRL（正例对照）。用 openssl ca -gencrl 生成。
+mkdir -p "$OUT/ca"
+: > "$OUT/ca/index.txt"
+printf '1000\n' > "$OUT/ca/crlnumber"
+cat > "$OUT/ca/openssl.cnf" <<EOF
+[ ca ]
+default_ca = CA_default
+[ CA_default ]
+dir = $OUT/ca
+database = \$dir/index.txt
+crlnumber = \$dir/crlnumber
+certificate = $OUT/mid.pem
+private_key = $OUT/mid-key.pem
+default_md = sha256
+default_crl_days = 365
+[ req ]
+distinguished_name = dn
+[ dn ]
+EOF
+LEAF_SERIAL=$(env -u LD_LIBRARY_PATH "$OS" x509 -in "$OUT/leaf.pem" -noout -serial | cut -d= -f2)
+printf 'R\t360101000000Z\t260101000000Z\t%s\tunknown\t/CN=ch23-stub.local\n' "$LEAF_SERIAL" >> "$OUT/ca/index.txt"
+env -u LD_LIBRARY_PATH "$OS" ca -config "$OUT/ca/openssl.cnf" -gencrl -out "$OUT/revoked.crl.pem" >/dev/null 2>&1
+env -u LD_LIBRARY_PATH "$OS" crl -in "$OUT/revoked.crl.pem" -outform DER -out "$OUT/revoked.crl.der"
+: > "$OUT/ca/index.txt"
+env -u LD_LIBRARY_PATH "$OS" ca -config "$OUT/ca/openssl.cnf" -gencrl -out "$OUT/empty.crl.pem" >/dev/null 2>&1
+env -u LD_LIBRARY_PATH "$OS" crl -in "$OUT/empty.crl.pem" -outform DER -out "$OUT/empty.crl.der"
+
+echo "generated: certs/{root.der,chain.pem,leaf-key.pem,rogue-chain.pem,revoked.crl.der,empty.crl.der}"
+echo "anchor hex: -Dpin-cert-hex=$(od -An -v -tx1 certs/root.der | tr -d ' \n')"

@@ -1,0 +1,13 @@
+[ ca ]
+default_ca = CA_default
+[ CA_default ]
+dir = /home/huanglin/code/hl-ljj-quartz/practice/zig-esp32-s31/ch23-tls-emac-lab/certs/ca
+database = $dir/index.txt
+crlnumber = $dir/crlnumber
+certificate = /home/huanglin/code/hl-ljj-quartz/practice/zig-esp32-s31/ch23-tls-emac-lab/certs/mid.pem
+private_key = /home/huanglin/code/hl-ljj-quartz/practice/zig-esp32-s31/ch23-tls-emac-lab/certs/mid-key.pem
+default_md = sha256
+default_crl_days = 365
+[ req ]
+distinguished_name = dn
+[ dn ]

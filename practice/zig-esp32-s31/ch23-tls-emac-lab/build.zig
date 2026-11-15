@@ -67,6 +67,8 @@ pub fn build(b: *std.Build) void {
     const failcount = b.option(bool, "failcount", "persist a failure counter across resets and fail the slot at budget") orelse false;
     // 窗口压力：SUBACK 之后一次发 N 条 QoS1，看 max_inflight 饱和时的行为。
     const burst = b.option(u32, "burst", "publish N QoS1 messages on SUBACK (window pressure)") orelse 1;
+    // 吊销检查：CRL 的 DER 以 hex 注入（构建期），链校验后按序列号查。
+    const crl_hex = b.option([]const u8, "crl_hex", "CRL (DER) as hex; empty = no revocation check") orelse "";
     const current_version = b.option(u32, "current_version", "version reported as currently running (downgrade check)") orelse 0;
     const require_signature = b.option(bool, "require_signature", "refuse images whose ECDSA trailer does not verify") orelse false;
     const pubkey_hex = b.option([]const u8, "pubkey_hex", "ECDSA P-256 public key, 64-byte X||Y as hex") orelse "";
@@ -97,6 +99,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "rollback_demo", rollback_demo);
     options.addOption(bool, "failcount", failcount);
     options.addOption(u32, "burst", burst);
+    options.addOption([]const u8, "crl_hex", crl_hex);
     options.addOption(u32, "current_version", current_version);
     options.addOption(bool, "require_signature", require_signature);
     options.addOption([]const u8, "pubkey_hex", pubkey_hex);

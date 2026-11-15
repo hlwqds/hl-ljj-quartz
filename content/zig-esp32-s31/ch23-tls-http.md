@@ -1664,6 +1664,18 @@ ota: refusing to commit an unsigned/invalid image (otadata NOT written)
 `match=true` 与 `bootable=false` 并存才是正确语义：**字节完整 ≠ 可安装**。证据：
 `logs/ch23-ota-sign-{ok,bad}.log`。
 
+**CRL 吊销检查（2026-11-16 上板）**：`-Dcrl_hex` 注入 CRL，链校验后用**签发叶证书的
+证书**验 CRL 签名，再按序列号查表：
+
+```text
+# 吊销了 leaf（logs/ch23-crl-revoked.log）
+tls: onRecord CertificateRevoked ct=23 len=850 …
+# 空 CRL 正例对照（logs/ch23-crl-clean.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 …)
+```
+
+正例对照不可省：没有它，反例只能证明"某处拒绝了"。反例的服务端日志没有 `GET /`。
+
 **多级链（一层中间证书，2026-11-16 上板）**：本地生成 root → intermediate → leaf，
 锚只信构建期注入的 root；对端链里的中间证书仅作候选签发者：
 

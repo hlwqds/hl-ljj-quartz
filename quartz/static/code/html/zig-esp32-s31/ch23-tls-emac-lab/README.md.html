@@ -691,6 +691,32 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`esp_ota_mark_app_invalid_rollback_and_reboot()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 吊销检查：CRL 验签 + 序列号命中（已上板）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dcrl_hex=&#x3C;CRL DER hex>`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 注入一张 CRL；链校验通过后，客户端用</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**签发叶证书的那张证书**</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（不是锚）验 CRL 的签名，再按序列号查表：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 吊销了 leaf 的 CRL（logs/ch23-crl-revoked.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: onRecord CertificateRevoked ct=23 len=850 …</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 同一张 leaf、空 CRL（正例对照，logs/ch23-crl-clean.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">正例对照是必须的：没有它，反例只能证明"某处拒绝了"，不能证明"拒绝是因为吊销"。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">反例里服务端日志没有 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`GET /`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——拒绝发生在握手内，不是"连上再放弃"。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">三个实现要点：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 点         | 说明                                                                                                  |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ---------- | ----------------------------------------------------------------------------------------------------- |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 用谁验 CRL | 签发叶证书的证书（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`chain.Result.issuer_der`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）；锚的公钥验不了中间证书签的 CRL                         |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 序列号比较 | 原始 INTEGER 字节（去前导 0），支持 >64 位                                                            |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 版本字段   | openssl 写裸 INTEGER（v1 风格），RFC 5280 的 v2 是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`[0] EXPLICIT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——两种都要吃，否则真 CRL 报 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`BadDer`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> |</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">生成：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`sh tools/gen-chain.sh`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 会产出 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`certs/revoked.crl.der`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 与 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`certs/empty.crl.der`</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（由中间证书签发）。生产侧同一实现在固件仓 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`4e57930`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`82af440`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 为吊销检查留的接缝（序列号）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CRL 按</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**序列号**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">匹配，而 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`cert.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 之前把 serialNumber 解析完就丢掉了（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`_ = serial`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）。</span></span>

@@ -394,6 +394,22 @@ fn markActiveAborted(nvs_off: u32) void {
     }
 }
 
+/// 构建期注入的 CRL（hex）→ 字节。空串返回 null（不做吊销检查）。
+fn buildCrl() ?[]const u8 {
+    if (build_options.crl_hex.len == 0) return null;
+    const S = struct {
+        var buf: [1024]u8 = undefined;
+    };
+    if (build_options.crl_hex.len % 2 != 0 or build_options.crl_hex.len / 2 > S.buf.len) return null;
+    var i: usize = 0;
+    while (i < build_options.crl_hex.len) : (i += 2) {
+        const hi = std.fmt.charToDigit(build_options.crl_hex[i], 16) catch return null;
+        const lo = std.fmt.charToDigit(build_options.crl_hex[i + 1], 16) catch return null;
+        S.buf[i / 2] = (hi << 4) | lo;
+    }
+    return S.buf[0 .. build_options.crl_hex.len / 2];
+}
+
 fn sendFrame(dst: [6]u8, ethertype: u16, payload: []const u8) void {
     const f = emac.buildTestFrame(dst, local_mac, ethertype, payload);
     _ = emac.txFrame(f.len, 10_000) catch |e| log.line("tx: {s}", .{@errorName(e)});
@@ -999,6 +1015,7 @@ fn resetSession() void {
         .trust_cert_der = if (pinned_cert.len != 0 and !build_options.trust_chain) pinned_cert else null,
         .trust_anchor_der = if (pinned_cert.len != 0 and build_options.trust_chain) pinned_cert else null,
         .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
+        .crl_der = buildCrl(),
     }, tls_reader);
     ch_sent = false;
     fin_sent = false;
@@ -1066,6 +1083,7 @@ pub export fn main() noreturn {
         // 板侧没有可信时钟。`-Depoch=<unix>` 显式注入时用它（并标注 untrusted），
         // 否则为 null：客户端会跳过有效期并把 `expiry_checked` 置 false。
         .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
+        .crl_der = buildCrl(),
     }, reader);
     cfd = @intCast(tbl.connect());
     log.line("ch23: connect {d}.{d}.{d}.{d}:{d} fd={d} iss=0x{x:0>8} rng_secure={}", .{

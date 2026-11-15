@@ -691,6 +691,32 @@ CRC 保护），所以"跨复位的回退"在真机上确实闭环——bootload
 效果，需要 NVS/RTC 计数器，或按 IDF 的做法由应用侧记账后调用
 `esp_ota_mark_app_invalid_rollback_and_reboot()`。
 
+### 吊销检查：CRL 验签 + 序列号命中（已上板）
+
+`-Dcrl_hex=<CRL DER hex>` 注入一张 CRL；链校验通过后，客户端用**签发叶证书的那张证书**
+（不是锚）验 CRL 的签名，再按序列号查表：
+
+```text
+# 吊销了 leaf 的 CRL（logs/ch23-crl-revoked.log）
+tls: onRecord CertificateRevoked ct=23 len=850 …
+# 同一张 leaf、空 CRL（正例对照，logs/ch23-crl-clean.log）
+tls: TLS established (cert_trusted=true expiry_checked=true chain_len=2 self_signed=false)
+```
+
+正例对照是必须的：没有它，反例只能证明"某处拒绝了"，不能证明"拒绝是因为吊销"。
+反例里服务端日志没有 `GET /`——拒绝发生在握手内，不是"连上再放弃"。
+
+三个实现要点：
+
+| 点         | 说明                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| 用谁验 CRL | 签发叶证书的证书（`chain.Result.issuer_der`）；锚的公钥验不了中间证书签的 CRL                         |
+| 序列号比较 | 原始 INTEGER 字节（去前导 0），支持 >64 位                                                            |
+| 版本字段   | openssl 写裸 INTEGER（v1 风格），RFC 5280 的 v2 是 `[0] EXPLICIT`——两种都要吃，否则真 CRL 报 `BadDer` |
+
+生成：`sh tools/gen-chain.sh` 会产出 `certs/revoked.crl.der` 与 `certs/empty.crl.der`
+（由中间证书签发）。生产侧同一实现在固件仓 `4e57930` / `82af440`。
+
 ### 为吊销检查留的接缝（序列号）
 
 CRL 按**序列号**匹配，而 `cert.zig` 之前把 serialNumber 解析完就丢掉了（`_ = serial`）。
