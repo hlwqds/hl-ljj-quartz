@@ -401,6 +401,36 @@ ota_0 头部: e9 05 02 4f …                   ← 被拒的镜像确实写进�
 "应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），
 属于独立的第四步，需要先确认这块板可牺牲。
 
+### 真实运行版本：降级判定不再用构建常量（`-Dreal_version=true`）
+
+五档判决里的 `-Dcurrent_version=2` 是编译期常量——它证明"比较逻辑对"，但没证明"比较的是
+板上真正在跑的版本"。`-Dreal_version` 改成从 **nvs 的持久记录**取当前版本：每次成功提交后
+把清单版本写进 nvs，下一次升级读回来比。
+
+```text
+# 第一次（nvs 空）→ 接受 v3，并记录 3
+prod_ota: manifest verified version=3 image_len=4096
+prod_ota: current version=0 (source=nvs)
+prod_ota: version ok (current=0 -> candidate=3)
+# 第二次（运行版本已是 3）→ v1 被拒
+prod_ota: current version=3 (source=nvs)
+prod_ota: version check Downgrade (current=3 candidate=1)
+prod_ota: refusing to commit (otadata NOT written)
+```
+
+证据：`logs/ch23-revver-{m_v3,m_v1}{,-server}.log`。
+
+**操作陷阱（本轮踩到）**：只刷 `factory`（`tools/flash.sh`）不会更新 `ota_0`/`ota_1`。
+如果 otadata 还指向某个槽，复位后启动的是**那个槽里的旧镜像**——本轮第一次跑就因此启动了
+旧的 failcount 镜像，nvs 里出现 `(slot<<16)|failures` 的记录，被误读成"当前版本 65537"。
+换切片测试前要么把新镜像同时写进两个槽，要么擦掉 otadata 强制从 factory 启动：
+
+```bash
+esptool write-flash 0x190000 zig-out/bin/app.bin
+esptool write-flash 0x310000 zig-out/bin/app.bin
+esptool erase-region 0x490000 0x2000     # otadata 归零 → 从 factory 启动
+```
+
 ### 边界：secure boot（efuse）与防降级仍未做
 
 现在已经做到：下载 → 写非活动槽 → 回读校验 → **ECDSA 验签** → 写 `otadata`（`NEW`）→

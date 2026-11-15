@@ -401,6 +401,36 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">属于独立的第四步，需要先确认这块板可牺牲。</span></span>
 <span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 真实运行版本：降级判定不再用构建常量（</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`-Dreal_version=true`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">）</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">五档判决里的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dcurrent_version=2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是编译期常量——它证明"比较逻辑对"，但没证明"比较的是</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">板上真正在跑的版本"。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`-Dreal_version`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 改成从 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**nvs 的持久记录**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">取当前版本：每次成功提交后</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">把清单版本写进 nvs，下一次升级读回来比。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 第一次（nvs 空）→ 接受 v3，并记录 3</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest verified version=3 image_len=4096</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: current version=0 (source=nvs)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: version ok (current=0 -> candidate=3)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 第二次（运行版本已是 3）→ v1 被拒</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: current version=3 (source=nvs)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: version check Downgrade (current=3 candidate=1)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">证据：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`logs/ch23-revver-{m_v3,m_v1}{,-server}.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**操作陷阱（本轮踩到）**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：只刷 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`factory`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tools/flash.sh`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）不会更新 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">/</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ota_1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">如果 otadata 还指向某个槽，复位后启动的是</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**那个槽里的旧镜像**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">——本轮第一次跑就因此启动了</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">旧的 failcount 镜像，nvs 里出现 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`(slot&#x3C;&#x3C;16)|failures`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的记录，被误读成"当前版本 65537"。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">换切片测试前要么把新镜像同时写进两个槽，要么擦掉 otadata 强制从 factory 启动：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```bash</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">esptool</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> write-flash</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x190000</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> zig-out/bin/app.bin</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">esptool</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> write-flash</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x310000</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> zig-out/bin/app.bin</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">esptool</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> erase-region</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x490000</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0x2000</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">     # otadata 归零 → 从 factory 启动</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">### 边界：secure boot（efuse）与防降级仍未做</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">现在已经做到：下载 → 写非活动槽 → 回读校验 → </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**ECDSA 验签**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → 写 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`otadata`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`NEW`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）→</span></span>

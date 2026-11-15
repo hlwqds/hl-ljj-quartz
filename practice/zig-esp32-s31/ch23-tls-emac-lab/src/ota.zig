@@ -24,6 +24,7 @@ const partition = @import("partition.zig");
 const log = @import("log.zig");
 const build_options = @import("build_options");
 const prod_ota = @import("prod_ota.zig");
+const kv = @import("kv.zig");
 
 pub const Sha256 = std.crypto.hash.sha2.Sha256;
 
@@ -66,6 +67,8 @@ var otadata_off: u32 = 0;
 var active_seq: u32 = 0;
 var active_sector: u32 = 0;
 var next_seq: u32 = 1;
+/// 最近一次验签通过的清单版本（成功提交时写进 nvs）。
+var verified_version: u32 = 0;
 
 extern fn esp_rom_crc32_le(crc: u32, buf: [*]const u8, len: u32) u32;
 extern fn software_reset() void;
@@ -405,6 +408,22 @@ pub fn confirmBoot() Error!bool {
 
 /// 用生产 ota.zig 校验下载体（前 108 B 是 manifest，其后是镜像）。
 /// 镜像摘要**分块回读**计算，不把整镜像塞进 SRAM；返回是否允许提交。
+/// 真实"当前版本"：nvs 里的持久记录（首次无记录按 0）。
+fn persistedVersion() u32 {
+    partition.load() catch return 0;
+    const nvs = partition.find("nvs") orelse return 0;
+    const st = kv.scan(nvs.offset) catch return 0;
+    if (st.records == 0) return 0;
+    return st.last_value;
+}
+
+fn recordVersion(v: u32) void {
+    partition.load() catch return;
+    const nvs = partition.find("nvs") orelse return;
+    const st = kv.scan(nvs.offset) catch return;
+    _ = kv.append(nvs.offset, st, v) catch |e| log.line("prod_ota: record version {s}", .{@errorName(e)});
+}
+
 fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
     if (total <= prod_ota.manifest_len) {
         log.raw("prod_ota: blob shorter than the manifest\n");
@@ -451,15 +470,18 @@ fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
         log.line("prod_ota: manifest rejected: {s}", .{@errorName(e)});
         return false;
     };
+    verified_version = m.version;
     log.line("prod_ota: manifest verified version={d} image_len={d}", .{ m.version, m.image_len });
-    if (build_options.current_version != 0) {
-        prod_ota.checkVersion(build_options.current_version, m.version) catch |e| {
+    const current = if (build_options.real_version) persistedVersion() else build_options.current_version;
+    if (current != 0 or build_options.real_version) {
+        log.line("prod_ota: current version={d} (source={s})", .{ current, if (build_options.real_version) "nvs" else "build" });
+        prod_ota.checkVersion(current, m.version) catch |e| {
             log.line("prod_ota: version check {s} (current={d} candidate={d})", .{
-                @errorName(e), build_options.current_version, m.version,
+                @errorName(e), current, m.version,
             });
             return false;
         };
-        log.line("prod_ota: version ok (current={d} -> candidate={d})", .{ build_options.current_version, m.version });
+        log.line("prod_ota: version ok (current={d} -> candidate={d})", .{ current, m.version });
     }
     return true;
 }
@@ -542,6 +564,10 @@ fn finish() Error!Result {
 
     active = false;
     if (match and bootable) try writeOtaData(next_seq, img_new);
+    if (match and build_options.real_version and build_options.prod_ota) {
+        // 清单版本落进 nvs：下一次升级以它为"当前版本"做降级判定。
+        recordVersion(verified_version);
+    }
     return .{
         .expected = expected,
         .received = received,

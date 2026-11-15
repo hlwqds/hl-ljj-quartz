@@ -1496,12 +1496,12 @@ ASSERT(_rodata_start % 64 == 0,
 
 ### 23.11.1 本章正文没做、由联调 lab 补上的三件事
 
-| 项                             | 状态           | 证据                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                                                                                                                                                                                                                                   |
-| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                                                                                                                                                                                                                               |
-| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                                                                                                                                                                                                                                            |
-| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**有效期已可验证**：两阶段可信时钟取时后 `expiry_checked=true`，拨到 notAfter 之后 `CertificateExpired`（`logs/ch23-clock-{ok,expired}.log`）。**多级链已上板**（`chain_len=2` 与 `chain_len=3` 各一例）、**CRL 吊销已上板**（`CertificateRevoked`）；**仍缺**：CA 库（多根锚的查找）、OCSP |
+| 项                             | 状态           | 证据                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ClientHello/ServerHello 编解码 | **已上板**     | `logs/ch23-tls-board.log`：`ClientHello 141 bytes`，SH 解析后 `hs_secret` 与 `openssl -keylogfile` **逐字节一致**                                                                                                                                                                                                                                                                                                                                                    |
+| Finished 的 `verify_data`      | **已上板**     | `client Finished 58 bytes queued` → `TLS established`                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 记录解密 + HTTP                | **已上板**     | `app data ~3.9 KB first=48 54`（"HT"）、`response ~3.9 KB received`（`-www` 页面长度会变，见 `logs/ch23-tls-board.log`）                                                                                                                                                                                                                                                                                                                                             |
+| 证书链与主机名匹配             | **部分已上板** | `chain.zig`：签发关系、签发者签名、SAN 主机名（只认 dNSName）、锚由调用方给；锚模式已上板（`logs/ch23-tls-chain.log`）。**有效期已可验证**：两阶段可信时钟取时后 `expiry_checked=true`，拨到 notAfter 之后 `CertificateExpired`（`logs/ch23-clock-{ok,expired}.log`）。**多级链已上板**（`chain_len=2` 与 `chain_len=3` 各一例）、**CRL 吊销已上板**（`CertificateRevoked`）；**信任库（多根锚）也已上板**（`logs/ch23-anchors-{single,store}.log`）；**仍缺**：OCSP |
 
 ### 23.11.2 真实握手需要的判据（等 ch17 + ch22）
 
@@ -1707,6 +1707,20 @@ tls: onRecord CertificateChainFailed ct=23 len=855 …
 `CertificateChainFailed` 区分开。
 复现：`sh tools/gen-chain.sh` + `time_server.py --cert certs/chain.pem --key certs/leaf-key.pem`。
 
+**降级判定接真实版本（2026-11-16 上板）**：`-Dreal_version` 把"当前版本"从构建常量换成
+nvs 里的持久记录——成功提交后写入清单版本，下一次升级读回来比：
+
+```text
+# 首次（nvs 空）→ 接受 v3 并记录
+prod_ota: current version=0 (source=nvs) → version ok (0 -> 3)
+# 运行版本已是 3 → v1 被拒
+prod_ota: current version=3 (source=nvs) → version check Downgrade (3 -> 1)
+```
+
+证据：`logs/ch23-revver-{m_v3,m_v1}{,-server}.log`。操作陷阱：只刷 `factory` 不会更新
+`ota_0`/`ota_1`，otadata 仍指向旧槽时复位会启动**旧镜像**——换切片测试前要同时写两个槽
+或擦掉 otadata。
+
 **边界**：`CONFIG_SECURE_BOOT` 未启用、efuse 未烧，bootloader 仍接受未签名镜像——
 这是应用层验签，不是"设备只能跑签名固件"；secure boot 是不可逆的独立一步。防降级
 （anti-rollback）也未做。
@@ -1815,7 +1829,7 @@ ch17 与 ch22 到位，本章的六个模块可以直接被复用——因为它
 - [x] 未修改任何索引、套件 README 或既有章节工程
 - [x] 主机名匹配（SAN dNSName，单级通配符）与链签名校验：`chain.zig`，板侧跑通锚模式
 - [x] 可信时钟：两阶段取时（连接 #1 取回 epoch 写 `RTC_TIMER.date`）→ `counter` 标定后折秒推进 `now` → 连接 #2 用运行期时间验有效期，`expiry_checked=true`；反例 `CertificateExpired` 且不发 GET
-- [ ] CA 库（根证书集合）
+- [x] 信任库（多根锚）：同一份 rogue-chain 单锚拒绝、双锚通过（`logs/ch23-anchors-{single,store}.log`）
 - [x] 多级链：`chain_len=2`（`logs/ch23-chain2-ok.log`）与 `chain_len=3`（`logs/ch23-chain3-ok.log`）
 - [x] CRL 吊销：`CertificateRevoked` 且服务端无 GET（`logs/ch23-crl-{revoked,clean}.log`）
 

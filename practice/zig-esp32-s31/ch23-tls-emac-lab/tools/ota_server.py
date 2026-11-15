@@ -31,6 +31,8 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4433)
     ap.add_argument("--bytes", type=int, default=16384)
     ap.add_argument("--file", help="serve this file instead of the synthetic payload")
+    ap.add_argument("--cert", default="certs/server-cert.pem", help="server chain (PEM)")
+    ap.add_argument("--key", default="certs/server-key.pem", help="leaf private key (PEM)")
     args = ap.parse_args()
 
     if args.file:
@@ -43,7 +45,7 @@ def main() -> int:
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    ctx.load_cert_chain(ROOT / "certs/server-cert.pem", ROOT / "certs/server-key.pem")
+    ctx.load_cert_chain(ROOT / args.cert, ROOT / args.key)
 
     ls = socket.socket()
     ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
