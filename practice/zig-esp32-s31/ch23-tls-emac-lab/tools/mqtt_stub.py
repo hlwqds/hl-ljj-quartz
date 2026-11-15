@@ -69,6 +69,18 @@ def main() -> int:
                 cid = body[12:12 + client_id_len].decode(errors="replace")
                 print(f"mqtt-stub: CONNECT client_id={cid!r}", flush=True)
                 s.sendall(b"\x20\x02\x00\x00")  # CONNACK: session_present=0, accepted
+            elif ptype == 8:  # SUBSCRIBE
+                packet_id = struct.unpack(">H", body[0:2])[0]
+                tlen = struct.unpack(">H", body[2:4])[0]
+                filt = body[4:4 + tlen].decode(errors="replace")
+                print(f"mqtt-stub: SUBSCRIBE id={packet_id} filter={filt!r}", flush=True)
+                # SUBACK: 90 03 <id> <granted qos0>
+                s.sendall(b"\x90\x03" + struct.pack(">H", packet_id) + b"\x00")
+                # 主动推一条下行 PUBLISH(qos0)，验证服务端→板侧方向
+                topic = b"s31/cmd"
+                payload = b"hello-board"
+                s.sendall(b"\x30" + bytes([2 + len(topic) + len(payload)]) + struct.pack(">H", len(topic)) + topic + payload)
+                print("mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'", flush=True)
             elif ptype == 3:  # PUBLISH
                 qos = (hdr >> 1) & 0x3
                 tlen = struct.unpack(">H", body[0:2])[0]

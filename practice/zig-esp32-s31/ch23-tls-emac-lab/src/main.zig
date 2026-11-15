@@ -308,6 +308,27 @@ fn feedTlsRecords() void {
             log.line("tls: app data {d} bytes first={x} {x}", .{
                 tls_client.last_payload_len, tls_scratch[0], tls_scratch[1],
             });
+            if (build_options.mqtt and tls_client.last_payload_len >= 2 and (tls_scratch[0] >> 4) == 9) {
+                const body = tls_scratch[2..tls_client.last_payload_len]; // 小包：固定头 2 字节
+                if (mqtt.decodeSuback(body)) |sa| {
+                    log.line("mqtt: SUBACK id={d} granted0={d}", .{ sa.packet_id, sa.granted[0] });
+                } else |e| log.line("mqtt: SUBACK decode {s}", .{@errorName(e)});
+                // 订阅成功后发自己的 PUBLISH（QoS1, id=7）
+                var pubbuf2: [128]u8 = undefined;
+                const np = mqtt.encodePublish(&pubbuf2, "s31/status", "online", 1, 7, false, false) catch 0;
+                if (np > 0) {
+                    var rec2: [160]u8 = undefined;
+                    if (tls_client.sealApplication(&rec2, 23, pubbuf2[0..np])) |m2| {
+                        _ = tbl.socks[cfd].send(rec2[0..m2]);
+                        log.line("mqtt: PUBLISH qos1 id=7 queued {d} bytes", .{np});
+                    } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
+                }
+            }
+            if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 3) {
+                if (mqtt.decodePublish(tls_scratch[0..tls_client.last_payload_len])) |msg| {
+                    log.line("mqtt: downstream PUBLISH topic={s} payload={s}", .{ msg.topic, msg.payload });
+                } else |e| log.line("mqtt: downstream decode {s}", .{@errorName(e)});
+            }
             if (build_options.mqtt and tls_client.last_payload_len >= 4 and (tls_scratch[0] >> 4) == 4) {
                 // PUBACK：0x40, len=2, packet id（大端）
                 const pid = (@as(u16, tls_scratch[2]) << 8) | tls_scratch[3];
@@ -329,15 +350,15 @@ fn feedTlsRecords() void {
                     (tls_scratch[2] & 1) != 0, tls_scratch[3],
                 });
                 _ = tls_scratch;
-                // 再发一条 PUBLISH（QoS1，带 packet id），等 PUBACK。
-                var pubbuf: [128]u8 = undefined;
-                const n = mqtt.encodePublish(&pubbuf, "s31/status", "online", 1, 7, false, false) catch 0;
-                if (n > 0) {
-                    var rec: [160]u8 = undefined;
-                    if (tls_client.sealApplication(&rec, 23, pubbuf[0..n])) |m2| {
+                // 下一条：SUBSCRIBE（id=1，filter s31/cmd），验证服务端→板侧方向。
+                var sub: [64]u8 = undefined;
+                const nsub = mqtt.encodeSubscribe(&sub, &.{.{ .filter = "s31/cmd", .qos = 0 }}, 1) catch 0;
+                if (nsub > 0) {
+                    var rec: [96]u8 = undefined;
+                    if (tls_client.sealApplication(&rec, 23, sub[0..nsub])) |m2| {
                         _ = tbl.socks[cfd].send(rec[0..m2]);
-                        log.line("mqtt: PUBLISH qos1 id=7 queued {d} bytes", .{n});
-                    } else |e| log.line("mqtt: seal publish {s}", .{@errorName(e)});
+                        log.line("mqtt: SUBSCRIBE id=1 filter=s31/cmd queued {d} bytes", .{nsub});
+                    } else |e| log.line("mqtt: seal subscribe {s}", .{@errorName(e)});
                 }
             }
         }
@@ -692,7 +713,7 @@ pub export fn main() noreturn {
         // 给 DISCONNECT 一个固定的发送窗口：`txPending()` 要等对端 ACK 才归零，
         // 而 stub 读到 DISCONNECT 就退出，ACK 是否被我们处理取决于时序。
         if (mqtt_disconnect_pending and hw.elapsedUs(mqtt_disconnect_at_us) > 1_000_000) {
-            log.line("ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending={d} all_acked={}", .{
+            log.line("ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending={d} all_acked={}", .{
                 tbl.socks[cfd].txPending(), conn.allAcked(),
             });
             hw.halt();

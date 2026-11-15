@@ -84,23 +84,27 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 板侧（logs/ch23-mqtt-tls.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 4 bytes first=20 2</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: CONNACK session_present=false return_code=0</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: SUBSCRIBE id=1 filter=s31/cmd queued 14 bytes</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: SUBACK id=1 granted0=0</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBLISH qos1 id=7 queued 22 bytes</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tls: app data 4 bytes first=40 2</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PUBACK id=7</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: DISCONNECT queued</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending=0 all_acked=true</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending=0 all_acked=true</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 桩侧（logs/ch23-mqtt-stub.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: CONNECT client_id='s31-ch23'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: PUBACK id=7</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt-stub: DISCONNECT</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两侧在</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**四处**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">逐字对上：CONNACK 的 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`return_code=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、QoS1 的 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**packet id=7**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH 的 topic 与载荷、以及桩侧确实读到 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**DISCONNECT**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**双向**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">都验证了：板侧订阅 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`s31/cmd`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 收到 SUBACK（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`granted0=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），桩侧主动下推的</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBLISH s31/cmd/hello-board`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 被板侧用 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mqtt.decodePublish`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 解出 topic 与载荷；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">板侧 QoS1 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBLISH id=7`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 收到 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PUBACK id=7`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">；两端都看到 DISCONNECT。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">收工行 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`pending=0 all_acked=true`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 顺带验证了一个</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**真缺陷的修复**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：lab 之前从不调用</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Socket.drainTx`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，发送缓冲会保留所有发过的字节（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`tx_cap=1024`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）——本轮 MQTT 只有</span></span>

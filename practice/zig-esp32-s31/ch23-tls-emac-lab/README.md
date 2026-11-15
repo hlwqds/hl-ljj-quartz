@@ -84,23 +84,27 @@ zig build ... -Dpin-cert-hex="$HEX" -Dtrust-chain=true -Dmqtt=true
 ```text
 # 板侧（logs/ch23-mqtt-tls.log）
 tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
-tls: app data 4 bytes first=20 2
 mqtt: CONNACK session_present=false return_code=0
+mqtt: SUBSCRIBE id=1 filter=s31/cmd queued 14 bytes
+mqtt: SUBACK id=1 granted0=0
 mqtt: PUBLISH qos1 id=7 queued 22 bytes
-tls: app data 4 bytes first=40 2
+mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board
 mqtt: PUBACK id=7
 mqtt: DISCONNECT queued
-ch23: mqtt exchange complete (connect/connack/publish/puback/disconnect) pending=0 all_acked=true
+ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/disconnect) pending=0 all_acked=true
 
 # 桩侧（logs/ch23-mqtt-stub.log）
 mqtt-stub: CONNECT client_id='s31-ch23'
+mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
+mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
 mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
 mqtt-stub: PUBACK id=7
 mqtt-stub: DISCONNECT
 ```
 
-两侧在**四处**逐字对上：CONNACK 的 `return_code=0`、QoS1 的 **packet id=7**、
-PUBLISH 的 topic 与载荷、以及桩侧确实读到 **DISCONNECT**。
+**双向**都验证了：板侧订阅 `s31/cmd` 收到 SUBACK（`granted0=0`），桩侧主动下推的
+`PUBLISH s31/cmd/hello-board` 被板侧用 `mqtt.decodePublish` 解出 topic 与载荷；
+板侧 QoS1 `PUBLISH id=7` 收到 `PUBACK id=7`；两端都看到 DISCONNECT。
 
 收工行 `pending=0 all_acked=true` 顺带验证了一个**真缺陷的修复**：lab 之前从不调用
 `Socket.drainTx`，发送缓冲会保留所有发过的字节（`tx_cap=1024`）——本轮 MQTT 只有
