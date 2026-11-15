@@ -126,8 +126,8 @@ mqtt-stub: DISCONNECT
 ```text
 mqtt: PINGREQ queued
 ch23: mqtt keepalive timeout (no PINGRESP in 2s), state=ESTABLISHED   ← 没有 FIN，纯计时器
-ch23: connection #2 iss=0xe28f9b55 port=45569 (fresh Client/socket/ISS)
-mqtt: PINGREQ queued
+ch23: RST sent, dropping the connection and reconnecting
+ch23: connection #2 iss=0x16fa15a3 port=38736 (fresh Client/socket/ISS)
 mqtt: PINGRESP received
 ch23: mqtt session 1 complete pending=0 all_acked=true
 ch23: done (1 session(s) over 2 connection(s))
@@ -135,7 +135,11 @@ ch23: done (1 session(s) over 2 connection(s))
 
 `state=ESTABLISHED` 是关键判据：收到 FIN 时状态会是 `CLOSE_WAIT`。超时动作与对端关闭相同——
 `resetSession()` 重建 Client/socket/ISS，而不是在旧连接上继续发。真实 MQTT 的超时值是
-CONNECT 里协商的 keepalive 的 1.5 倍（这里用 2 s 便于实验，协议默认 60 s）。
+CONNECT 里协商 keepalive 的 1.5 倍（与本仓 `app-mqtt-ota/src/session.zig` 引用 esp-mqtt
+`process_keepalive` 的做法一致）：本实验协商 **30 s** → 45 s，实验里缩到 **2 s** 便于观测。
+
+超时后板子先发一个 **RST** 再重建连接——不发 RST 的话旧连接会半开挂着，对端要等它自己的
+超时才释放，重连测试里还会让桩卡在 `recv` 上。
 
 桩侧对应：`accepted session 1/2` → `PINGREQ (silent: no PINGRESP, connection held open)`
 → 板子自己断开 → `accepted session 2/2` → 完整会话。

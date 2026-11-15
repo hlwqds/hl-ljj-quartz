@@ -772,12 +772,21 @@ pub export fn main() noreturn {
         }
 
         // 保活超时：PINGREQ 发出后 2 s 内没有 PINGRESP，就认为对端已死。
-        // 真实协议里超时值由 CONNECT 的 keepalive 协商（这里是 60 s 的 1/30，便于实验），
-        // 动作与"对端 FIN"相同：丢掉这条连接、重建 Client/socket/ISS 再来。
+        // 真实超时值是 CONNECT 协商 keepalive 的 1.5 倍（本仓 app-mqtt-ota/src/session.zig 引的
+        // 就是 esp-mqtt 的 process_keepalive 惯例）：本实验协商 30 s → 45 s，这里缩到 2 s 便于观测。
+        // 动作：先给对端一个 RST（否则旧连接会半开挂着，对端要等自己的超时才发现），
+        // 再按"对端关闭"同样的路径重建 Client/socket/ISS。
         if (build_options.mqtt and ping_pending and hw.elapsedUs(ping_at_us) > 2_000_000) {
             ping_pending = false;
             log.line("ch23: mqtt keepalive timeout (no PINGRESP in 2s), state={s}", .{conn.state.name()});
-            log.raw("ch23: dropping the connection and reconnecting\n");
+            sendAction(.{
+                .send = true,
+                .seq = conn.snd_nxt,
+                .ack = conn.rcv_nxt,
+                .flags = .{ .rst = true, .ack = true },
+                .to = .closed,
+            });
+            log.raw("ch23: RST sent, dropping the connection and reconnecting\n");
             resetSession();
             continue;
         }

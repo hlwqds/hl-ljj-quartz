@@ -110,14 +110,14 @@ UART（改成只打一次后 **1012 µs**，`logs/ch21-cwnd-cost2.log`），所�
 | R2.1a | ch21 多段在途 + cwnd 曲线（无丢包） | R1          | 已完成 2026-11-15                                                                                                                                                                                                                                                                                                          |
 | R2.1b | ch21 注入丢包 → 快重传 / cwnd 减半  | R2.1a       | 已完成 2026-11-15                                                                                                                                                                                                                                                                                                          |
 | R2.2  | ch22 socket/事件循环接真实链路      | R1          | R2.2a/R2.2b/R2.2c 已完成（证据与章节实测节均已进库）                                                                                                                                                                                                                                                                       |
-| R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        | 待做                                                                                                                                                                                                                                                                                                                       |
+| R2.3  | ch23 TLS 握手 + HTTPS GET           | R2.2        | **已完成 2026-11-15**：PIN + 链两种信任、有效期闸门正反例、板侧 GET 3937 B（`logs/ch23-tls-*.log`）                                                                                                                                                                                                                        |
 | R2.4  | ch24 MQTT 连接 / OTA 下载写 flash   | R2.3 + ch09 | **MQTT 双向 + 保活 + 断线重连均已上板**：一次启动内两次全新 TLS 握手、两次完整 MQTT 会话（`logs/ch23-mqtt-reconnect.log`）；重连新建 TLS Client/socket/ISS，不复用单次握手状态。**保活超时也已上板**（`--drop-pingresp-on` 静默桩 → `state=ESTABLISHED` 下 2 s 超时 → 新连接完成会话）；余下：QoS2、retained、OTA 写 flash |
 
 **进度（2026-11-15）**：第一步已完成——`s31-firmware` 的 `net-tcp` 落地有界多段在途
 （多段队列现为 32 槽、只重传队首、Karn 按 flight 复位、主机用例 27→32，板级 `net` profile
 `net_tcp` 11/11）；`ch21-cwnd-emac-lab` 已完成真链路数据面：64 KiB、`mismatches=0`、
 `cwnd` 1→45 MSS、板侧 1.87 MB/s（`logs/ch21-cwnd.log`）；R2.1b 的丢包恢复也已实测
-（`logs/ch21-cwnd-loss.log`）。**R2.1a / R2.1b 均已完成**；R2.2a/R2.2b/R2.2c 已完成，下一站 R2.3（TLS）。
+（`logs/ch21-cwnd-loss.log`）。**R2.1a / R2.1b 均已完成**；R2.2a/R2.2b/R2.2c 已完成，R2.3（TLS）已完成，当前在 R2.4（MQTT）。
 
 ### R2.1a 的硬前置（2026-11-15 已完成）：单段 → 有界多段在途
 

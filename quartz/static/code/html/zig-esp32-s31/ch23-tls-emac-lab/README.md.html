@@ -126,8 +126,8 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt keepalive timeout (no PINGRESP in 2s), state=ESTABLISHED   ← 没有 FIN，纯计时器</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: connection #2 iss=0xe28f9b55 port=45569 (fresh Client/socket/ISS)</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGREQ queued</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: RST sent, dropping the connection and reconnecting</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: connection #2 iss=0x16fa15a3 port=38736 (fresh Client/socket/ISS)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">mqtt: PINGRESP received</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: mqtt session 1 complete pending=0 all_acked=true</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch23: done (1 session(s) over 2 connection(s))</span></span>
@@ -135,7 +135,11 @@
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`state=ESTABLISHED`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 是关键判据：收到 FIN 时状态会是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`CLOSE_WAIT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。超时动作与对端关闭相同——</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`resetSession()`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 重建 Client/socket/ISS，而不是在旧连接上继续发。真实 MQTT 的超时值是</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT 里协商的 keepalive 的 1.5 倍（这里用 2 s 便于实验，协议默认 60 s）。</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT 里协商 keepalive 的 1.5 倍（与本仓 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`app-mqtt-ota/src/session.zig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 引用 esp-mqtt</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`process_keepalive`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的做法一致）：本实验协商 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**30 s**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → 45 s，实验里缩到 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**2 s**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 便于观测。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">超时后板子先发一个 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**RST**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 再重建连接——不发 RST 的话旧连接会半开挂着，对端要等它自己的</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">超时才释放，重连测试里还会让桩卡在 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`recv`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 上。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">桩侧对应：</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 1/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PINGREQ (silent: no PINGRESP, connection held open)`</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">→ 板子自己断开 → </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`accepted session 2/2`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> → 完整会话。</span></span>
