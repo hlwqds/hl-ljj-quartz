@@ -348,13 +348,56 @@ sector1: seq=3 state=ABORTED(4)    ← 被判废的那次
 写另一个扇区这一点是刻意做的：早期实现恒写 sector 0，第二次升级会先擦掉当前活动条目，
 断电窗口从"0"变成"整段擦写期"，回滚目标也从上一版退化为 factory。
 
-### 边界：镜像签名与 secure boot 仍未做
+## 镜像签名（步骤 1–3，**不烧 efuse**）
 
-现在已经做到：下载 → 写 `ota_0` → 回读校验 → 写 `otadata`（`NEW`）→ 复位后
-bootloader 标 `PENDING_VERIFY` 并从新槽启动 → 应用确认成 `VALID`；不确认则
+镜像尾部追加 80 字节签名块：`magic[8]="S31SIGN1"` + `pad[8]` + `r[32]` + `s[32]`，
+签名是对**前面所有字节**的 SHA-256 摘要做 ECDSA P-256（`openssl dgst -sha256 -sign`
+的语义）。板侧边收边算两个哈希：整份响应体（与回读、服务端对齐）和**只含载荷**的那份
+（供 `verifyPrehashed`），所以不需要把 217 KB 驻留内存。
+
+```bash
+python3 tools/sign_image.py keygen --out /tmp/s31sign          # 生成 sign-key.pem + sign-pub.hex
+python3 tools/sign_image.py sign --key /tmp/s31sign/sign-key.pem \
+  --in zig-out/bin/app.bin --out /tmp/app.signed.bin
+python3 tools/sign_image.py verify --pub-hex "$(cat /tmp/s31sign/sign-pub.hex)" --in /tmp/app.signed.bin
+# 板侧构建：-Drequire_signature=true -Dpubkey_hex="$(cat /tmp/s31sign/sign-pub.hex)"
+```
+
+**正例**（`logs/ch23-ota-sign-ok.log`）：
+
+```text
+ota: sha256 stream=703390a9… match=true
+ota: signature verified (trailer_len=80 magic=ok)
+ota: otadata seq=2 -> ota_1 sector=0 state=NEW(0) … readback=true
+I (198) boot: Loaded app from partition at offset 0x310000
+```
+
+**反例**（把载荷里一个字节翻转，`logs/ch23-ota-sign-bad.log`）：
+
+```text
+ota: sha256 stream=5e006b2a… match=true          ← 字节确实一致（写进去的就是收到的）
+ota: signature invalid (trailer_len=80 magic=ok)
+ota: refusing to commit an unsigned/invalid image (otadata NOT written)
+ch23: ota complete match=true bootable=false …
+```
+
+注意 `match=true` 与 `bootable=false` 同时出现才是正确语义：**字节完整 ≠ 可安装**。
+被拒后 otadata 不写、不复位，板子继续跑当前槽。
+
+### 这一步**没有**做什么
+
+`CONFIG_SECURE_BOOT` 没启用、efuse 没烧，bootloader 仍然接受未签名镜像——所以这是
+"应用层验签"，不是"设备只能跑签名固件"。真正启用 secure boot 是不可逆的（烧 efuse），
+属于独立的第四步，需要先确认这块板可牺牲。
+
+### 边界：secure boot（efuse）与防降级仍未做
+
+现在已经做到：下载 → 写非活动槽 → 回读校验 → **ECDSA 验签** → 写 `otadata`（`NEW`）→
+复位后 bootloader 标 `PENDING_VERIFY` 并从新槽启动 → 应用确认成 `VALID`；不确认则
 bootloader 标 `ABORTED` 并**回退到另一个槽**（A/B 下实测落到 `0x310000`，不是 factory）；
 擦写中途掉电也不会改变启动槽。
-**没有**做：镜像签名与 secure boot（`CONFIG_SECURE_BOOT`）、防降级（anti-rollback）。
+**没有**做：`CONFIG_SECURE_BOOT`（烧 efuse、不可逆）与防降级（anti-rollback）。
+应用层验签已上板，但**不等于** secure boot——bootloader 仍接受未签名镜像。
 
 ## 保活超时 → 自动重连（已上板）
 

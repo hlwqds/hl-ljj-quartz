@@ -83,6 +83,13 @@ var sector_used: usize = 0;
 var sectors: u32 = 0;
 
 var hasher: Sha256 = undefined;
+/// 只覆盖载荷（不含 80 B 签名块），用于 ECDSA 验签。
+var sig_hasher: Sha256 = undefined;
+/// 签名块（镜像最后 80 字节）：magic[8] + pad[8] + r[32] + s[32]。
+const sig_magic = "S31SIGN1";
+const sig_trailer_len: usize = 80;
+var trailer: [sig_trailer_len]u8 = undefined;
+var trailer_len: usize = 0;
 
 pub fn begin() Error!void {
     try partition.load();
@@ -152,6 +159,16 @@ pub fn begin() Error!void {
     log.line("ota: scratch base=0x{x} size={d} (past the last partition, {d} entries)", .{ base, capacity, partition.count });
 }
 
+fn hexTo64(hex: []const u8, out: *[64]u8) bool {
+    if (hex.len != 128) return false;
+    for (0..64) |i| {
+        const hi = std.fmt.charToDigit(hex[i * 2], 16) catch return false;
+        const lo = std.fmt.charToDigit(hex[i * 2 + 1], 16) catch return false;
+        out[i] = (hi << 4) | lo;
+    }
+    return true;
+}
+
 fn hexInto(dst: *[64]u8, src: []const u8) void {
     const digits = "0123456789abcdef";
     for (src, 0..) |b, i| {
@@ -168,6 +185,7 @@ fn resetBuffers() void {
     sector_used = 0;
     sectors = 0;
     hasher = Sha256.init(.{});
+    sig_hasher = Sha256.init(.{});
 }
 
 /// 喂一段 TLS 应用数据。返回 `null` 表示响应体还没收完。
@@ -218,8 +236,24 @@ fn parseHeader(head: []const u8) Error!void {
 
 fn feedBody(bytes: []const u8) Error!void {
     if (received + bytes.len > expected) return Error.TooLarge;
+    if (expected < sig_trailer_len) return Error.BadHeader;
+
+    // 两个哈希：`hasher` 覆盖**整个响应体**（与回读摘要、服务端整份 sha256 对齐），
+    // `sig_hasher` 只覆盖载荷（前 expected-80 字节，供 ECDSA 验签）。
     hasher.update(bytes);
-    received += bytes.len;
+    const payload_end = expected - sig_trailer_len;
+    const from = received;
+    const to = received + bytes.len;
+    const h0 = @min(from, payload_end);
+    const h1 = @min(to, payload_end);
+    if (h1 > h0) sig_hasher.update(bytes[h0 - from .. h1 - from]);
+    if (to > payload_end) {
+        const t0 = if (from > payload_end) from else payload_end;
+        const n = to - t0;
+        @memcpy(trailer[trailer_len..][0..n], bytes[t0 - from ..][0..n]);
+        trailer_len += n;
+    }
+    received = to;
 
     var i: usize = 0;
     while (i < bytes.len) {
@@ -390,13 +424,13 @@ fn finish() Error!Result {
 
     var stream_digest: [32]u8 = undefined;
     hasher.final(&stream_digest);
+    var sig_digest: [32]u8 = undefined;
+    sig_hasher.final(&sig_digest);
     var read_digest: [32]u8 = undefined;
     verify.final(&read_digest);
 
     const match = std.mem.eql(u8, &stream_digest, &read_digest) and received == expected;
-    // 手写十六进制：`std.fmt.bytesToHex` 会把格式化机器拖进 IROM。
-    // 本章的 `.flash.text` 窗口在 DROM 后移到 0x40030020 后是 192 KiB，
-    // 加 OTA 代码时曾因 128 KiB 窗口溢出而链接失败。
+    // 手写十六进制：`std.fmt.bytesToHex` 会把格式化机器拖进 IROM（text 窗口只有 192 KiB）。
     var stream_hex: [64]u8 = undefined;
     var read_hex: [64]u8 = undefined;
     hexInto(&stream_hex, &stream_digest);
@@ -404,6 +438,39 @@ fn finish() Error!Result {
     log.line("ota: wrote {d} bytes in {d} sector(s) at 0x{x}", .{ received, sectors, base });
     log.line("ota: sha256 stream={s}", .{stream_hex});
     log.line("ota: sha256 readback={s} match={}", .{ read_hex, match });
+
+    // 签名校验（步骤 1–3，不烧 efuse）：只认带 S31SIGN1 尾块且 ECDSA 验过的镜像。
+    // 放在哈希之后：被拒的镜像也要留下"字节一致但签名不对"的证据。
+    var sig_ok = true;
+    var sig_state: []const u8 = "not-required";
+    if (build_options.require_signature) {
+        sig_ok = false;
+        sig_state = "invalid";
+        if (trailer_len == sig_trailer_len and std.mem.eql(u8, trailer[0..8], sig_magic)) {
+            const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
+            var pk_bytes: [64]u8 = undefined;
+            if (hexTo64(build_options.pubkey_hex, &pk_bytes)) {
+                const pk = Ecdsa.PublicKey.fromSec1(&([_]u8{0x04} ++ pk_bytes)) catch null;
+                if (pk) |key| {
+                    var rs: [64]u8 = undefined;
+                    @memcpy(&rs, trailer[16..80]);
+                    const sig = Ecdsa.Signature.fromBytes(rs);
+                    if (sig.verifyPrehashed(sig_digest, key)) |_| {
+                        sig_ok = true;
+                        sig_state = "verified";
+                    } else |_| {}
+                }
+            }
+        }
+        log.line("ota: signature {s} (trailer_len={d} magic={s})", .{
+            sig_state, trailer_len, if (trailer_len == sig_trailer_len) "ok" else "short",
+        });
+    }
+    if (build_options.require_signature and !sig_ok) {
+        log.raw("ota: refusing to commit an unsigned/invalid image (otadata NOT written)\n");
+        active = false;
+        return .{ .expected = expected, .received = received, .sectors = sectors, .base = base, .match = match, .bootable = false };
+    }
     active = false;
     if (match and bootable) try writeOtaData(next_seq, img_new);
     return .{

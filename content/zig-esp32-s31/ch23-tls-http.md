@@ -1648,8 +1648,25 @@ sector1: seq=3 state=VALID(2)      ← 当前（ota_0）
 （`Loaded app from partition at offset 0x310000`），不是 factory——这才是 A/B 的意义。
 证据：`logs/ch23-ota-ab-{1,2,fallback}.log`。
 
-**边界**：镜像签名与 secure boot、防降级（anti-rollback）仍未做；
-镜像体是未签名的本工程 `app.bin`。
+**镜像签名（应用层，2026-11-16 上板）**：镜像尾部 80 字节 `S31SIGN1` + `r||s`，
+签名覆盖前面所有字节的 SHA-256 摘要（ECDSA P-256）。板侧边收边算两个哈希——整份响应体
+（与回读、服务端对齐）与只含载荷的那份（供 `verifyPrehashed`），不驻留整镜像：
+
+```text
+ota: sha256 stream=703390a9… match=true
+ota: signature verified (trailer_len=80 magic=ok)
+# 翻转载荷一个字节后：
+ota: sha256 stream=5e006b2a… match=true      ← 字节一致
+ota: signature invalid (trailer_len=80 magic=ok)
+ota: refusing to commit an unsigned/invalid image (otadata NOT written)
+```
+
+`match=true` 与 `bootable=false` 并存才是正确语义：**字节完整 ≠ 可安装**。证据：
+`logs/ch23-ota-sign-{ok,bad}.log`。
+
+**边界**：`CONFIG_SECURE_BOOT` 未启用、efuse 未烧，bootloader 仍接受未签名镜像——
+这是应用层验签，不是"设备只能跑签名固件"；secure boot 是不可逆的独立一步。防降级
+（anti-rollback）也未做。
 
 ### 23.11.6 可信时钟：两阶段取时 → 运行期 epoch 验有效期（2026-11-15）
 

@@ -1,0 +1,6 @@
+ota-server: payload 217152 bytes (/tmp/app.signed.bin) sha256=703390a91c910a5654d8954eeb9b7e34cbd27a6471cec9a3368986d951cf5a28
+ota-server: listening 4433 (tls1.3)
+ota-server: accepted ('10.42.0.240', 40090)
+ota-server: request GET /firmware.bin HTTP/1.1
+ota-server: sent 217152 bytes in 73 chunk(s)
+ota-server: done

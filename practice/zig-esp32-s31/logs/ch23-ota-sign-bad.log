@@ -1,0 +1,170 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x33ec
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 15 2026 22:13:06
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (33) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00180000
+I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (98) boot: End of partition table
+I (102) esp_image: segment 0: paddr=00310020 vaddr=40000020 size=214e0h (136416) map
+I (131) esp_image: segment 1: paddr=00331508 vaddr=2f000000 size=0006ch (   108) load
+I (133) esp_image: segment 2: paddr=0033157c vaddr=2f000070 size=02b70h ( 11120) load
+I (138) esp_image: segment 3: paddr=003340f4 vaddr=00000000 size=0bf44h ( 48964) 
+I (151) esp_image: segment 4: paddr=00340040 vaddr=40030040 size=04f8ch ( 20364) map
+I (157) boot: Loaded app from partition at offset 0x310000
+I (157) boot: Disabling RNG early entropy source...
+ch23-tls-emac-lab | TLS 1.3 client over EMAC
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2800ms bmsr=0x796d ssr=0xbc40
+ota: no pending entry to confirm (sector0 seq=2 state=VALID(2))
+ch23: connect 10.42.0.1:4433 fd=0 iss=0x82baae84 rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0x82baae84 ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 4433->46363 flags=0x12 seq=0x9016f421 ack=0x82baae85 win=64240 hlen=24 len=0
+tcp: established peer_iss=0x9016f422
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 0100008403039fe1b40ada603154228a14e18ca0dc39210afb3c6c92872a60a5
+CH[32] 5fe73cd074a600000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d002027c4c064c3e979f145ac317788e693369d4e60f1c76c57b4
+CH[128] da997f7a4877bf56
+dbg: tcp 4433->46363 flags=0x10 seq=0x9016f422 ack=0x82baaf12 win=64099 hlen=20 len=0
+dbg: tcp 4433->46363 flags=0x18 seq=0x9016f422 ack=0x82baaf12 win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 020000560303f080752bc3eb3dcc577f4f9aa2773bd944527b67c0243d3bb27e
+SH[32] 3a681410eb6000130100002e002b0002030400330024001d00204465eebaca50
+SH[64] fb1d9d785759d53b3de1e747eb04d0d9955160b9fe51695b9a6c
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=27c4c064 srvpub=54cfce6
+tls: hs_secret s=2643c956 c=f66ddd5d shared=54cfce6 th=d7a07618
+dbg: tcp 4433->46363 flags=0x10 seq=0x9016f522 ack=0x82baaf12 win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=455 have=361 total=460
+dbg: tcp 4433->46363 flags=0x10 seq=0x9016f622 ack=0x82baaf12 win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 4433->46363 flags=0x10 seq=0x9016f622 ack=0x82baaf12 win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 4433->46363 flags=0x18 seq=0x9016f722 ack=0x82baaf12 win=64099 hlen=20 len=2
+dbg: seg want=768 seq=768 len=2 deliver=true drop=0
+tls: client Finished 58 bytes queued
+ota: A/B active=ota_1 -> target=ota_0 base=0x190000 size=1572864 next_seq=3
+tls: TLS established (cert_trusted=true expiry_checked=false self_signed=true); GET queued 94 bytes
+dbg: tcp 4433->46363 flags=0x18 seq=0x9016f724 ack=0x82baafaa win=64000 hlen=20 len=239
+dbg: seg want=770 seq=770 len=239 deliver=true drop=0
+dbg: seg want=1009 seq=1009 len=256 deliver=true drop=0
+dbg: seg want=1265 seq=1265 len=256 deliver=true drop=0
+tls: app data 102 bytes first=48 54
+ota: response header 98 bytes content_length=217152
+dbg: seg want=1521 seq=1521 len=256 deliver=true drop=0
+dbg: seg want=1777 seq=1777 len=256 deliver=true drop=0
+dbg: seg want=2033 seq=2033 len=256 deliver=true drop=0
+dbg: seg want=2289 seq=2289 len=256 deliver=true drop=0
+dbg: seg want=2545 seq=2545 len=256 deliver=true drop=0
+dbg: seg want=2801 seq=2801 len=256 deliver=true drop=0
+tls: app data 3000 bytes first=e9 5
+tls: app data 3000 bytes first=a 95
+tls: app data 3000 bytes first=45 1
+tls: app data 3000 bytes first=6f 20
+tls: app data 3000 bytes first=97 20
+tls: app data 3000 bytes first=23 9
+tls: app data 3000 bytes first=ad 6
+tls: app data 3000 bytes first=37 6
+tls: app data 3000 bytes first=97 f0
+tls: app data 3000 bytes first=85 0
+tls: app data 3000 bytes first=69 8c
+tls: app data 3000 bytes first=93 b
+tls: app data 3000 bytes first=42 49
+tls: app data 3000 bytes first=10 c4
+tls: app data 3000 bytes first=13 d6
+tls: app data 3000 bytes first=76 55
+tls: app data 3000 bytes first=9 61
+tls: app data 3000 bytes first=76 93
+tls: app data 3000 bytes first=6c 0
+tls: app data 3000 bytes first=45 4
+tls: app data 3000 bytes first=e7 80
+tls: app data 3000 bytes first=b3 5
+tls: app data 3000 bytes first=52 54
+tls: app data 3000 bytes first=75 0
+tls: app data 3000 bytes first=cc 1d
+tls: app data 3000 bytes first=0 2
+tls: app data 3000 bytes first=b7 15
+tls: app data 3000 bytes first=b7 2
+tls: app data 3000 bytes first=13 35
+tls: app data 3000 bytes first=24 c5
+tls: app data 3000 bytes first=8d 1
+tls: app data 3000 bytes first=2e 9b
+tls: app data 3000 bytes first=1d 0
+tls: app data 3000 bytes first=33 87
+tls: app data 3000 bytes first=98 0
+tls: app data 3000 bytes first=8 14
+tls: app data 3000 bytes first=89 40
+tls: app data 3000 bytes first=d6 92
+tls: app data 3000 bytes first=23 24
+tls: app data 3000 bytes first=88 d5
+tls: app data 3000 bytes first=b3 9
+tls: app data 3000 bytes first=80 4
+tls: app data 3000 bytes first=81 5b
+tls: app data 3000 bytes first=74 4
+tls: app data 3000 bytes first=5 0
+tls: app data 3000 bytes first=95 d9
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=0 0
+tls: app data 3000 bytes first=53 1d
+tls: app data 3000 bytes first=ed 6e
+tls: app data 3000 bytes first=72 75
+tls: app data 3000 bytes first=fe ff
+tls: app data 3000 bytes first=92 4
+tls: app data 3000 bytes first=e8 1
+tls: app data 1152 bytes first=40 b5
+ota: wrote 217152 bytes in 54 sector(s) at 0x190000
+ota: sha256 stream=5e006b2a3b3d938823cbb84aaf0184bf26b41fe8956ff56212066cbe920582af
+ota: sha256 readback=5e006b2a3b3d938823cbb84aaf0184bf26b41fe8956ff56212066cbe920582af match=true
+ota: signature invalid (trailer_len=80 magic=ok)
+ota: refusing to commit an unsigned/invalid image (otadata NOT written)
+ch23: ota complete match=true bootable=false bytes=217152 sectors=54 base=0x190000
+ch23: readback verified (sha256 of flash == sha256 of stream)
