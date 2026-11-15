@@ -40,9 +40,11 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1) -> None:
+def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, session: int = 1, state: dict | None = None) -> None:
     if retained is None:
         retained = {}
+    if state is None:
+        state = {"established": False, "queue": []}
     with ctx.wrap_socket(raw, server_side=True) as s:
         print("mqtt-stub: tls established", flush=True)
         while True:
@@ -54,8 +56,19 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
             if ptype == 1:  # CONNECT
                 client_id_len = struct.unpack(">H", body[10:12])[0]
                 cid = body[12:12 + client_id_len].decode(errors="replace")
-                print(f"mqtt-stub: CONNECT client_id={cid!r}", flush=True)
-                s.sendall(b"\x20\x02\x00\x00")  # CONNACK: session_present=0, accepted
+                connect_flags = body[7]
+                clean = bool(connect_flags & 0x02)
+                print(f"mqtt-stub: CONNECT client_id={cid!r} clean_session={clean}", flush=True)
+                state["persistent"] = not clean
+                if clean:
+                    state["established"] = False
+                    state["queue"].clear()
+                    present = 0
+                else:
+                    present = 1 if state["established"] else 0
+                    state["established"] = True
+                s.sendall(bytes([0x20, 0x02, present, 0x00]))
+                print(f"mqtt-stub: CONNACK session_present={present}", flush=True)
             elif ptype == 8:  # SUBSCRIBE
                 packet_id = struct.unpack(">H", body[0:2])[0]
                 tlen = struct.unpack(">H", body[2:4])[0]
@@ -73,7 +86,12 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                     flags = 0x05  # qos=2 (bits 2:1 = 10) | retain=1
                     s.sendall(bytes([0x30 | flags, len(body)]) + body)
                     print("mqtt-stub: PUBLISH qos2 retain id=21 sent (stored)", flush=True)
-                else:
+                for topic, payload in state["queue"]:
+                    body = struct.pack(">H", len(topic)) + topic + payload
+                    s.sendall(bytes([0x30, len(body)]) + body)
+                    print("mqtt-stub: PUBLISH qos0 sent (delivered from session queue)", flush=True)
+                state["queue"].clear()
+                if session == 2:
                     # 第二轮：不再 fresh publish，只从存储投递——这才是 retained 的语义。
                     for topic, payload in retained.items():
                         body = struct.pack(">H", len(topic)) + topic + struct.pack(">H", 21) + payload
@@ -131,6 +149,9 @@ def serve(ctx, raw, drop_pingresp: bool = False, retained: dict | None = None, s
                 print("mqtt-stub: PINGRESP", flush=True)
             elif ptype == 14:  # DISCONNECT
                 print("mqtt-stub: DISCONNECT", flush=True)
+                if state.get("persistent", False):
+                    state["queue"].append((b"s31/cmd", b"queued-while-offline"))
+                    print("mqtt-stub: queued a message for the offline period", flush=True)
                 break
 
 
@@ -153,10 +174,11 @@ def main() -> int:
     ls.listen(1)
     print(f"mqtt-stub: listening {args.port} (tls1.3)", flush=True)
     retained: dict[bytes, bytes] = {}
+    session_state = {"established": False, "queue": []}
     for sess in range(args.accepts):
         raw, _ = ls.accept()
         print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
-        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1)
+        serve(ctx, raw, drop_pingresp=(sess + 1) in args.drop_pingresp_on, retained=retained, session=sess + 1, state=session_state)
     return 0
 
 

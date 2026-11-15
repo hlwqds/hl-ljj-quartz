@@ -494,6 +494,31 @@ retained 的跨连接语义，而不是"每次都无条件重发"。
 | PUBREL 的固定头 | flags 必须是 `0b0010`（`0x62`），`encodeAck` 已按类型处理；写成 `0x60` 会被对端当协议错误 |
 | 保活触发点      | 从 QoS1 的 PUBACK 挪到 QoS2 的 PUBCOMP——否则 QoS2 还在途就发 PINGREQ，顺序证据会乱        |
 
+## 会话恢复：`clean_session=false` + 离线排队（已上板）
+
+CONNECT 现在带 `clean_session=false`，桩按 MQTT 的会话语义维护状态：第一轮结束后
+把一条消息排进离线队列，第二轮 CONNACK 回 `session_present=1` 并补投：
+
+```text
+# 板侧（logs/ch23-mqtt-session-resume.log）
+mqtt: CONNACK session_present=false return_code=0        ← 第一轮：新会话
+ch23: connection #2 …                                    ← 第二轮：新 TLS 握手
+mqtt: CONNACK session_present=true return_code=0         ← 会话被恢复
+mqtt: downstream PUBLISH topic=s31/cmd payload=queued-while-offline qos=0 …
+
+# 桩侧（-stub.log）
+CONNECT client_id='s31-ch23' clean_session=False
+CONNACK session_present=0
+DISCONNECT
+queued a message for the offline period                  ← 离线期间入队
+CONNECT client_id='s31-ch23' clean_session=False
+CONNACK session_present=1
+PUBLISH qos0 sent (delivered from session queue)         ← 恢复后补投
+```
+
+判据有三条：第二轮 `session_present=true`、补投的载荷是离线期间产生的那条、
+且桩侧没有在第二轮重新"fresh publish"它。
+
 ## 断线重连（已上板）
 
 stub 用 `--accepts 2`，板侧在第一轮会话收工后**不复用任何握手状态**，而是重建连接：

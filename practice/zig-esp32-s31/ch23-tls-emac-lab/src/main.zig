@@ -869,7 +869,7 @@ pub export fn main() noreturn {
                 var tmp: [256]u8 = undefined;
                 http_sent = true;
                 if (build_options.mqtt) {
-                    const n = mqtt.encodeConnect(&tmp, .{ .client_id = "s31-ch23", .keepalive_s = 30 }) catch |e| {
+                    const n = mqtt.encodeConnect(&tmp, .{ .client_id = "s31-ch23", .keepalive_s = 30, .clean_session = false }) catch |e| {
                         log.line("mqtt: encode {s}", .{@errorName(e)});
                         hw.halt();
                     };
