@@ -384,6 +384,17 @@ ch23: ota complete match=true bootable=false …
 注意 `match=true` 与 `bootable=false` 同时出现才是正确语义：**字节完整 ≠ 可安装**。
 被拒后 otadata 不写、不复位，板子继续跑当前槽。
 
+主机侧复核（esptool 读回，`ota: … NOT written` 不只是一行自述）：
+
+```text
+otadata sector0: seq=2 state=VALID(2)      ← 仍是升级前的条目（指向 ota_1）
+otadata sector1: seq=4294967295 (blank)    ← 没被写过
+ota_0 头部: e9 05 02 4f …                   ← 被拒的镜像确实写进了非活动槽（magic 0xE9）
+```
+
+也就是说：**镜像写进去了、字节也对，但 otadata 没翻**，所以 bootloader 仍选旧槽——
+安全性的来源是"最后才写 otadata"，不是"没写 flash"。
+
 ### 这一步**没有**做什么
 
 `CONFIG_SECURE_BOOT` 没启用、efuse 没烧，bootloader 仍然接受未签名镜像——所以这是
@@ -630,12 +641,13 @@ python3 tools/capture.py --port /dev/ttyUSB1 --seconds 20 --out /tmp/ch23.log
 
 ## 文件
 
-| 文件                                       | 说明                                                        |
-| ------------------------------------------ | ----------------------------------------------------------- |
-| `src/main.zig`                             | TCP 客户端 + TLS 接线（本文件）                             |
-| `src/tls_client.zig` …                     | `s31-firmware/components/net-tls-http` 快照                 |
-| `src/socket.zig` / `wire.zig` / …          | `s31-firmware/components/net-sockets` 快照（含客户端形状）  |
-| `src/tcp.zig` / `frame.zig` / `emac.zig` … | ch20/ch21/ch22 快照                                         |
-| `src/flash.zig` / `partition.zig`          | ch09 快照（OTA 落盘：ROM 读/写/擦 + 分区表解析）            |
-| `src/ota.zig`                              | HTTP 头解析、4 KiB 攒批、流式 SHA-256、回读比对             |
-| `tools/ota_server.py`                      | OTA 用 TLS 1.3 服务端（确定性载荷 + Content-Length + 分块） |
+| 文件                                       | 说明                                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `src/main.zig`                             | TCP 客户端 + TLS 接线（本文件）                                                           |
+| `src/tls_client.zig` …                     | `s31-firmware/components/net-tls-http` 快照                                               |
+| `src/socket.zig` / `wire.zig` / …          | `s31-firmware/components/net-sockets` 快照（含客户端形状）                                |
+| `src/tcp.zig` / `frame.zig` / `emac.zig` … | ch20/ch21/ch22 快照                                                                       |
+| `src/flash.zig` / `partition.zig`          | ch09 快照（OTA 落盘：ROM 读/写/擦 + 分区表解析）                                          |
+| `src/ota.zig`                              | HTTP 头解析、4 KiB 攒批、双 SHA-256（整份/载荷）、回读比对、签名块解析 + ECDSA P-256 验签 |
+| `tools/ota_server.py`                      | OTA 用 TLS 1.3 服务端（确定性载荷 + Content-Length + 分块）                               |
+| `tools/sign_image.py`                      | 镜像签名工具：keygen / sign（DER→r‖s）/ verify（宿主侧自检）                              |
