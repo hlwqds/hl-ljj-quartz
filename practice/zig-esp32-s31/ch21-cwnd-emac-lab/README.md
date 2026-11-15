@@ -180,10 +180,21 @@ TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），小帧继�
 现在 `action` 13.6 + `handle` 1.0 + `poll` 0.4 ≈ 15.0 ms，对 `elapsed` 的 ~23–26 ms 仍有
 ~10 ms 未归因；试过再加一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加会超过 `elapsed_us`
 （口径不闭合），所以撤掉了——宁可少一个数，也不留一个读不懂的数。
-下一刀是压**每字节**成本，但宽度路线有个前提要看清：`tx_buf` 虽然 `align(16)`，帧里
-ETH(14)+IPv4(20) 之后 TCP 头在 **34**、载荷在 **54**，**载荷只有 2 字节对齐**
-（4 字节读写会是 2-mod-4 的非对齐访问）。所以安全的选项是 2 字节宽度（预期 ~10%），
-要上 4 字节得先改布局或实测本核对非对齐 32 位访问是否 trap。
+下一刀是压**每字节**成本。宽度路线的前提已经实测定掉了：
+
+```text
+ch21: PROBE-START unaligned u32
+ch21: PROBE-DONE unaligned_u32=ok value=0xdeadbeef
+```
+
+`*align(1) u32` 在偏移 2 上写读都正常 → **本核支持非对齐 32 位访存**，所以载荷在
+`tx_buf` 第 54 字节（2 mod 4）也可以按 4 字节处理，不需要改布局、也不需要退回 2 字节档
+（`../logs/ch21-cwnd-probe.log`）。
+
+同一次还加了 `mcycle` 计时（自由运行、无 MMIO）：`total_cyc=2684830 → body_us=33560`
+对 `elapsed_us=33828`（99.2%），循环体的账终于闭合。body 内 `action` 13.58 ms（`asm` 12.58 +
+`tx` 0.74），`handle` 1.0 与 `poll` 0.19 在 body 之外——**body 内仍有 ~19 ms 不在
+`sendAction` 里**（`conn.tick` / `fillWindow` 的记账 / 各种检查），下一层要单独包 `fillWindow`。
 
 ## 丢包恢复（R2.1b）：丢一个中间段
 

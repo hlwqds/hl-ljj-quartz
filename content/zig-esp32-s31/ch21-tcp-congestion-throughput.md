@@ -1103,6 +1103,11 @@ ch21: cost sends=51 loops=27 build_us=5180 tx_us=698 poll_us=500 poll_idle=0 fil
 `align(16)` 的 1518 B DMA 缓冲，`txFrame` 返回前已等 OWN 清零），省掉 `build` 与那次拷贝，
 合计约 10.7 ms/轮（`logs/ch21-cwnd-opt2.log`）。
 
+**宽度路线的前置已实测**：载荷在 `tx_buf` 第 54 字节（2 mod 4），但本核对 `*align(1) u32`
+的非对齐访问是正常的（`PROBE-DONE unaligned_u32=ok`，`logs/ch21-cwnd-probe.log`），
+所以下一步可以按 4 字节处理图案与校验和，而不必先改帧布局。同一次还引入 `mcycle`
+计时：`body_us` 33560 对 `elapsed_us` 33828（99.2%），循环体的账闭合。
+
 **第 2 轮优化（零拷贝组帧，已验证）**：数据段直接组进 `emac.tx_buf`（ETH 14 + IPv4 20 +
 TCP 头 + 载荷 = 1514 ≤ 1518，`txFrame` 返回前已等 OWN），两次整帧拷贝一起消失。
 `elapsed_us` 33684 → **23288（−30.9%）**、吞吐 **2814153 B/s**、主机 **4.73 MB/s**、

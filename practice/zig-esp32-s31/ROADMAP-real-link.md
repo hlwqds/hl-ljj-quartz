@@ -57,13 +57,15 @@ fill 5048 + cksum 7288 + build 5185 + tx 698 + **其余 ≈5500（拷贝/编码 
 UART（改成只打一次后 **1012 µs**，`logs/ch21-cwnd-cost2.log`），所以 `handle` 不再是重点。
 剩下 `asm` 12.6 ms（图案 ≈99 µs/段 + 校验和 ≈143 µs/帧 + 三头 ≈38 µs）与 ~10 ms 未归因。
 
-- 宽度：**2 字节**是安全档（载荷在 `tx_buf` 第 54 字节，2 对齐），但收益只有 ~10%
-  （校验和本来就是 16 位字，只能省循环开销；图案省一次存储）；**4 字节**才是 4× 的刀，
-  前提是先解决 54 的 2-mod-4 错位——改布局，或先做一次 5 分钟的板级实验确认本核
-  对非对齐 32 位访问不 trap。
-- 未归因的 ~10 ms：`loop_us` 那次尝试口径不闭合已撤；下一版用**自由运行的 mcycle 差值**
-  （ch05 `src/clock.zig` 有 `csrr mcycle` 的写法，80 MHz 下 32 位够 53 s）代替 nowUs 对，
-  并统计 `sendAction`/`handleFrame` 的调用次数，先把账对上再优化。
+- **对齐问题已答（2026-11-15）**：`*align(1) u32` 在本核上偏移 2 写读正常
+  （`PROBE-DONE unaligned_u32=ok`，`logs/ch21-cwnd-probe.log`）→ **4 字节宽度可用**，
+  不必改帧布局、也不必退回 2 字节档。下一步就直接把图案与校验和按 4 字节写/读。
+- **账已用 mcycle 闭合**：`total_cyc=2684830 → body_us=33560` vs `elapsed_us=33828`（99.2%）。
+  body 内 `action` 13.58（`asm` 12.58 + `tx` 0.74），`handle` 1.0、`poll` 0.19 在 body 之外；
+  **body 内 ~19 ms 仍不在 `sendAction` 里**（`conn.tick` / `fillWindow` 记账 / 检查），
+  下一层单独包 `fillWindow`。
+- 运行间波动大（elapsed 23.1–33.8 ms、吞吐 1.94–2.84 MB/s），单次差值 <30% 一律当噪声；
+  任何优化都要连跑两轮再下结论。
 
 ## R2：传输与服务
 

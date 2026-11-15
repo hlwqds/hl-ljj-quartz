@@ -68,7 +68,16 @@ const Stats = struct {
     rx_verify_us: u64 = 0, // 其中：IPv4/TCP 解析 + 校验和验证
     rx_state_us: u64 = 0, // 其中：conn.onSegment + snd.onAck + cwnd.onAck + record
     loops: u32 = 0,
+    /// 主循环体的总周期数（mcycle 差值，自由运行、无 MMIO）——用来把 elapsed 的账闭合。
+    cyc_total: u64 = 0,
 };
+
+/// 读 `mcycle` 低 32 位。80 MHz 下 53.7 s 才回绕，单次传输窗口远小于它。
+fn mcycleLo() u32 {
+    return asm volatile ("csrr %[ret], mcycle"
+        : [ret] "=r" (-> u32),
+    );
+}
 var stats: Stats = .{};
 var conn: tcp.Conn = .{};
 var cwnd: cong.Cwnd = .{};
@@ -412,6 +421,7 @@ pub export fn main() noreturn {
     var frame: [1600]u8 = undefined;
     const start_us = hw.nowUs();
     while (true) {
+        const cyc0 = mcycleLo();
         const now_us = hw.nowUs();
 
         if (host_mac != null and !syn_sent) {
@@ -441,6 +451,20 @@ pub export fn main() noreturn {
             cwnd.mss = @as(u32, conn.mss);
             // 计时起点在 `fillWindow` 里打（第一段真正发出那一刻）：
             // 这一行 UART 有 ~110 B ≈ 9.6 ms，落在窗口里会把吞吐算小 30%。
+            // 探针：非对齐 32 位访存在本核上是否可用（决定 4 字节宽度那条路能不能走）。
+            // 载荷在 tx_buf 的第 54 字节，天生 2-mod-4；若这里 trap，串口会先打 PROBE-START。
+            log.raw("ch21: PROBE-START unaligned u32\n");
+            var probe_buf: [8]u8 align(4) = .{ 0, 1, 2, 3, 4, 5, 6, 7 };
+            const p_unaligned: *align(1) u32 = @ptrCast(probe_buf[2..6].ptr);
+            p_unaligned.* = 0xDEAD_BEEF;
+            const back = p_unaligned.*;
+            log.line("ch21: PROBE-DONE unaligned_u32={s} value=0x{x:0>8} bytes={d},{d}", .{
+                if (back == 0xDEAD_BEEF) "ok" else "MISMATCH",
+                back,
+                probe_buf[2],
+                probe_buf[3],
+            });
+
             // 校准 hw.nowUs() 自身单价：所有分段计时都靠它，先知道“尺子”多贵。
             // 200 次取平均（每次调用 = 写 update 寄存器 + 等 bit 清零 + 两次读）。
             const cal_t0 = hw.nowUs();
@@ -475,6 +499,9 @@ pub export fn main() noreturn {
                     stats.poll_idle,    stats.fill_us,   stats.cksum_us,     stats.asm_us,      stats.action_us,
                     stats.handle_us,    stats.rx_verify_us, stats.rx_state_us,
                 });
+                log.line("ch21: cyc total_cyc={d} body_us={d}", .{
+                    stats.cyc_total, stats.cyc_total / 80,
+                });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));
                 log.raw("ch21: FIN sent (no 2MSL wait in this lab)\n");
@@ -496,6 +523,7 @@ pub export fn main() noreturn {
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
         stats.loops += 1;
+        stats.cyc_total += mcycleLo() -% cyc0;
         // 注：曾试过在这里再包一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加后
         // 超过 `elapsed_us`（`now_us` 取自循环顶、`elapsed` 取自首段发出），口径不闭合，
         // 所以撤掉——宁可少一个数，也不留一个读不懂的数。
