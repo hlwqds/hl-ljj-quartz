@@ -1,0 +1,121 @@
+ch23: connect 10.42.0.1:8883 fd=0 iss=0xf984c34d rng_secure=true
+ch23: clock=none (expiry will be reported unverified)
+ch23: trust=CHAIN anchor=425 B (sha256 first4=62 7 9d 2a) expiry=unverified (no trusted clock)
+arp: host mac learned
+dbg: out syn flags=0x02 seq=0xf984c34d ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 8883->43470 flags=0x12 seq=0x6faf45e6 ack=0xf984c34e win=64240 hlen=24 len=0
+tcp: established peer_iss=0x6faf45e7
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303c5ab7a49c1a7f0ec1e482e8c5d3bb96cd233cb28776c5dc2ff48
+CH[32] 1a1775226afa00000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d002002910d05e754234932898802417cc13e7edb0118bcf96f49
+CH[128] 0acc86f631583933
+dbg: tcp 8883->43470 flags=0x10 seq=0x6faf45e7 ack=0xf984c3db win=64099 hlen=20 len=0
+dbg: tcp 8883->43470 flags=0x18 seq=0x6faf45e7 ack=0xf984c3db win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+SH[0] 0200005603034f0bc5d2fe803c0ce26e95e48d2229f686e0e66b2b2ce1fa2495
+SH[32] 34d0ac2fd75e00130100002e002b0002030400330024001d0020349fdce22dd4
+SH[64] 92e09a8e3b0ae579d2a63bb40f45dfdb1601ede951aa77f5fe47
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+tls: pub=291d5 srvpub=1a53aa49
+tls: hs_secret s=a945409 c=4d02061 shared=1a53aa49 th=86e0f849
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+dbg: tcp 8883->43470 flags=0x10 seq=0x6faf46e7 ack=0xf984c3db win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: tcp 8883->43470 flags=0x10 seq=0x6faf47e7 ack=0xf984c3db win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 8883->43470 flags=0x10 seq=0x6faf47e7 ack=0xf984c3db win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 8883->43470 flags=0x18 seq=0x6faf48e7 ack=0xf984c3db win=64099 hlen=20 len=3
+dbg: seg want=768 seq=768 len=3 deliver=true drop=0
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
+dbg: tcp 8883->43470 flags=0x18 seq=0x6faf48ea ack=0xf984c441 win=64000 hlen=20 len=239
+dbg: seg want=771 seq=771 len=239 deliver=true drop=0
+dbg: seg want=1010 seq=1010 len=256 deliver=true drop=0
+dbg: seg want=1266 seq=1266 len=9 deliver=true drop=0
+tls: app data 4 bytes first=20 2
+mqtt: CONNACK session_present=false return_code=0
+mqtt: SUBSCRIBE id=1 filter=s31/cmd queued 14 bytes
+dbg: seg want=1275 seq=1275 len=27 deliver=true drop=0
+tls: app data 5 bytes first=90 3
+mqtt: SUBACK id=1 granted0=0
+mqtt: PUBLISH qos1 id=7 queued 22 bytes
+dbg: seg want=1302 seq=1302 len=44 deliver=true drop=0
+tls: app data 22 bytes first=30 14
+mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board
+dbg: seg want=1346 seq=1346 len=26 deliver=true drop=0
+tls: app data 4 bytes first=40 2
+mqtt: PUBACK id=7
+mqtt: PINGREQ queued
+dbg: seg want=1372 seq=1372 len=24 deliver=true drop=0
+tls: app data 2 bytes first=d0 0
+mqtt: PINGRESP received
+mqtt: DISCONNECT queued
+tcp: state=CLOSE_WAIT
+ch23: mqtt session 1 complete pending=0 all_acked=true
+ch23: reconnect #2 iss=0x105029bc port=36757
+dbg: out syn flags=0x02 seq=0x105029bc ack=0x00000000
+tcp: SYN sent
+tcp: state=SYN_SENT
+dbg: tcp 8883->36757 flags=0x12 seq=0xc8b7cffc ack=0x105029bd win=64240 hlen=24 len=0
+tcp: established peer_iss=0xc8b7cffd
+tcp: state=ESTABLISHED
+tls: ClientHello 141 bytes queued
+CH[0] 010000840303f74f5c4d4aadcd0de33c354dffc9193aef75ae62d62f70c23d5d
+CH[32] c5f56faf809300000213010100005900000014001200000f636832332d737475
+CH[64] 622e6c6f63616c002b0003020304000a00040002001d000d0004000204030033
+CH[96] 00260024001d0020aa583e8041cc54af6efba6204165f1ed52a651ebe0d81b17
+CH[128] 90aa891e70187326
+dbg: tcp 8883->36757 flags=0x10 seq=0xc8b7cffd ack=0x10502a4a win=64099 hlen=20 len=0
+dbg: tcp 8883->36757 flags=0x18 seq=0xc8b7cffd ack=0x10502a4a win=64099 hlen=20 len=256
+dbg: seg want=0 seq=0 len=256 deliver=true drop=0
+dbg: rec ok off=0 ct=22 len=90
+dbg: rec ok off=95 ct=20 len=1
+dbg: rec ok off=101 ct=23 len=45
+dbg: rec wait off=151 ct=23 len=455 have=105 total=460
+dbg: rec wait off=0 ct=23 len=455 have=105 total=460
+dbg: tcp 8883->36757 flags=0x10 seq=0xc8b7d0fd ack=0x10502a4a win=64099 hlen=20 len=256
+dbg: seg want=256 seq=256 len=256 deliver=true drop=0
+dbg: rec wait off=0 ct=23 len=455 have=361 total=460
+dbg: tcp 8883->36757 flags=0x10 seq=0xc8b7d1fd ack=0x10502a4a win=64099 hlen=20 len=256
+dbg: seg want=512 seq=512 len=256 deliver=true drop=0
+dbg: tcp 8883->36757 flags=0x10 seq=0xc8b7d1fd ack=0x10502a4a win=64099 hlen=20 len=256
+dbg: seg want=768 seq=512 len=256 deliver=false drop=0
+dbg: tcp 8883->36757 flags=0x18 seq=0xc8b7d2fd ack=0x10502a4a win=64099 hlen=20 len=3
+dbg: seg want=768 seq=768 len=3 deliver=true drop=0
+tls: client Finished 58 bytes queued
+tls: TLS established (cert_trusted=true expiry_checked=false); MQTT CONNECT queued 22 bytes
+dbg: tcp 8883->36757 flags=0x18 seq=0xc8b7d300 ack=0x10502ab0 win=64000 hlen=20 len=239
+dbg: seg want=771 seq=771 len=239 deliver=true drop=0
+dbg: seg want=1010 seq=1010 len=256 deliver=true drop=0
+dbg: seg want=1266 seq=1266 len=9 deliver=true drop=0
+tls: app data 4 bytes first=20 2
+mqtt: CONNACK session_present=false return_code=0
+mqtt: SUBSCRIBE id=1 filter=s31/cmd queued 14 bytes
+dbg: seg want=1275 seq=1275 len=27 deliver=true drop=0
+tls: app data 5 bytes first=90 3
+mqtt: SUBACK id=1 granted0=0
+mqtt: PUBLISH qos1 id=7 queued 22 bytes
+dbg: seg want=1302 seq=1302 len=44 deliver=true drop=0
+tls: app data 22 bytes first=30 14
+mqtt: downstream PUBLISH topic=s31/cmd payload=hello-board
+dbg: seg want=1346 seq=1346 len=26 deliver=true drop=0
+tls: app data 4 bytes first=40 2
+mqtt: PUBACK id=7
+mqtt: PINGREQ queued
+dbg: seg want=1372 seq=1372 len=24 deliver=true drop=0
+tls: app data 2 bytes first=d0 0
+mqtt: PINGRESP received
+mqtt: DISCONNECT queued
+tcp: state=CLOSE_WAIT
+ch23: mqtt session 2 complete pending=0 all_acked=true
+ch23: reconnect verified (two TLS handshakes, two MQTT sessions)

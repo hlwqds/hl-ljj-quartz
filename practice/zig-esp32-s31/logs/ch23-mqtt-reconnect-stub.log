@@ -1,0 +1,21 @@
+mqtt-stub: listening 8883 (tls1.3)
+mqtt-stub: accepted session 1/2
+mqtt-stub: tls established
+mqtt-stub: CONNECT client_id='s31-ch23'
+mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
+mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
+mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=7
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
+mqtt-stub: DISCONNECT
+mqtt-stub: accepted session 2/2
+mqtt-stub: tls established
+mqtt-stub: CONNECT client_id='s31-ch23'
+mqtt-stub: SUBSCRIBE id=1 filter='s31/cmd'
+mqtt-stub: PUBLISH downstream topic='s31/cmd' payload=b'hello-board'
+mqtt-stub: PUBLISH qos1 id=7 topic='s31/status' payload=b'online'
+mqtt-stub: PUBACK id=7
+mqtt-stub: PINGREQ
+mqtt-stub: PINGRESP
+mqtt-stub: DISCONNECT

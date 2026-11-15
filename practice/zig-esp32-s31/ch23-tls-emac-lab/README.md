@@ -118,6 +118,35 @@ mqtt-stub: DISCONNECT
 几十字节所以照常工作，但再发约 1 KB 后 `Socket.send` 会一直返回 `.again`，会话停死。
 现在每收到推进 `snd_una` 的 ACK 就按增量消费，`pending` 归零。
 
+## 断线重连（已上板）
+
+stub 用 `--accepts 2`，板侧在第一轮会话收工后**不复用任何握手状态**，而是重建连接：
+
+```text
+ch23: trust=CHAIN anchor=425 B … expiry=unverified (no trusted clock)
+tls: hs_secret s=a945409 c=4d02061 …                 ← 第一轮
+ch23: mqtt session 1 complete pending=0 all_acked=true
+ch23: reconnect #2 iss=0x105029bc port=36757
+tls: TLS established (cert_trusted=true …)            ← 第二轮：全新握手
+ch23: mqtt session 2 complete pending=0 all_acked=true
+ch23: reconnect verified (two TLS handshakes, two MQTT sessions)
+```
+
+桩侧对应：`accepted session 1/2` → CONNECT → DISCONNECT，`accepted session 2/2` → CONNECT → DISCONNECT。
+
+**三条必须新建、不能"重置复用"的状态**（写进 `resetSession()`）：
+
+| 状态           | 原因                                                             |
+| -------------- | ---------------------------------------------------------------- |
+| TLS `Client`   | `Transcript`/`Flight` 属于单次握手，复用会把两次握手混进同一转录 |
+| socket fd      | `Table.connect()` 重新分配；旧 fd 停在被对端关闭的状态           |
+| ISS 与本地端口 | 重新从 TRNG 取；否则撞主机侧自身 TIME_WAIT 的四元组              |
+
+第一次实现漏了 `tcp_started` 这个"只发一次 SYN"的局部标志，重连后不发 SYN——现象是
+"日志里出现 reconnect #2 然后再无输出"。它已移入 `resetSession()`。
+
+证据：`logs/ch23-mqtt-reconnect.log`（板）、`logs/ch23-mqtt-reconnect-stub.log`（桩）。
+
 ## 信任两种模式（都已上板）
 
 | 模式 | 构建                                  | 语义                                                           | 板上证据                                       |

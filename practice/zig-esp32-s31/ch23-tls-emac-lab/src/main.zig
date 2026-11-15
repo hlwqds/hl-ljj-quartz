@@ -78,6 +78,10 @@ var dbg_seg: u32 = 0;
 /// MQTT DISCONNECT 已入队、正在等发送缓冲排空。
 var mqtt_disconnect_pending = false;
 var mqtt_disconnect_at_us: u64 = 0;
+/// 本轮已完成多少条 MQTT 会话；`-Dmqtt=true` 时用它决定是否重连而不是收工。
+var sessions_done: u32 = 0;
+var tls_reader: random.Reader = undefined;
+var tcp_started = false;
 /// 已镜像给 socket 的字节数。**不能**用 `Socket.rcv_nxt` 当去重期望：它在
 /// `onSegment` 压入和 `recv()` 交付两处都会 +n，drain 过的字节会让期望值翻倍，
 /// 于是下一段被判成乱序丢弃（实测 want=1024 而 seq=512）。
@@ -562,6 +566,44 @@ fn utcFromUnix(unix: u64) cert.UtcTime {
     };
 }
 
+/// 丢掉上一条连接的全部状态，为下一条连接准备。
+///
+/// **必须新建 TLS Client**：`Transcript`/`Flight` 属于单次握手，复用会把两次握手的
+/// 字节混进同一转录。socket 用新 fd（`Table.connect()`），ISS/端口重新从 TRNG 取，
+/// 否则会撞主机侧自身的 TIME_WAIT 四元组。
+fn resetSession() void {
+    conn = .{};
+    tbl = .{};
+    var seed: [6]u8 = undefined;
+    rng.fill(&seed);
+    iss = (@as(u32, seed[0]) << 24) | (@as(u32, seed[1]) << 16) | (@as(u32, seed[2]) << 8) | seed[3];
+    local_port = 30000 + (@as(u16, seed[4]) | (@as(u16, seed[5] & 0x3f) << 8)) % 25000;
+    bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
+    peer_iss_known = false;
+    cfd = @intCast(tbl.connect());
+    tls_client = tls.Client.init(.{
+        .server_name = server_name,
+        .trust_cert_der = if (pinned_cert.len != 0 and !build_options.trust_chain) pinned_cert else null,
+        .trust_anchor_der = if (pinned_cert.len != 0 and build_options.trust_chain) pinned_cert else null,
+        .now = if (build_options.epoch == 0) null else utcFromUnix(@intCast(build_options.epoch)),
+    }, tls_reader);
+    ch_sent = false;
+    fin_sent = false;
+    http_sent = false;
+    rx_app_len = 0;
+    last_state = .closed;
+    rx_expected = 0;
+    tx_drained = 0;
+    tls_in_len = 0;
+    mqtt_disconnect_pending = false;
+    mqtt_disconnect_at_us = 0;
+    tcp_started = false;
+    dbg_tcp = 0;
+    dbg_seg = 0;
+    dbg_rec = 0;
+    log.line("ch23: reconnect #{d} iss=0x{x:0>8} port={d}", .{ sessions_done + 1, iss, local_port });
+}
+
 fn boardFill(_: ?*anyopaque, out: []u8) void {
     rng.fill(out);
 }
@@ -580,6 +622,7 @@ pub export fn main() noreturn {
     local_port = 30000 + (@as(u16, seed[4]) | (@as(u16, seed[5] & 0x3f) << 8)) % 25000;
     bases = .{ .local_iss = iss +% 1, .peer_iss = 0 };
     const reader = random.Reader{ .fillFn = boardFill, .secure = true };
+    tls_reader = reader;
     tls_client = tls.Client.init(.{
         .server_name = server_name,
         // 同一份 DER 两种用法：链模式下当锚（叶证书只需被它签发），
@@ -617,7 +660,6 @@ pub export fn main() noreturn {
 
     var frame: [1600]u8 = undefined;
     const start_us = hw.nowUs();
-    var tcp_started = false;
     while (true) {
         const cyc0 = cycNow();
         const now_us = hw.nowUs();
@@ -721,10 +763,16 @@ pub export fn main() noreturn {
         // 给 DISCONNECT 一个固定的发送窗口：`txPending()` 要等对端 ACK 才归零，
         // 而 stub 读到 DISCONNECT 就退出，ACK 是否被我们处理取决于时序。
         if (mqtt_disconnect_pending and hw.elapsedUs(mqtt_disconnect_at_us) > 1_000_000) {
-            log.line("ch23: mqtt exchange complete (connect/connack/subscribe/suback/downlink/publish/puback/pingreq/pingresp/disconnect) pending={d} all_acked={}", .{
-                tbl.socks[cfd].txPending(), conn.allAcked(),
+            sessions_done += 1;
+            log.line("ch23: mqtt session {d} complete pending={d} all_acked={}", .{
+                sessions_done, tbl.socks[cfd].txPending(), conn.allAcked(),
             });
-            hw.halt();
+            if (sessions_done >= 2) {
+                log.raw("ch23: reconnect verified (two TLS handshakes, two MQTT sessions)\n");
+                hw.halt();
+            }
+            resetSession();
+            continue;
         }
         if (http_sent and rx_app_len > 0 and !build_options.mqtt) {
             log.line("ch23: response {d} bytes received, halting", .{rx_app_len});

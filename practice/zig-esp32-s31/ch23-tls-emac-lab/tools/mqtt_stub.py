@@ -40,22 +40,7 @@ def read_packet(sock):
     return hdr[0], body
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8883)
-    args = ap.parse_args()
-
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    ctx.load_cert_chain(ROOT / "certs/server-cert.pem", ROOT / "certs/server-key.pem")
-
-    import socket
-    ls = socket.socket()
-    ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    ls.bind(("0.0.0.0", args.port))
-    ls.listen(1)
-    print(f"mqtt-stub: listening {args.port} (tls1.3)", flush=True)
-    raw, _ = ls.accept()
+def serve(ctx, raw) -> None:
     with ctx.wrap_socket(raw, server_side=True) as s:
         print("mqtt-stub: tls established", flush=True)
         while True:
@@ -102,6 +87,28 @@ def main() -> int:
             elif ptype == 14:  # DISCONNECT
                 print("mqtt-stub: DISCONNECT", flush=True)
                 break
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8883)
+    ap.add_argument("--accepts", type=int, default=1, help="how many connections to serve (reconnect test uses 2)")
+    args = ap.parse_args()
+
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.load_cert_chain(ROOT / "certs/server-cert.pem", ROOT / "certs/server-key.pem")
+
+    import socket
+    ls = socket.socket()
+    ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ls.bind(("0.0.0.0", args.port))
+    ls.listen(1)
+    print(f"mqtt-stub: listening {args.port} (tls1.3)", flush=True)
+    for sess in range(args.accepts):
+        raw, _ = ls.accept()
+        print(f"mqtt-stub: accepted session {sess + 1}/{args.accepts}", flush=True)
+        serve(ctx, raw)
     return 0
 
 
