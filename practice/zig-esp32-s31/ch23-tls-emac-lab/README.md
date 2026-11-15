@@ -580,7 +580,21 @@ prod_ota: refusing to commit (otadata NOT written)
 # 镜像内容被改（logs/ch23-prodota-badimg.log）
 prod_ota: manifest rejected: Sha256Mismatch
 prod_ota: refusing to commit (otadata NOT written)
+
+# 载荷被截断（logs/ch23-prodota-trunc.log）
+prod_ota: manifest rejected: LengthMismatch (declared=4096 got=3996)
+prod_ota: refusing to commit (otadata NOT written)
+
+# 合法签名的低版本（logs/ch23-prodota-down.log）
+prod_ota: manifest verified version=1 image_len=4096
+prod_ota: version check Downgrade (current=2 candidate=1)
+prod_ota: refusing to commit (otadata NOT written)
 ```
+
+**四种判决 + 降级全部有板侧日志**：accepted / `LengthMismatch` / `Sha256Mismatch` /
+`BadSignature` / `Downgrade`。长度那一关必须在摘要之前比——`verifyDigest` 的文档把
+"声明长度 vs 实际字节数"划给调用方，漏掉它的话截断载荷会先在摘要上报成 `Sha256Mismatch`，
+把"半包"误诊成"内容被改"。
 
 **"签名错"与"摘要错"必须分得开**：改版本号落在签名覆盖范围（前 44 B）内，摘要却仍
 匹配，所以只有 Ed25519 能拦住它——这两条日志正是这个区别的证明。

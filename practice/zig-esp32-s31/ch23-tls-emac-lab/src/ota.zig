@@ -417,6 +417,18 @@ fn verifyManifestFromFlash(base_off: u32, total: usize) bool {
         return false;
     };
 
+    // 长度这一关由调用方负责（verifyDigest 的文档就是这么划的）：先比对清单声明的
+    // image_len 与实际收到的镜像字节数，否则截断/半包会在摘要那关报成 Sha256Mismatch。
+    const declared = prod_ota.decodeManifest(&man) catch |e| {
+        log.line("prod_ota: manifest rejected: {s}", .{@errorName(e)});
+        return false;
+    };
+    const got = total - prod_ota.manifest_len;
+    if (declared.image_len != got) {
+        log.line("prod_ota: manifest rejected: LengthMismatch (declared={d} got={d})", .{ declared.image_len, got });
+        return false;
+    }
+
     var img_hasher = Sha256.init(.{});
     var chunk: [1024]u32 align(4) = undefined;
     var off: u32 = base_off + prod_ota.manifest_len;

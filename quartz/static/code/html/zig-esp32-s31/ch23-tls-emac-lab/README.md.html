@@ -580,7 +580,21 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 镜像内容被改（logs/ch23-prodota-badimg.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest rejected: Sha256Mismatch</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 载荷被截断（logs/ch23-prodota-trunc.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest rejected: LengthMismatch (declared=4096 got=3996)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 合法签名的低版本（logs/ch23-prodota-down.log）</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: manifest verified version=1 image_len=4096</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: version check Downgrade (current=2 candidate=1)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">prod_ota: refusing to commit (otadata NOT written)</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**四种判决 + 降级全部有板侧日志**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：accepted / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`LengthMismatch`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Sha256Mismatch`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> /</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`BadSignature`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> / </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Downgrade`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。长度那一关必须在摘要之前比——</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`verifyDigest`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的文档把</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">"声明长度 vs 实际字节数"划给调用方，漏掉它的话截断载荷会先在摘要上报成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`Sha256Mismatch`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">把"半包"误诊成"内容被改"。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**"签名错"与"摘要错"必须分得开**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">：改版本号落在签名覆盖范围（前 44 B）内，摘要却仍</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">匹配，所以只有 Ed25519 能拦住它——这两条日志正是这个区别的证明。</span></span>
