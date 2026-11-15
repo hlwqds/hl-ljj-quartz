@@ -283,6 +283,11 @@ socket 永远进不了 `established`，而现象像“握手没收到”——�
 | R2.3c | 握手驱动（消费 ServerHello…Finished、密钥调度切换、应用数据）          | 组件侧齐了：`Transcript`/`parseServerHello`/EE-Cert-CV-Finished 解析/`Flight` 顺序机（Finished 已验）/`tls_protect` 记录保护（固件 `5c396ee`、`f7b7de4`，net-tls-http 53 项）；余下：客户端状态机 + 板侧记录层收发 |
 | R2.3d | 板侧 HTTPS GET（同一 lab 上加记录层）                                  | 待做                                                                                                                                                                                                               |
 
+**驱动必须特判的两种记录（真实服务器会发）**：`ChangeCipherSpec`(0x14)——OpenSSL 默认
+为中间盒兼容发一条哑 CCS，驱动要**静默跳过**（`tls_protect.open` 只认 0x17，必须先过滤）；
+`alert`(0x21)——要把 level+description 打出来，而不是当解析错误吞掉，因为服务端拒绝
+ClientHello（例如没有共同套件）时发的正是它。
+
 **证据边界（必须写进任何 R2.3 的结论里）**：随机数来自板级 TRNG（`secure = true`）时，
 那轮 TLS 的随机性才算真实；只要来源是测试流（`secure = false`），结论只能到
 **报文编码与密钥调度接线**，不能声称会话安全。`Reader.cryptographicallySecure()`
