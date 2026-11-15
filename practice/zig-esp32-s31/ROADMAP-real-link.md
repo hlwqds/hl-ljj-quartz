@@ -202,6 +202,29 @@ socket 层要发的段变成帧。
    `union(enum) { pattern: *const Sender, bytes: []const u8 }`，两条路径共用同一套
    ETH/IP/TCP 头与最小帧补齐逻辑（`frame.zig` 的既有用例继续覆盖头/长度/补齐）。
 
+#### R2.2b 已上板（2026-11-15）
+
+`practice/zig-esp32-s31/ch22-socket-emac-lab`：板侧用生产 socket 层做**服务端**
+（`Table.listen` + `takeReady`），`Socket.send` 写 64 KiB，主机 `connect` 后逐字节校验。
+
+| 指标     | 值                                                      | 证据                        |
+| -------- | ------------------------------------------------------- | --------------------------- |
+| 应用字节 | 65536 / 65536，`mismatches=0`                           | `logs/ch22-socket-host.log` |
+| 板侧吞吐 | 1299879 B/s（`elapsed_us=50417`）                       | `logs/ch22-socket.log`      |
+| 状态链   | `LISTEN → SYN_RCVD → ESTABLISHED → CLOSING → TIME_WAIT` | 同上                        |
+| 分组     | 69 帧发完全部 64 KiB（≈1460 B/段）                      | 同上                        |
+
+踩到的两个坑（已修，写进 lab README 与 skill）：
+
+1. **握手窗口的自等**：非 SYN 段必须先投给 `cfd orelse backlog[0]`，否则
+   “要 `established` 才能 `accept` / 要 `accept` 才投递 ACK”互相等死；
+   现象是主机 `connect()` 成功但收不到任何字节。
+2. **串口抓取的占口竞态**：先起 `cat` 再烧录会让 esptool 打不开端口（烧录静默失败，
+   看起来像“板子不打印”）。`tools/capture.py` 自己用 DTR/RTS 复位，与 esptool 串行使用。
+
+余下（R2.2c）：板侧**收**数据未实测、窗口未被真正卡住、重传路径无丢包注入证据；
+生产 `net-wire` 还没改用 socket 层（那是 R2.2d 的收口）。
+
 #### 驱动必须自己维护的三个量（socket 层不校验它们，实测确认）
 
 `socket.zig` 的 `onSegment` 有两条“注入模型合法、真链路危险”的宽松（已用用例

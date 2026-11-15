@@ -1,0 +1,128 @@
+# ch22-socket-emac-lab：把 socket 层接到真实链路上
+
+> 所属章节：[[ch22-socket-api-event-loop|第二十二章：socket API 与事件循环]] · 系列：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
+
+> [!success] 验证状态：**已上板（2026-11-15）**
+>
+> 板子是**服务端**（生产 socket 层 `Table.listen` + `accept`），主机作客户端连上来；
+> 板侧通过 `Socket.send` 发 64 KiB，主机逐字节校验。
+>
+> ```text
+> # 板侧（logs/ch22-socket.log）
+> ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
+> tcp: state=LISTEN
+> arp: host mac learned
+> tcp: SYN from :32796 seq=0x8f54af4a
+> tcp: state=SYN_RCVD
+> tcp: accepted fd=1
+> tcp: state=ESTABLISHED
+> ch22: socket complete bytes=65536 queued=65536 elapsed_us=50417 throughput_Bps=1299879
+> ch22: FIN sent
+> tcp: state=CLOSING
+> tcp: state=TIME_WAIT
+> ch22: halt state=TIME_WAIT mirrored=0 drained=65536 skip_dup=0
+> ```
+>
+> ```text
+> # 主机（logs/ch22-socket-host.log）
+> connected ('10.42.0.240', 40000) local=('10.42.0.1', 32796)
+> received=65536 expected=65536 mismatches=0 elapsed_s=0.052 rate_Bps=1250807
+> closed
+> ```
+>
+> `mismatches=0` 才是判据：板侧“发完”和主机“收对”是两件事。
+
+## 拓扑
+
+| 端               | 地址             | 角色                             |
+| ---------------- | ---------------- | -------------------------------- |
+| 主机 `enp0s31f6` | `10.42.0.1/24`   | **客户端**：connect 板子并校验   |
+| 板子             | `10.42.0.240/24` | **服务端**：`Table.listen` 40000 |
+
+方向与 ch21 相反：ch21 的 `recv_bulk.py` 是监听器等别人连进来，这里必须主动 `connect`。
+
+## 接线（本 lab 相对 ch21 的增量）
+
+| 方向     | 做法                                                    | 为什么                                         |
+| -------- | ------------------------------------------------------- | ---------------------------------------------- |
+| 线上真相 | `tcp.Conn`（`listen`/`onSegment`/`tick`/`appClose`）    | 它管 `snd_nxt/rcv_nxt/RTO/重传`                |
+| API 表面 | 生产 `Table`/`Socket`（vendor 快照）                    | fd 表、`tx_buf/rx_buf`、EAGAIN、背压           |
+| RX 镜像  | `wire.fromTcp(seg, Bases)` → `Table.deliver`            | 两套序号空间换算；`Bases` 取 `ISS + 1`         |
+| RX 去重  | 只在 `rs.seq == mirrored` 时投递数据段                  | socket 层 `.data` 不校验 seq，重传段会重复入账 |
+| TX       | `Socket.txPeek` 线性化 → `frame.buildDataFrame(.bytes)` | 环形缓冲折返时直接切会静默错位                 |
+| ACK      | `conn.snd_una` 推进多少就 `drainTx` 多少                | `tx_buf` 是应用数据唯一副本，重传还要用        |
+| 窗口     | `Socket.rxFree()`                                       | socket 层无接收背压，超出即丢                  |
+
+握手窗口里有个**顺序陷阱**（踩过一次）：子 socket 要收到握手 ACK 才变 `established`，
+而 `takeReady` 只出不 `established` 的子 socket。所以非 SYN 段必须先投给
+`cfd orelse backlog[0]`（窥视不出队），否则“等 accept 才投递、等投递才 accept”互相等死。
+现象是主机 `connect()` 成功但一个字节也收不到。
+
+## 复现
+
+```bash
+# 1. 构建 + 转镜像
+zig build -Dtarget=riscv32-freestanding-eabihf \
+  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
+esptool --chip esp32s31 elf2image --flash-mode dio --flash-size 4MB --flash-freq 80m \
+  -o zig-out/bin/app.bin zig-out/bin/app.elf
+
+# 2. 烧录（需要 idf-bootstrap/ 里有一次 IDF 构建产出的 bootloader/分区表）
+sh tools/flash.sh /dev/ttyUSB1
+
+# 3. 抓串口（脚本自己复位板子；别同时用 cat 占口，否则 esptool 打不开）
+python3 tools/capture.py --port /dev/ttyUSB1 --seconds 25 --out ../logs/ch22-socket.log
+
+# 4. 主机作客户端校验
+python3 tools/verify_client.py | tee ../logs/ch22-socket-host.log
+```
+
+`capture.py` 用 pyserial 的 DTR/RTS 复位时序，所以要与 esptool 串行使用。
+本机没有一个“默认带 pyserial/esptool”的 python3，命令：
+
+```bash
+PY=/nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8/bin/python3.14
+SP=/nix/store/nmvhanfnqjsxzpj01w9vksaj1f28kiy4-python3.14-pyserial-3.5/lib/python3.14/site-packages
+env -u LD_LIBRARY_PATH PYTHONPATH=$SP $PY tools/capture.py ...
+```
+
+`env -u LD_LIBRARY_PATH` 是必需的：会话 shell 的 glibc/GUI 库路径会让 nix 的 esptool launcher
+直接 `stack smashing detected`。
+
+## 主机侧判据
+
+```bash
+python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
+```
+
+应用数据的生成函数在两侧必须一致（板侧 `src/main.zig` 的 `appByte()`、
+主机侧 `tools/verify_client.py` 的 `app_byte()`）：`(i*37+11) ^ (i>>8) ^ 0x5A`。
+用非常数图案是为了能暴露“段边界错一位”——常数填充会让错位看起来仍然正确。
+
+## 文件
+
+| 文件                                           | 说明                                                        | 浏览                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `src/main.zig`                                 | 板侧驱动：RX 镜像/去重、TX 出口、ACK 后 drain               | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/main.zig)           |
+| `src/frame.zig`                                | 零拷贝组帧；载荷来源 `union{pattern, bytes}`                | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/frame.zig)          |
+| `src/tcp.zig` / `checksum.zig`                 | ch20 快照：状态机、序号算术、RTO、伪首部校验和              | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/tcp.zig)            |
+| `src/socket.zig` / `netstub.zig` / `event.zig` | 生产 socket 层快照（`s31-firmware/components/net-sockets`） | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/socket.zig)         |
+| `src/wire.zig`                                 | 适配层：`netstub.Segment` ↔ 真实 `tcp.Segment`（带基址）    | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/wire.zig)           |
+| `src/host_tests.zig`                           | 主机侧单测入口（185 用例）                                  | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/host_tests.zig)     |
+| `tools/capture.py`                             | 串口抓取 + 自己复位（避免占口竞态）                         | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/capture.py)       |
+| `tools/verify_client.py`                       | 主机客户端：connect → 收 64 KiB → 逐字节校验                | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/verify_client.py) |
+
+## 验收判据
+
+- [x] `zig build` 退出 0；`elf2image` 两个 flash 段
+- [x] `zig build test` **185/185** 通过（含生产 socket 层快照与适配层）
+- [x] 板侧 `LISTEN → SYN_RCVD → accepted fd=1 → ESTABLISHED`
+- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1299879`
+- [x] 主机 `received=65536 mismatches=0`
+- [x] 板侧 `FIN sent → CLOSING → TIME_WAIT`
+
+## 已知未做
+
+- 板侧**收**数据没有实测：socket 层的 `recv` 在真链路上还没被调用过（主机只 `shutdown`）。
+- 窗口只按 `rxFree()` 通告，主机没真正被窗口卡住过（单向 64 KiB 不会填满接收缓冲）。
+- 重传路径靠 `skip_dup` 计数器留痕（本机跑 0 次），没有主动丢包注入的证据。
