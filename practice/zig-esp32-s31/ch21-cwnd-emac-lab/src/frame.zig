@@ -49,14 +49,20 @@ pub const Params = struct {
 /// 34 + 60 + 1460 会误判 BufferTooSmall，曾经因此一帧都发不出去）。
 pub fn buildDataFrame(tx: []u8, snd: *const sender.Sender, p: Params) Error!usize {
     if (p.offset + p.payload_len > p.total) return Error.PayloadOutOfRange;
-    if (tx.len < tcp_at + tcp.MIN_HEADER + p.payload_len) return Error.BufferTooSmall;
+    // 返回的帧**至少** 60 字节（最小帧补齐），所以缓冲也至少要有这么多：
+    // 只按“头 + 载荷”检查会让短载荷帧在补齐时写越界。
+    const need = @max(tcp_at + tcp.MIN_HEADER + p.payload_len, min_frame_len);
+    if (tx.len < need) return Error.BufferTooSmall;
 
     @memcpy(tx[0..6], &p.dst_mac);
     @memcpy(tx[6..12], &p.src_mac);
     tx[12] = 0x08; // IPv4
     tx[13] = 0x00;
 
-    const hlen = tcp.encode(p.hdr, .{}, "", tx[tcp_at..][0..tcp.MAX_HEADER]) catch return Error.Encode;
+    // 数据段不带选项 → 头恒为 MIN_HEADER(20)。这里**必须**只切 20 字节：
+    // 若切 `MAX_HEADER`(60)，`tx` 刚好够放“头 + 载荷”时会越界（Debug 下 panic，
+    // ReleaseSmall 下是 UB），而缓冲检查只要求 34 + 20 + payload。
+    const hlen = tcp.encode(p.hdr, .{}, "", tx[tcp_at..][0..tcp.MIN_HEADER]) catch return Error.Encode;
     snd.fill(p.offset, p.payload_len, tx[tcp_at + hlen ..][0..p.payload_len]);
     const seg_len = hlen + p.payload_len;
     _ = checksum.fillTcp(p.src_ip, p.dst_ip, tx[tcp_at..][0..seg_len]);
@@ -137,6 +143,16 @@ test "frame: 短载荷补齐到 60 字节，且补齐字节不进校验和" {
     try testing.expectEqual(@as(u16, 20 + 20 + 2), ip.total_len);
     // 校验和覆盖的只有 20 + 2 字节
     try testing.expect(checksum.verifyTcp(ip.src, ip.dst, tx[tcp_at..][0 .. 20 + 2]));
+}
+
+test "frame: 短载荷帧需要 60 字节缓冲（补齐也受契约保护）" {
+    var snd = sender.Sender.init(4096, 0x2026_2223);
+    // 34 + 20 + 1 = 55 < 60：帧会被补到 60，所以 55 字节缓冲必须被拒绝
+    var tight: [55]u8 = undefined;
+    try testing.expectError(Error.BufferTooSmall, buildDataFrame(tight[0..], &snd, params(0, 1, 4096)));
+    // 正好 60 字节就够了
+    var exact: [60]u8 = undefined;
+    try testing.expectEqual(@as(usize, 60), try buildDataFrame(exact[0..], &snd, params(0, 1, 4096)));
 }
 
 test "frame: 越界的 offset/len 被拒绝（不会组出半截帧）" {

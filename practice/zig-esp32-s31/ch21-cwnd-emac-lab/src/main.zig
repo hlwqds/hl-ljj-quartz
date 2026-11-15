@@ -50,6 +50,7 @@ const iss: u32 = 0x2026_2222;
 const initial_ssthresh: u32 = 64 * 1024;
 
 var host_mac: ?[6]u8 = null;
+var arp_logged = false;
 
 /// 时间戳计数器：把“770 µs/段”拆成能判读的四块。
 /// 只打一行（`complete`），不进热路径日志——理由同 trace 缓冲。
@@ -64,7 +65,8 @@ const Stats = struct {
     action_us: u64 = 0, // 整个 sendAction（含组帧、校验和、TX）
     asm_us: u64 = 0, // 零拷贝路径：在 tx_buf 里组帧（ETH+IP+TCP 头 + 图案 + 校验和）
     handle_us: u64 = 0, // 整个 handleFrame（RX 校验 + 状态机 + 回包）
-    loop_us: u64 = 0, // 主循环体（除 rxPollCopy）
+    rx_verify_us: u64 = 0, // 其中：IPv4/TCP 解析 + 校验和验证
+    rx_state_us: u64 = 0, // 其中：conn.onSegment + snd.onAck + cwnd.onAck + record
     loops: u32 = 0,
 };
 var stats: Stats = .{};
@@ -259,6 +261,8 @@ fn dumpTrace() void {
 
 fn handleTcp(l4: []const u8, now_us: u64) void {
     const seg = tcp.parse(l4) catch return;
+    const s0 = hw.nowUs();
+    defer stats.rx_state_us += hw.nowUs() - s0;
     if (seg.hdr.dst_port != local_port or seg.hdr.src_port != host_port) return;
 
     const prev_una = conn.snd_una;
@@ -297,7 +301,10 @@ fn handleIpv4(src_mac: [6]u8, payload: []const u8, now_us: u64) void {
     const l4 = h.payload(payload) catch return;
     switch (h.protocol) {
         6 => {
-            if (!checksum.verifyTcp(h.src, h.dst, l4)) {
+            const v0 = hw.nowUs();
+            const ok = checksum.verifyTcp(h.src, h.dst, l4);
+            stats.rx_verify_us += hw.nowUs() - v0;
+            if (!ok) {
                 log.line("tcp: bad checksum from {d}.{d}.{d}.{d}", .{ h.src[0], h.src[1], h.src[2], h.src[3] });
                 return;
             }
@@ -336,7 +343,12 @@ fn handleFrameInner(frame: []const u8, now_us: u64) void {
             answerArp(p);
             if (p.op == arp.Op.reply and inet.eql(p.spa, host_ip)) {
                 host_mac = p.sha;
-                log.raw("arp: host mac learned\n");
+                // 只打一次：这行在 `handleFrame` 里，落在数据阶段的计时窗口内时
+                // 每行 ≈2 ms 的 UART（25 B @115200）会直接算进 `handle_us`。
+                if (!arp_logged) {
+                    arp_logged = true;
+                    log.raw("arp: host mac learned\n");
+                }
             }
         },
         0x0800 => handleIpv4(frame[6..12].*, frame[14..], now_us),
@@ -429,6 +441,13 @@ pub export fn main() noreturn {
             cwnd.mss = @as(u32, conn.mss);
             // 计时起点在 `fillWindow` 里打（第一段真正发出那一刻）：
             // 这一行 UART 有 ~110 B ≈ 9.6 ms，落在窗口里会把吞吐算小 30%。
+            // 校准 hw.nowUs() 自身单价：所有分段计时都靠它，先知道“尺子”多贵。
+            // 200 次取平均（每次调用 = 写 update 寄存器 + 等 bit 清零 + 两次读）。
+            const cal_t0 = hw.nowUs();
+            var cal_i: u32 = 0;
+            while (cal_i < 200) : (cal_i += 1) _ = hw.nowUs();
+            const nowus_ns: u64 = (hw.nowUs() - cal_t0) * 1000 / 200;
+            log.line("ch21: nowus_cal us={d} ns_per_call={d}", .{ (hw.nowUs() - cal_t0) / 200, nowus_ns });
             log.line("ch21: data start seq=0x{x:0>8} total={d} mss={d} snd_wnd={d} cap={d}", .{
                 conn.snd_nxt, total_bytes, conn.mss, conn.snd_wnd, cwnd.inFlightLimit(rwnd()),
             });
@@ -451,8 +470,10 @@ pub export fn main() noreturn {
                     cwnd.fast_retx,
                     cwnd.timeouts,
                 });
-                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} asm_us={d} action_us={d} handle_us={d}", .{
-                    stats.sends, stats.loops, stats.build_us, stats.tx_us, stats.poll_us, stats.poll_idle, stats.fill_us, stats.cksum_us, stats.asm_us, stats.action_us, stats.handle_us,
+                log.line("ch21: cost sends={d} loops={d} build_us={d} tx_us={d} poll_us={d} poll_idle={d} fill_us={d} cksum_us={d} asm_us={d} action_us={d} handle_us={d} rx_verify_us={d} rx_state_us={d}", .{
+                    stats.sends,        stats.loops,     stats.build_us,     stats.tx_us,       stats.poll_us,
+                    stats.poll_idle,    stats.fill_us,   stats.cksum_us,     stats.asm_us,      stats.action_us,
+                    stats.handle_us,    stats.rx_verify_us, stats.rx_state_us,
                 });
                 dumpTrace();
                 sendAction(conn.appClose(now_us));
@@ -475,8 +496,9 @@ pub export fn main() noreturn {
 
         // ACK 密集：轮询超时要小，否则 RTT 采样会被 20 ms 的轮询粒度污染。
         stats.loops += 1;
-        const loop_end_marker = hw.nowUs();
-        _ = loop_end_marker;
+        // 注：曾试过在这里再包一层 `loop_us`，但它与 `handle_us`/`poll_us` 相加后
+        // 超过 `elapsed_us`（`now_us` 取自循环顶、`elapsed` 取自首段发出），口径不闭合，
+        // 所以撤掉——宁可少一个数，也不留一个读不懂的数。
         const p0 = hw.nowUs();
         const r = emac.rxPollCopy(200, &frame) catch |e| {
             stats.poll_us += hw.nowUs() - p0;
