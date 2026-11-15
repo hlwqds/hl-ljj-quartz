@@ -497,7 +497,9 @@ retained 的跨连接语义，而不是"每次都无条件重发"。
 ## 会话恢复：`clean_session=false` + 离线排队（已上板）
 
 CONNECT 现在带 `clean_session=false`，桩按 MQTT 的会话语义维护状态：第一轮结束后
-把一条消息排进离线队列，第二轮 CONNACK 回 `session_present=1` 并补投：
+把一条消息排进离线队列；第二轮 CONNACK 回 `session_present=1`，随后在板子**重新
+SUBSCRIBE 之后**把离线队列补投（本 lab 的板子每轮都会重新订阅，所以补投骑在 SUBACK 上；
+真实 broker 也可以在 CONNACK 后立即补投——顺序不同，语义都是"会话内的离线消息"）：
 
 ```text
 # 板侧（logs/ch23-mqtt-session-resume.log）
@@ -509,12 +511,18 @@ mqtt: downstream PUBLISH topic=s31/cmd payload=queued-while-offline qos=0 …
 # 桩侧（-stub.log）
 CONNECT client_id='s31-ch23' clean_session=False
 CONNACK session_present=0
+SUBSCRIBE id=1 filter='s31/cmd' → SUBACK
 DISCONNECT
 queued a message for the offline period                  ← 离线期间入队
 CONNECT client_id='s31-ch23' clean_session=False
 CONNACK session_present=1
-PUBLISH qos0 sent (delivered from session queue)         ← 恢复后补投
+SUBSCRIBE id=1 filter='s31/cmd' → SUBACK                 ← 板子每轮都重订阅
+PUBLISH qos0 sent (delivered from session queue)         ← 紧接着补投离线队列
+PUBLISH qos2 retain id=21 sent (delivered from retained store)   ← retained 走另一条路径
 ```
+
+两条投递的标记不同（`session queue` vs `retained store`），顺序也固定：**先离线队列、
+后 retained**——前者是"会话里排队的"，后者是"主题上留存的"。
 
 判据有三条：第二轮 `session_present=true`、补投的载荷是离线期间产生的那条、
 且桩侧没有在第二轮重新"fresh publish"它。

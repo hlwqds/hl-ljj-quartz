@@ -497,7 +497,9 @@
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 会话恢复：</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">`clean_session=false`</span><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold"> + 离线排队（已上板）</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT 现在带 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`clean_session=false`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，桩按 MQTT 的会话语义维护状态：第一轮结束后</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">把一条消息排进离线队列，第二轮 CONNACK 回 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`session_present=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 并补投：</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">把一条消息排进离线队列；第二轮 CONNACK 回 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`session_present=1`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，随后在板子**重新</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SUBSCRIBE 之后**把离线队列补投（本 lab 的板子每轮都会重新订阅，所以补投骑在 SUBACK 上；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">真实 broker 也可以在 CONNACK 后立即补投——顺序不同，语义都是"会话内的离线消息"）：</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 板侧（logs/ch23-mqtt-session-resume.log）</span></span>
@@ -509,12 +511,18 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"># 桩侧（-stub.log）</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT client_id='s31-ch23' clean_session=False</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNACK session_present=0</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SUBSCRIBE id=1 filter='s31/cmd' → SUBACK</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">DISCONNECT</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">queued a message for the offline period                  ← 离线期间入队</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNECT client_id='s31-ch23' clean_session=False</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">CONNACK session_present=1</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH qos0 sent (delivered from session queue)         ← 恢复后补投</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SUBSCRIBE id=1 filter='s31/cmd' → SUBACK                 ← 板子每轮都重订阅</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH qos0 sent (delivered from session queue)         ← 紧接着补投离线队列</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PUBLISH qos2 retain id=21 sent (delivered from retained store)   ← retained 走另一条路径</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两条投递的标记不同（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`session queue`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> vs </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`retained store`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">），顺序也固定：**先离线队列、</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">后 retained**——前者是"会话里排队的"，后者是"主题上留存的"。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">判据有三条：第二轮 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`session_present=true`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">、补投的载荷是离线期间产生的那条、</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">且桩侧没有在第二轮重新"fresh publish"它。</span></span>
