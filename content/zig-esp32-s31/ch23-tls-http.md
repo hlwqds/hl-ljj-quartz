@@ -1552,14 +1552,25 @@ ch23: response 3937 bytes received, halting
 
 ```text
 ota: table[2] factory off=0x10000 size=0x177000
+ota: scratch disjoint from all partitions: true (base 0x187000 >= max_end 0x187000)
 ota: scratch base=0x187000 size=65536 (past the last partition, 3 entries)
-ota: response header 97 bytes content_length=16384
-ota: wrote 16384 bytes in 4 sector(s) at 0x187000
-ota: sha256 stream=9038ac64 readback=9038ac64 match=true
+ota: response header 97 bytes content_length=16381
+ota: wrote 16381 bytes in 4 sector(s) at 0x187000
+ota: sha256 stream=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d
+ota: sha256 readback=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d match=true
 ```
 
-判据是**三方一致**：服务端载荷摘要（`ota-server: payload 16384 bytes sha256=9038ac64…`）、
-板侧流式摘要、板侧回读摘要。日志：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
+判据是**三方一致**，且板侧打印完整 32 字节摘要，可与服务端日志（
+`ota-server: payload 16381 bytes sha256=7909482c…`）逐字对比。载荷取 16381 B（非 4 的倍数）
+是有意的：ROM 读必须整字，哈希只取 `content_length` 个字节，尾字处理错了就会误报 mismatch。
+日志：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
+
+> [!tip] 实验工程：OTA 落盘
+>
+> 落盘层 [ota.zig](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/src/ota.zig) ·
+> flash/分区快照 [flash.zig](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/src/flash.zig) /
+> [partition.zig](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/src/partition.zig) ·
+> 主机端 [ota_server.py](/static/code/#/zig-esp32-s31/ch23-tls-emac-lab/tools/ota_server.py)
 
 三个只在真实链路上才现形的约束：
 
@@ -1572,7 +1583,7 @@ ota: sha256 stream=9038ac64 readback=9038ac64 match=true
 **边界**：写的是分区表外的无主 flash（紧接 `factory` 结束的 `0x187000`），不是第二个 app
 分区。可启动的 OTA 还差第二 app 分区、`otadata`、bootloader 选分区与镜像头/回滚。
 
-### 23.11.3 为什么现在不做“半个握手”
+### 23.11.5 为什么现在不做“半个握手”
 
 可以做——把 ClientHello 硬编码成字节数组，发出去，等 ServerHello。但：
 

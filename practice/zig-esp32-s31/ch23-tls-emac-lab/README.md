@@ -128,23 +128,26 @@ mqtt-stub: DISCONNECT
 ota: table[0] nvs off=0x9000 size=0x6000
 ota: table[1] phy_init off=0xf000 size=0x1000
 ota: table[2] factory off=0x10000 size=0x177000
+ota: scratch disjoint from all partitions: true (base 0x187000 >= max_end 0x187000)
 ota: scratch base=0x187000 size=65536 (past the last partition, 3 entries)
-ota: response header 97 bytes content_length=16384
-ota: wrote 16384 bytes in 4 sector(s) at 0x187000
-ota: sha256 stream=9038ac64 readback=9038ac64 match=true
+ota: response header 97 bytes content_length=16381
+ota: wrote 16381 bytes in 4 sector(s) at 0x187000
+ota: sha256 stream=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d
+ota: sha256 readback=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d match=true
 ch23: readback verified (sha256 of flash == sha256 of stream)
 ```
 
 主机侧（`tools/ota_server.py`）打印同一份载荷的完整摘要：
 
 ```text
-ota-server: payload 16384 bytes sha256=9038ac64e659335ccbfdd3f684f35a26a2c9e580d9af6b4807af3adbe2c257e3
+ota-server: payload 16381 bytes sha256=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d
 ota-server: request GET /firmware.bin HTTP/1.1
-ota-server: sent 16384 bytes in 6 chunk(s)
+ota-server: sent 16381 bytes in 6 chunk(s)
 ```
 
-三方一致：**服务端载荷** = **板侧流式哈希** = **板侧回读哈希**（板侧只打前 4 字节，
-完整值在服务端日志里）。证据：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
+三方一致，且板侧打印的是**完整 32 字节摘要**，可与服务端日志逐字对比。载荷特意取
+16381 B（非 4 的倍数）以覆盖回读的尾字处理：ROM 读必须整字，哈希只取 `content_length`
+个字节。证据：`logs/ch23-ota-flash.log`、`logs/ch23-ota-flash-server.log`。
 
 ### 三个必须遵守的细节
 

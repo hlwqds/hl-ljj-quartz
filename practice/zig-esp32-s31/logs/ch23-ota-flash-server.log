@@ -1,6 +1,6 @@
-ota-server: payload 16384 bytes sha256=9038ac64e659335ccbfdd3f684f35a26a2c9e580d9af6b4807af3adbe2c257e3
+ota-server: payload 16381 bytes sha256=7909482cf138c70df571b2aa6bad6764815c5dc499d34f6b222c2c4f8e50f71d
 ota-server: listening 4433 (tls1.3)
-ota-server: accepted ('10.42.0.240', 38508)
+ota-server: accepted ('10.42.0.240', 40096)
 ota-server: request GET /firmware.bin HTTP/1.1
-ota-server: sent 16384 bytes in 6 chunk(s)
+ota-server: sent 16381 bytes in 6 chunk(s)
 ota-server: done

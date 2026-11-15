@@ -14,10 +14,11 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!   3) 把返回值 0 翻译成 `void`，非 0 翻译成错误；</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!   4) 用一个很短的临界窗口（清 mstatus.MIE）包住写/擦。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 关于 cache：本工程所有段都在 SRAM（linker/s31.ld），写/擦期间 CPU 不从</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! flash 取指，所以不需要显式挂起 cache。**这是布局带来的前提，不是通用</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 结论**：一旦 .text 回到 flash，必须在 write/erase 前后补 cache 挂起/恢复，</span></span>
-<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 否则会在 ROM 例程返回后随机取指失败（待真机验证）。</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 关于 cache：**ch09 的原文说"本工程所有段都在 SRAM"——在 ch23 这个 lab 里不成立**：</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! `linker/s31.ld` 把 `.flash.text` 放在 IROM（0x40000020）、`.rodata` 放在 DROM</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! （0x40020020），代码就是 XIP 跑的。ch09 的顾虑（写/擦期间取指）因此**实测过**：</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 从 flash 常驻代码擦+写 4 个扇区、回读 SHA-256 与主机载荷一致（`logs/ch23-ota-flash.log`），</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 在本板 ROM 上未出现取指失败。仍保留写/擦期间的 MIE 屏蔽；换布局或换 ROM 版本要重测。</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//!</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! 关于对齐：ROM 的原型是 `uint32_t *`，长度按字节计。所以缓冲必须是</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">//! `[]u32` 且 4 字节对齐，长度天然是 4 的倍数。用 `[]u8` 调用在 C 侧就是</span></span>

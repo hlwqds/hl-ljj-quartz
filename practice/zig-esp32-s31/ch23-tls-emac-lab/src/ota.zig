@@ -76,6 +76,9 @@ pub fn begin() Error!void {
     while (partition.at(i)) |e| : (i += 1) {
         if (base < e.offset + e.size and e.offset < base + capacity) return Error.NoStoragePartition;
     }
+    log.line("ota: scratch disjoint from all partitions: {} (base 0x{x} >= max_end 0x{x})", .{
+        base >= max_end, base, max_end,
+    });
     active = true;
     hdr_len = 0;
     hdr_done = false;
@@ -170,7 +173,9 @@ fn finish() Error!Result {
     var off = base;
     while (left > 0) {
         const n = @min(left, back.len * 4);
-        const words = n / 4;
+        // ROM 读的长度必须是 4 的倍数：末尾不足一个字时多读一个字，但只哈希 n 字节。
+        // `n / 4` 会把最后 1–3 字节留成缓冲里的陈旧内容，长尾会误报 mismatch。
+        const words = (n + 3) / 4;
         try flash.read(off, back[0..words]);
         const got = std.mem.asBytes(&back)[0..n];
         verify.update(got);
@@ -184,12 +189,11 @@ fn finish() Error!Result {
     verify.final(&read_digest);
 
     const match = std.mem.eql(u8, &stream_digest, &read_digest) and received == expected;
+    const stream_hex = std.fmt.bytesToHex(stream_digest, .lower);
+    const read_hex = std.fmt.bytesToHex(read_digest, .lower);
     log.line("ota: wrote {d} bytes in {d} sector(s) at 0x{x}", .{ received, sectors, base });
-    log.line("ota: sha256 stream={x}{x}{x}{x} readback={x}{x}{x}{x} match={}", .{
-        stream_digest[0], stream_digest[1], stream_digest[2], stream_digest[3],
-        read_digest[0],  read_digest[1],  read_digest[2],  read_digest[3],
-        match,
-    });
+    log.line("ota: sha256 stream={s}", .{stream_hex});
+    log.line("ota: sha256 readback={s} match={}", .{ read_hex, match });
     active = false;
     return .{
         .expected = expected,
