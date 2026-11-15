@@ -177,6 +177,35 @@ socket 层要发的段变成帧。
   ch21 的零拷贝组帧 + `Conn` + `cong`，板侧 `connect → send 64 KiB → recv → close`，
   主机逐字节校验；测量沿用 ch21 那套纪律。
 
+#### R2.2b 的架构决定（读完两套 API 后定的，2026-11-15）
+
+把 `Socket` 和 `tcp.Conn` 各自当“一份 TCP 实现”并行驱动会立刻出问题：`Socket` 在
+`.syn_rcvd` 只认 ack、**不产生任何出向段**（`spawnChild` 只建对象），而 `Conn` 自己
+维护 `snd_nxt/rcv_nxt/RTO`。两条状态机各推各的，序号与重传必然打架。
+
+所以分工定死：
+
+| 角色                                                  | 谁负责                                         | 理由                                                  |
+| ----------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
+| **线上真相**（seq/flags/状态/RTO/重传）               | `tcp.Conn`（ch21 已验证）                      | 它才是真的 TCP 实现；有 RTO/快重传/2MSL               |
+| **API 表面**（fd 表、tx/rx 缓冲、就绪、EAGAIN、背压） | `Socket` / `Table` / `Loop`                    | 应用看到的 POSIX 语义                                 |
+| 翻译                                                  | `wire.fromTcp` / `wire.toHeader`（带 `Bases`） | RX 既喂 `Conn` 也镜像进 `Table`，两者用同一份相对偏移 |
+
+驱动器的主循环（ch22 lab 的 `main.zig`）因此是：
+
+1. RX：真实段 → `conn.onSegment`（线上真相）→ 同段经 `wire.fromTcp` → `tbl.deliver(cfd, seg)`
+   （API 表面；`Conn` 负责回 ACK/SYN-ACK，`Socket` 不再自己发）；
+2. TX：从 `tbl.socks[cfd].txPeek()` 取字节（按 `txSeqBase` 的偏移），交给组帧器发出去；
+   收到覆盖这些字节的 ACK 后才 `drainTx`；
+3. 组帧器的载荷来源要抽象：ch21 的 `frame.buildDataFrame` 现在固定用 `sender.fill`
+   （可再生图案），ch22 需要**应用数据切片**。做法：把载荷来源改成
+   `union(enum) { pattern: *const Sender, bytes: []const u8 }`，两条路径共用同一套
+   ETH/IP/TCP 头与最小帧补齐逻辑（`frame.zig` 的既有用例继续覆盖头/长度/补齐）。
+
+主机脚本也要换方向：ch22 里**板子是服务端**（`Table.listen` + `accept`，与 socket API 的
+形状一致），所以主机是**客户端**（`connect` 到 `10.42.0.240:9000`，收 64 KiB 并逐字节校验），
+不能再用 ch21 的 `recv_bulk.py`（那是等别人连进来的监听器）。
+
 #### 接线时必须守住的三条（R2.2b 的前置，已实测/已写进代码）
 
 1. **序号是“基址 + 偏移”两套**（固件 `11b4b1e`）：socket 层 `seq/ack` 从 0 起按字节计数，
