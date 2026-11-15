@@ -69,6 +69,23 @@ ch23: trust=null (pinned-cert not configured: no identity check)
   需要在测试期间放行（本机用 `iptables -I INPUT 1 -i enp0s31f6 -p tcp --dport 4433 -j ACCEPT`，
   测试完删除）。
 
+## 分区表（OTA 槽）的生成命令
+
+`idf-bootstrap/build/partition_table/partition-table.bin` 是**生成物**（`build*/` 已 gitignore），
+所以新克隆必须先从 `partitions.csv` 生成一次，`tools/flash.sh` 才会把带 `ota_0`/`otadata`
+的表烧到 `0x8000`：
+
+```bash
+python3 ~/esp/esp-idf/components/partition_table/gen_esp32part.py \
+  --flash-size 16MB --offset 0x8000 \
+  idf-bootstrap/partitions.csv \
+  idf-bootstrap/build/partition_table/partition-table.bin
+```
+
+`partitions.csv` 一改就要重跑这条命令；`sdkconfig.defaults` 里的
+`CONFIG_PARTITION_TABLE_CUSTOM=y` + `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"`
+保证将来重跑 IDF 构建时不会退回 `single-app-large`。
+
 ## R2.4 第一段：MQTT over TLS（已上板）
 
 `-Dmqtt=true` 把应用层从 HTTP GET 换成 MQTT CONNECT + PUBLISH（复用

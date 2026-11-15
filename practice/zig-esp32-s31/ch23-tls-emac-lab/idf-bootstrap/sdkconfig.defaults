@@ -18,4 +18,9 @@
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# 2026-11-15：换成自定义表，带 ota_0/otadata（可启动 OTA）。表本身由
+# gen_esp32part.py 从 partitions.csv 生成（命令见 lab README 的"复现"），
+# 这里只是保证将来重跑 idf.py 时不会又退回 single-app-large 把 OTA 槽抹掉。
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+

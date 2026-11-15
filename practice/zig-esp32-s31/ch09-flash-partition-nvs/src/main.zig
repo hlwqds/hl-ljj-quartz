@@ -60,7 +60,9 @@ fn printLabel(label: []const u8) void {
     _ = esp_rom_printf("%s", &buf);
 }
 
-fn printEntry(index: usize, e: partition.Entry) void {
+fn printEntry(index: usize, entry: partition.Entry) void {
+    // labelSlice 收 `*const Entry`：切片的生命周期绑定在这个局部变量上。
+    var e = entry;
     printStr("  [");
     printU32(@intCast(index));
     printStr("] ");

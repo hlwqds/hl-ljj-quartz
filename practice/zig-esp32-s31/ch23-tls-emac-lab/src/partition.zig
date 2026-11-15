@@ -100,8 +100,11 @@ pub fn load() flash.Error!void {
 
     // 表尾是 `EB EB` + 14 个 FF + 16 字节 MD5。只看魔数：没有魔数说明
     // 这块还没被生成器写过（比如只烧了应用、没烧分区表）。
-    const tail = table_size - entry_size;
-    md5_present = bytes[tail] == 0xEB and bytes[tail + 1] == 0xEB;
+    // MD5 条目紧跟在最后一个有效条目之后（gen_esp32part.py:411），不是扇区末尾；
+    // 原来读 `table_size - entry_size` 的位置永远是 0xFF 填充，md5_present 恒为 false。
+    const md5_off = count * entry_size;
+    md5_present = md5_off + entry_size <= table_size and
+        bytes[md5_off] == 0xEB and bytes[md5_off + 1] == 0xEB;
 }
 
 /// 按标签查找。返回副本：调用方拿到的条目与全局表解耦。

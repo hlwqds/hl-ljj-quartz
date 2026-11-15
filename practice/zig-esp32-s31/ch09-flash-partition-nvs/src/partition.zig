@@ -48,7 +48,9 @@ pub const Entry = struct {
     flags: u32,
 
     /// 标签是 NUL 结尾的定长字段；返回值指向本条目内部的字节。
-    pub fn labelSlice(self: Entry) []const u8 {
+    /// 收 `*const Entry`：按值接收时 `self.label` 是参数副本，返回的切片会悬空
+    /// （2026-11-15 在 ch23 lab 的同一份快照上实测：标签变乱码、find 永远失败）。
+    pub fn labelSlice(self: *const Entry) []const u8 {
         var n: usize = 0;
         while (n < self.label.len and self.label[n] != 0) : (n += 1) {}
         return self.label[0..n];
@@ -95,14 +97,17 @@ pub fn load() flash.Error!void {
 
     // 表尾是 `EB EB` + 14 个 FF + 16 字节 MD5。只看魔数：没有魔数说明
     // 这块还没被生成器写过（比如只烧了应用、没烧分区表）。
-    const tail = table_size - entry_size;
-    md5_present = bytes[tail] == 0xEB and bytes[tail + 1] == 0xEB;
+    // MD5 条目紧跟在最后一个有效条目之后（gen_esp32part.py:411），不是扇区末尾；
+    // 原来读 `table_size - entry_size` 的位置永远是 0xFF 填充，md5_present 恒为 false。
+    const md5_off = count * entry_size;
+    md5_present = md5_off + entry_size <= table_size and
+        bytes[md5_off] == 0xEB and bytes[md5_off + 1] == 0xEB;
 }
 
 /// 按标签查找。返回副本：调用方拿到的条目与全局表解耦。
 pub fn find(label: []const u8) ?Entry {
-    for (table[0..count]) |e| {
-        if (std.mem.eql(u8, e.labelSlice(), label)) return e;
+    for (table[0..count]) |*e| {
+        if (std.mem.eql(u8, e.labelSlice(), label)) return e.*;
     }
     return null;
 }

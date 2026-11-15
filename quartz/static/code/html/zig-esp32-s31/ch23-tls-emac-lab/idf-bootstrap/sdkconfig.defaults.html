@@ -18,5 +18,10 @@
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_ESPTOOLPY_FLASHSIZE_16MB</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=y</span></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_ESPTOOLPY_FLASHSIZE</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"16MB"</span></span>
 <span class="line"></span>
-<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=y</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 2026-11-15：换成自定义表，带 ota_0/otadata（可启动 OTA）。表本身由</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># gen_esp32part.py 从 partitions.csv 生成（命令见 lab README 的"复现"），</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># 这里只是保证将来重跑 idf.py 时不会又退回 single-app-large 把 OTA 槽抹掉。</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_PARTITION_TABLE_CUSTOM</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=y</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_PARTITION_TABLE_CUSTOM_FILENAME</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"partitions.csv"</span></span>
+<span class="line"></span>
 <span class="line"></span></code></pre>

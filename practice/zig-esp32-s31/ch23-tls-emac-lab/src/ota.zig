@@ -87,11 +87,11 @@ pub fn begin() Error!void {
         }
     }
 
-    // 板子的分区表（ch23 的 idf-bootstrap 烧的那份）只有 nvs / phy_init / factory，
-    // **没有 storage**。所以不按标签找，而是从活表推一块"表外"区域：
+    // **回退路径**：表里没有 ota_0 + otadata（例如旧的 single-app-large 表）时，
+    // 不按标签找，而是从活表推一块"表外"区域：
     //   scratch = align_up(所有条目的最大结束地址, 4 KiB)
-    // 并断言它不落在任何条目里、也不超出 flash。写的是无主 flash，不是第二个
-    // app 分区——真 OTA 还差 ota 分区 + otadata + bootloader 选分区。
+    // 并断言它不落在任何条目里、也不超出 flash。写的是无主 flash，不参与启动；
+    // 现在的主路径是上面的 ota_0 + otadata（可启动）。
     var max_end: u32 = partition.table_offset + partition.table_size;
     var i: usize = 0;
     while (partition.at(i)) |e| : (i += 1) {
