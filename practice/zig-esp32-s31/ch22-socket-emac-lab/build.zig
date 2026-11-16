@@ -32,7 +32,7 @@ pub fn build(b: *std.Build) void {
     // LP TRNG 的使能/读取序列（0x20814000）真的出数，而不是等 TLS 握手时才暴露。
     const rng_smoke = b.option(bool, "rng-smoke", "read two 32-byte TRNG blocks and halt") orelse false;
     // 顺序服务多少个客户端（默认 1 = 既有行为）。>1 时每条连接结束后回到 listen，
-    // 用来验证"连接关掉后 fd 被释放并可复用"——并发公平性需要每连接一份 Conn，另见 README。
+    // 用来验证"连接关掉后 fd 被释放并可复用"（复用与否取决于 socket 层状态，见 README）。
     const serves = b.option(usize, "serves", "how many sequential clients to serve (default 1)") orelse 1;
     // 并发连接数（默认 1 = 既有单连接行为）。>1 时驱动按对端端口路由、轮转服务，
     // 用来在真实链路上验证 socket 层的多连接服务与公平性。

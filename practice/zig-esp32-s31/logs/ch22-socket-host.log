@@ -1,4 +1,4 @@
-connected ('10.42.0.240', 40000) local=('10.42.0.1', 55700)
-sent=4096 elapsed_s=0.000
-received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.103 rx_rate_Bps=634692 total_elapsed_s=0.106
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 38088)
+sent=4096 elapsed_s=0.001
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.109 rx_rate_Bps=601227 total_elapsed_s=0.113
 closed

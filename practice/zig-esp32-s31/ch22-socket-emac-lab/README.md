@@ -190,11 +190,11 @@ received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 
 两个客户端**同时**连入、各收 64 KiB（`../logs/ch22-socket-fair.log`）：
 
 ```text
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=74652 throughput_Bps=877886
-ch22: conn port=53582 rx=4096 tx=65536 segs_in=82 segs_out=64 again=33
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=80715 throughput_Bps=811943
-ch22: conn port=53584 rx=4096 tx=65536 segs_in=82 segs_out=64 again=32
-ch22: fairness children=2 both_active_loops=160 stray=0
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=74718 throughput_Bps=877111
+ch22: conn port=44182 rx=4096 tx=65536 segs_in=82 segs_out=64 again=32
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=80784 throughput_Bps=811249
+ch22: conn port=44194 rx=4096 tx=65536 segs_in=82 segs_out=64 again=31
+ch22: fairness children=2 both_active_loops=159 segs_out min=64 max=64 spread=0% stray(port=0,ignored=0,nofd=0)
 ```
 
 主机侧（`../logs/ch22-socket-fair-host.log`）两个客户端都是
@@ -202,11 +202,18 @@ ch22: fairness children=2 both_active_loops=160 stray=0
 
 判据：
 
-- **并发**：`both_active_loops=160` —— 有 160 个循环两条连接**同时**处于 established；
+- **并发**：`both_active_loops=159` —— 有 159 个循环两条连接**同时**处于 established；
   顺序服务时这个值只能是 0。
 - **公平**：两条连接的服务量完全相同（`segs_in 82/82`、`segs_out 64/64`、各 65 536 字节），
   差 0%。
-- **不串线**：两条连接的 `rx=4096` 各自独立校验（`mismatches` 在主机侧为 0），`stray=0`。
+- **不串线**：两条连接的 `rx=4096` 各自独立校验（`mismatches` 在主机侧为 0）；
+  `stray(port=0,ignored=0,nofd=0)` 三个计数器分别统计"未知端口段 / 被丢弃的游离段 /
+  没有 fd 就走到收尾"，全为 0 说明没有任何段被误路由。
+
+并发握手的关键实现：SYN 时 `spawnChild` 把新子 socket 追加到 backlog **尾部**，驱动立刻记下
+`ctx.child_fd`，之后该连接的段只投给这个 fd（不是 `backlog[0]`）；accept 时 `takeReady` 取出的
+fd 先入暂存区，再由各 ctx 按 `child_fd` 认领。否则两个客户端几乎同时握手时，先到的 ACK 会落进
+另一个连接的子 socket——socket 层不校验 ACK 的 seq，串线是静默的。
 
 边界（别把它读成"生产 `event.Loop.poll` 的轮转已被板级验证"）：这里的轮转由 **lab 驱动**
 对上下文做，`Loop.poll` 的扫描起点轮转仍只有主机用例覆盖。要连那段一起验，驱动应当把已

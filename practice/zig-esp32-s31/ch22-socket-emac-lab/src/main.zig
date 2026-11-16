@@ -95,6 +95,9 @@ const Ctx = struct {
     last_state: tcp.State = .closed,
     /// 对端端口：路由键（socket 层不存端口，路由只能由驱动做）。
     remote_port: u16 = 0,
+    /// SYN 时 `spawnChild` 建出来的子 socket fd（backlog 尾）。RX 必须投给它，
+    /// 不能投 `backlog[0]`——并发握手时两个子 socket 同时在队列里，投错就串线。
+    child_fd: ?u8 = null,
     /// 已 accept（fd 有值）：握手 ACK 到达前它是 false，那时只能投 backlog。
     active: bool = false,
     /// 每连接的服务量计数，用来算公平性（段数与字节）。
@@ -105,40 +108,49 @@ const Ctx = struct {
 
 const max_children: usize = build_options.children;
 var ctxs: [max_children]Ctx = @splat(.{});
-/// 已经分配出去的上下文数（按 SYN 到达顺序，与 backlog FIFO 对齐）。
-var n_ctx: usize = 0;
+/// 下一条连接用的 ISS 序号：单调递增，保证**每条连接**（含槽位复用）的 ISS 都不同。
+var iss_seq: u32 = 0;
 /// 已经完整服务过的客户端数（`-Dserves=N` 时 >1）。
 var served: usize = 0;
 /// 上一个连接用过的 fd：下一次 accept 拿到的 fd 若与它相同，就是槽位复用。
 var last_fd: ?u8 = null;
 var last_remote_port: u16 = 0;
 /// 不属于任何已 accept 连接的段（上一条连接的残留 RST 等）：只计数，不逐条打印。
-var stray_segments: u32 = 0;
+/// 未知端口的段（没有归属连接）。
+var stray_unknown_port: u32 = 0;
+/// 属于已结束连接、被主动丢弃的段（典型是强拆后的 RST 重发）。
+var stray_ignored: u32 = 0;
+/// 没有 accept 过 fd 就走到收尾的段。
+var stray_no_fd: u32 = 0;
 /// 有 ≥2 条连接同时处于 established 的循环数：并发服务的直接证据。
 var both_active_loops: u32 = 0;
+/// `takeReady` 取出的子 fd 暂存区：由各 ctx 按 `child_fd` 认领，避免并发握手串线。
+var ready_fds: [max_children]?u8 = @splat(null);
 
-/// 按对端端口找上下文；没有就按 SYN 顺序分配一个（与 listener 的 backlog FIFO 对齐）。
-fn ctxForPort(port: u16) ?*Ctx {
-    for (ctxs[0..n_ctx]) |*c| {
-        if (c.remote_port == port) return c;
+fn drainAccepts() void {
+    const lfd_u: u8 = @intCast(lfd);
+    while (tbl.takeReady(lfd_u)) |fd| {
+        for (&ready_fds) |*slot| {
+            if (slot.* == null) {
+                slot.* = fd;
+                break;
+            }
+        }
     }
-    if (n_ctx == max_children) return null;
-    const c = &ctxs[n_ctx];
-    n_ctx += 1;
-    // 新连接用**自己的** ISS：两条连接撞同一个 ISS，两套 Bases 会对不上。
-    const my_iss = iss +% @as(u32, @intCast(n_ctx - 1)) *% 0x1000_0000;
-    c.* = .{ .remote_port = port };
-    c.conn.listen(my_iss);
-    c.conn.mss = tcp.MSS_ETHERNET;
-    c.bases = .{ .local_iss = my_iss +% 1, .peer_iss = 0 };
-    return c;
 }
 
-fn activeCtx() ?*Ctx {
-    for (ctxs[0..n_ctx]) |*c| {
-        if (c.active and !c.done) return c;
+fn bindAccepted(ctx: *Ctx) void {
+    if (ctx.fd != null) return;
+    const want = ctx.child_fd orelse return;
+    for (&ready_fds) |*slot| {
+        if (slot.* == want) {
+            ctx.fd = want;
+            slot.* = null;
+            ctx.active = true;
+            log.line("tcp: accepted fd={d}", .{want});
+            return;
+        }
     }
-    return null;
 }
 
 const Stats = struct {
@@ -156,6 +168,26 @@ const Stats = struct {
 var stats: Stats = .{};
 
 /// 一条连接结束后的状态复位：socket 子 fd 由 socket 层自己置 closed，
+/// 按对端端口找上下文；没有就按 SYN 顺序分配一个（与 listener 的 backlog FIFO 对齐）。
+fn ctxForPort(port: u16) ?*Ctx {
+    for (ctxs[0..max_children]) |*c| {
+        if (c.remote_port == port) return c;
+    }
+    // 复用空闲槽位（`resetConnection` 会把 remote_port 清 0）。
+    for (ctxs[0..max_children]) |*c| {
+        if (c.remote_port != 0) continue;
+        const my_iss = iss +% iss_seq *% 0x1000_0000;
+        iss_seq += 1;
+        c.* = .{ .remote_port = port };
+        c.conn.listen(my_iss);
+        c.conn.mss = tcp.MSS_ETHERNET;
+        c.bases = .{ .local_iss = my_iss +% 1, .peer_iss = 0 };
+        return c;
+    }
+    return null;
+}
+
+/// 一条连接结束后的状态复位：socket 子 fd 由 socket 层自己置 closed，
 /// 驱动这边把 Conn/Bases/阶段标志全部回到初值，然后重新 `listen` 等下一位客户端。
 fn resetConnection(ctx: *Ctx) void {
     if (ctx.fd) |fd| last_fd = fd;
@@ -166,26 +198,6 @@ fn resetConnection(ctx: *Ctx) void {
 /// 一条连接收尾后的去向：还有配额就复位并重新 listen（fd 会被 socket 层释放，
 /// 下一次 accept 若拿到同一个编号就是复用），否则停机。
 /// 返回 true 表示"继续主循环"。
-fn nextOrHalt(ctx: *Ctx, reason: []const u8) bool {
-    if (ctx.fd == null) {
-        // 没有 accept 过任何东西：这不是一条"服务完成的连接"，别消耗配额。
-        stray_segments += 1;
-        return true;
-    }
-    served += 1;
-    log.line("ch22: connection done n={d} reason={s} fd={?d} port={d} iss=0x{x:0>8}", .{
-        served, reason, ctx.fd, ctx.remote_port, ctx.conn.iss,
-    });
-    if (served >= build_options.serves) return false;
-    resetConnection(ctx);
-    ctx.conn.listen(iss +% @as(u32, @intCast(served)) *% 0x1000_0000);
-    // 新连接的基址必须跟着新 ISS 走：`ctx.bases.local_iss` 是"数据流第一个字节"的序号（ISS+1）。
-    ctx.bases = .{ .local_iss = ctx.conn.iss +% 1, .peer_iss = 0 };
-    log.line("ch22: listen again for client {d} (iss=0x{x:0>8})", .{ served + 1, ctx.conn.iss });
-    sendArpRequest();
-    return true;
-}
-
 fn cycNow() u32 {
     return asm volatile ("csrr %[ret], mcycle"
         : [ret] "=r" (-> u32),
@@ -373,15 +385,6 @@ var cwnd: struct {
     }
 } = .{};
 
-/// 该把“非 SYN”的段投给谁：已 accept 的子 socket，或 backlog 里的第一个子 socket。
-/// 后者只在握手窗口内出现（ACK 到达时 `accept` 还没成功），但不能因此丢掉这个 ACK。
-fn targetFd(ctx: *Ctx) ?u8 {
-    if (ctx.fd) |fd| return fd;
-    const l = &tbl.socks[@intCast(lfd)];
-    if (l.backlog_len == 0) return null;
-    return @intCast(l.backlog[0]);
-}
-
 /// 把接收缓冲里的字节读空并逐字节校验（应用数据的生成函数与主机侧一致）。
 fn drainRecv(ctx: *Ctx) void {
     const fd = ctx.fd orelse return;
@@ -413,19 +416,19 @@ fn routeTcp(l4: []const u8, now_us: u64) void {
     const is_syn = seg.hdr.flags.syn and !seg.hdr.flags.ack;
     if (is_syn) {
         const c = ctxForPort(seg.hdr.src_port) orelse {
-            stray_segments += 1;
+            stray_unknown_port += 1;
             return;
         };
         handleTcp(c, l4, now_us);
         return;
     }
-    for (ctxs[0..n_ctx]) |*c| {
+    for (ctxs[0..max_children]) |*c| {
         if (c.remote_port == seg.hdr.src_port) {
             handleTcp(c, l4, now_us);
             return;
         }
     }
-    stray_segments += 1;
+    stray_unknown_port += 1;
 }
 
 fn handleTcp(ctx: *Ctx, l4: []const u8, now_us: u64) void {
@@ -439,7 +442,7 @@ fn handleTcp(ctx: *Ctx, l4: []const u8, now_us: u64) void {
     }
     if (!is_syn and ctx.fd == null) {
         if (seg.hdr.flags.rst or seg.hdr.flags.fin or seg.payload.len > 0) {
-            stray_segments += 1;
+            stray_ignored += 1;
             return;
         }
     }
@@ -450,13 +453,18 @@ fn handleTcp(ctx: *Ctx, l4: []const u8, now_us: u64) void {
         log.line("tcp: SYN from :{d} seq=0x{x:0>8}", .{ ctx.remote_port, seg.hdr.seq });
     }
 
-    if (ctx.peer_iss_known) {
+    const first_syn = is_syn and ctx.peer_iss_known and ctx.child_fd == null;
+    if (first_syn) {
+        // 首次 SYN：投给 listener，`spawnChild` 把新子 socket 追加到 backlog 尾部。
         const lfd_u: u8 = @intCast(lfd);
         const rs = wire.fromTcp(seg, ctx.bases);
-        if (seg.hdr.flags.syn and !seg.hdr.flags.ack) {
-            // listener 的 SYN：`spawnChild` 建子 socket 并挂进 backlog
-            tbl.deliver(lfd_u, rs);
-        } else if (targetFd(ctx)) |fd| {
+        tbl.deliver(lfd_u, rs);
+        const l = &tbl.socks[lfd_u];
+        if (l.backlog_len > 0) ctx.child_fd = @intCast(l.backlog[l.backlog_len - 1]);
+    } else if (!is_syn) {
+        // 非 SYN 段只投给**本连接自己的**子 socket（并发握手时 backlog[0] 可能是别人）。
+        if (ctx.child_fd) |fd| {
+            const rs = wire.fromTcp(seg, ctx.bases);
             // 去重：socket 层的 `.data` 不校验 seq，重传段再投递一次会重复入账。
             // 控制段（RST/FIN/SYN）必须无条件投递：它们的 seq 与"已收字节数"不是一回事，
             // 靠 `rs.seq == ctx.mirrored` 判等于把"RST 被去重吃掉"变成对端内核实现的运气。
@@ -467,15 +475,6 @@ fn handleTcp(ctx: *Ctx, l4: []const u8, now_us: u64) void {
                 tbl.deliver(fd, rs);
             } else {
                 stats.mirror_skip += 1;
-            }
-        }
-        // 子 socket 收到握手 ACK 才变 `established`，那时 `takeReady` 才能出队。
-        // 注意：上面**必须先**把 ACK 投给 backlog 里的子 socket（`targetFd`），
-        // 否则“要 established 才能 accept / 要 accept 才能投递”会互相等死。
-        if (ctx.fd == null) {
-            if (tbl.takeReady(lfd_u)) |fd| {
-                ctx.fd = fd;
-                log.line("tcp: accepted fd={d}", .{fd});
             }
         }
     }
@@ -634,10 +633,12 @@ pub export fn main() noreturn {
     while (true) {
         const now_us = hw.nowUs();
         var active_now: usize = 0;
+        drainAccepts();
 
         for (ctxs[0..max_children]) |*ctx| {
             if (ctx.conn.state == .closed and ctx.remote_port == 0) continue;
             if (ctx.done) continue;
+            bindAccepted(ctx);
 
             // 状态迁移（握手/关闭）先打印；多连接带端口前缀。
             if (ctx.conn.state != ctx.last_state) {
@@ -726,15 +727,24 @@ pub export fn main() noreturn {
                 cycToUs(stats.handle_cyc),
             });
             if (max_children > 1) {
-                log.line("ch22: fairness children={d} both_active_loops={d} stray={d}", .{
-                    max_children, both_active_loops, stray_segments,
+                var min_segs: u32 = std.math.maxInt(u32);
+                var max_segs: u32 = 0;
+                for (ctxs[0..max_children]) |*c| {
+                    if (c.remote_port == 0) continue;
+                    min_segs = @min(min_segs, c.segs_out);
+                    max_segs = @max(max_segs, c.segs_out);
+                }
+                const spread_pct: u32 = if (max_segs == 0) 0 else (max_segs - min_segs) * 100 / max_segs;
+                log.line("ch22: fairness children={d} both_active_loops={d} segs_out min={d} max={d} spread={d}% stray(port={d},ignored={d},nofd={d})", .{
+                    max_children,       both_active_loops, min_segs,    max_segs, spread_pct,
+                    stray_unknown_port, stray_ignored,     stray_no_fd,
                 });
             }
             hw.halt();
         }
 
         if (hw.elapsedUs(start_us) > 90_000_000) {
-            log.line("ch22: timeout children={d} stray={d}", .{ max_children, stray_segments });
+            log.line("ch22: timeout children={d} stray(port={d},ignored={d},nofd={d})", .{ max_children, stray_unknown_port, stray_ignored, stray_no_fd });
             hw.halt();
         }
 
@@ -761,7 +771,7 @@ pub export fn main() noreturn {
 /// 一条连接收尾：记账、复位；返回 true 表示还可以继续服务下一位（单连接 `-Dserves` 用）。
 fn finishConn(ctx: *Ctx, reason: []const u8) bool {
     if (ctx.fd == null) {
-        stray_segments += 1;
+        stray_no_fd += 1;
         return true;
     }
     ctx.done = true;
@@ -773,20 +783,24 @@ fn finishConn(ctx: *Ctx, reason: []const u8) bool {
     if (max_children > 1) return true;
     if (served >= build_options.serves) return false;
     resetConnection(ctx);
-    ctx.conn.listen(iss +% @as(u32, @intCast(served)) *% 0x1000_0000);
+    const next_iss = iss +% iss_seq *% 0x1000_0000;
+    iss_seq += 1;
+    ctx.conn.listen(next_iss);
     ctx.conn.mss = tcp.MSS_ETHERNET;
-    ctx.bases = .{ .local_iss = ctx.conn.iss +% 1, .peer_iss = 0 };
+    ctx.bases = .{ .local_iss = next_iss +% 1, .peer_iss = 0 };
     log.line("ch22: listen again for client {d} (iss=0x{x:0>8})", .{ served + 1, ctx.conn.iss });
     sendArpRequest();
     return true;
 }
 
 fn allDone() bool {
-    var any = false;
+    // 多连接必须**每个槽位都用过并收尾**才算完：只等"当前已分配的"会让先完成的连接
+    // 把板子提前 halt，后一个客户端的 SYN 直接撞上 No route to host。
+    var used: usize = 0;
     for (ctxs[0..max_children]) |*c| {
-        if (c.remote_port == 0) continue;
-        any = true;
+        if (c.remote_port == 0) return false;
+        used += 1;
         if (!c.done) return false;
     }
-    return any;
+    return used > 0;
 }

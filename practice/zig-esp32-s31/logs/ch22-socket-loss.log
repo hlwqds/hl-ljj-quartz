@@ -1,10 +1,9 @@
 ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
 yt8531: rgmii 0x00f1->0x00dd
 link: t=2600ms bmsr=0x796d ssr=0xbc40
-ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
-tcp: state=LISTEN
+ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536 children=1
 arp: host mac learned
-tcp: SYN from :43972 seq=0xccb26988
+tcp: SYN from :54486 seq=0xcaa85bc8
 tcp: state=SYN_RCVD
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
@@ -26,11 +25,9 @@ ch22: rx window update free=256 rx_got=3840
 ch22: rx window update free=256 rx_got=4096
 ch22: tx drop n=5 seq=0x20263223 len=1024
 ch22: retransmit seq=0x20263223 len=1024 rto_retries=1 fast=0
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=1049651 throughput_Bps=62435
-ch22: socket recv bytes=4096/4096 mismatches=0 again=16 rx_free_after=256
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=1051200 throughput_Bps=62343
+ch22: socket recv bytes=4096/4096 mismatches=0 again=17 rx_free_after=256
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
-ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
-ch22: cost sends=101 loops=18422 asm_us=9526 tx_us=719 act_us=19800 peek_us=8339 poll_us=3712455 poll_idle=18334 handle_us=4283
-ch22: connection done n=1 reason=fin fd=1 port=43972 iss=0x20262222
+ch22: connection done n=1 reason=fin fd=1 port=54486 iss=0x20262222

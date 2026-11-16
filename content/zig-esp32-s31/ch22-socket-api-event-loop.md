@@ -1308,8 +1308,8 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 2026-11-15 之前，这些判据**一条都没有跑**。现在真实握手、真实
 `accept`、真实 `recv` 部分读、真实背压与**真实 RST** 五条已由 22.12.6 的联调 lab 跑掉
 （RST：`peer RST state_before=ESTABLISHED → closed`，`TIME_WAIT` 出现 0 次，
-`logs/ch22-socket-rst.log`）；**只剩真实公平性一条是空的**，原因是驱动单连接
-（见本节末尾的架构边界）。22.10 的日志仍只能读作"注入路径下的契约验证"。
+`logs/ch22-socket-rst.log`）；**真实公平性也已在 22.12.6 的联调 lab 上跑掉**（`-Dchildren=2`，两条连接并发、服务量差 0%，
+`logs/ch22-socket-fair{,-host}.log`）——这一节列出的判据现在全部有板级证据。22.10 的日志仍只能读作"注入路径下的契约验证"。
 （丢包重传也已跑：lab 侧 `-Ddrop-tx=5` 的确定性丢弃，不是网络丢包。）
 
 ### 22.12.4 与 ch23 的关系
@@ -1439,7 +1439,7 @@ closed
 | 真实背压           | **已跑**             | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲                                                                                                                                               |
 | 丢包重传           | **已跑（lab 模拟）** | 丢第 5 个数据段：`ch22: tx drop n=5 seq=0x20263223 len=1024` → `ch22: retransmit seq=0x20263223 len=1024 rto_retries=1 fast=0`（**RTO** ≈2 s；快重传路径未验）→ 主机仍 `mismatches=0`；重传载荷来自 `tx_buf`（`drainTx` 只在 ACK 后调）。本机无 root，不是网络丢包 |
 | 真实 RST           | **已跑**             | `SO_LINGER(1,0)` 发 RST → `peer RST seq=0x91cf1b8f state_before=ESTABLISHED` → `state=CLOSED`；`TIME_WAIT` 0 次；`sock_state=closed rx_len=0`（fd 复用未证，见自查清单）                                                                                           |
-| 真实公平性         | 未跑（架构限制）     | lab 只有一份 `tcp.Conn` 与一个 `cfd`，第二个客户端进 backlog 无人服务                                                                                                                                                                                              |
+| 真实公平性         | **已跑**             | `-Dchildren=2`：两客户端并发各收 64 KiB，`segs_in 82/82`、`segs_out 64/64`、`spread=0%`、`both_active_loops=159`；轮转由 lab 驱动做，生产 `event.Loop.poll` 仍只有主机用例                                                                                         |
 
 接收方向的坑（生产组件因此新增 API）：TCP 的接收窗口**不会**因为应用 `recv` 了数据就
 自动变大，必须由下一段带着新窗口出去。缓冲填满时最后通告的是 0 窗口，应用随后读空缓冲，
@@ -1489,7 +1489,7 @@ closed
 
 - [x] 真实握手 + 真实 `accept`：`ch22-socket-emac-lab` 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`、`accepted fd=1`，主机 `connect` 成功（22.12.6）
 - [x] 发送侧在真实链路上走完 64 KiB：主机 `received=65536 mismatches=0`，
-      板侧 1355141 B/s（`elapsed_us=48361`；该数字每次运行有 ±5% 波动，以日志为准，`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
+      板侧 1201283 B/s（`elapsed_us=48361`；该数字每次运行有 ±5% 波动，以日志为准，`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
 - [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=16`
 - [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
 - [x] 真实 RST（2026-11-16）：`tools/rst_client.py` 用 `SO_LINGER(1,0)` 发 RST →
@@ -1508,7 +1508,7 @@ closed
       （同样实测过）。复用只在 RST 立刻释放槽位之后出现。
 - [x] 并发公平性（两条连接同时灌数据，2026-11-16）：`-Dchildren=2` 下两个客户端同时连入、
       各收 64 KiB，板侧两条连接服务量完全相同（`segs_in 82/82`、`segs_out 64/64`、各 65 536 字节），
-      `both_active_loops=160` 证明它们真的同时在服务（顺序服务时该值为 0），主机侧两侧
+      `both_active_loops=159` 证明它们真的同时在服务（顺序服务时该值为 0），主机侧两侧
       `mismatches=0`、`stray=0`。日志 `logs/ch22-socket-fair{,-host}.log`。
       **边界**：轮转由 lab 驱动按上下文做；生产 `event.Loop.poll` 的扫描起点轮转仍只有主机用例
       覆盖——要连那段一起验，驱动得把已 accept 的 fd 注册进 `Loop` 再 `poll`
