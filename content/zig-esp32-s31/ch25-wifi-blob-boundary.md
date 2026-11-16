@@ -1548,7 +1548,23 @@ trace queue_send a0=0x2f01d940 a1=0x00000006   ×3
 ```
 
 没有任何一条携带主栈指针。所以那条传递路径要么是 blob 内部的队列/全局，要么是别的机制；
-下一步要反汇编 `wifi_ipc_process` 的**调用者**，看它的 `a0` 来自哪个全局。于是把最可疑的缺口补上：
+下一步要反汇编 `wifi_ipc_process` 的**调用者**，看它的 `a0` 来自哪个全局。
+
+顺着这条线读 `ieee80211_api.o`，消息的构造者也读出来了：**`esp_wifi_ipc_internal(a0, a1)`**
+在栈上填一条 24 字节消息（`msg[0]=0x31` 命令、`msg[4]=&wifi_ipc_process`、`msg[12]=s1`），
+其中 `s1 = a0` 就是**调用者传进来的上下文**；派发端做 `ctx = *(msg+12); fn = *(ctx); fn(*(ctx+4))`。
+
+据此试了一个很自然的修法：把 `TIME_BLOCKING` 的 take/recv 从"有界让出"改成**真的等到被 give**
+（API 就不会在描述符还挂着时返回）。板侧结果不是修好，而是**活锁**：
+
+```text
+wifi-init-probe: idle_calls=10000 in_task=false hooks=16
+wifi-init-probe: idle budget exhausted (20001), halting
+```
+
+`hooks` 始终是 16（没有新的钩子调用）→ **任务侧也在等**：主上下文等 ack、任务等消息，两边互相
+让出、谁都不前进。所以"真等"不是答案——ack/消息的**生产者**本身缺失。已回退成有界让出，并在代码
+里写明这次实测结论，避免下次重复同一条路。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
