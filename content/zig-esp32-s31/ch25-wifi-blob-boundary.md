@@ -1435,8 +1435,22 @@ wifi-init-probe: write 0x20107C80        ← 停在这里（下一行日志再�
 跑起来**——尽管 `MODEM_SYSCON_CLK_CONF1` 读回里 BB 位是置上的。也就是说"使能位"不等于"时钟在跑"：
 还缺 BB 的上电/复位释放，或该时钟的 POWER_ST 状态位。
 
-下一步：读 `MODEM_SYSCON_CLK_CONF_POWER_ST_REG`（`0x20109C0C`）里 BB 对应的位，以及调制解调器
-复位寄存器，再重试同一条写。
+下一步就是读状态寄存器。`MODEM_SYSCON_CLK_CONF_POWER_ST_REG`（`0x20109C0C`）的字段是
+`MODEM_APB[31:28]` / `MODEM_PERI[27:24]` / `WIFI[23:20]`，实测：
+
+```text
+wifi-init-probe: CLK_CONF_POWER_ST=0x00000000 apb=0 peri=0 wifi=0
+wifi-init-probe: write 0x20100400
+wifi-init-probe: rmw 0x20100800
+wifi-init-probe: write 0x20107C80        ← 仍然 stall
+```
+
+**三个域全部报告 0** —— 也就是说时钟**使能位是置上的**（`CLK_CONF1` 读回 `0x38E28C`），但域**并没有
+真的上电**。这正是写 BB 窗口 stall 的原因：窗口背后的寄存器文件没有时钟。
+
+所以缺的是"上电"那一半，而不是又一个使能位：`MODEM_SYSCON_CLK_CONF_FORCE_ON_REG`（`0x20109C08`）
+与 `MODEM_LPCON_CLK_CONF_FORCE_ON_REG`（`0x2010F01C`）的 force-on 位，以及/或 PMU 电源域；
+设好之后应当先轮询 `POWER_ST` 的 WIFI nibble（bit 23:20）变为非 0，再去碰 BB 窗口。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
