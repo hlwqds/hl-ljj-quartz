@@ -1896,3 +1896,35 @@ irq-sample #256 .. #1792 input=25 mepc=0x2f009206
 
 所以"跳过标定导致握手位不清"被排除。剩下的主候选就是**空桩本身**：`_phy_enable`（静态 4 处引用）
 与 `_timer_*` 全族（上千处）都还是 no-op——blob 的 PHY 上电与定时器驱动因此都不存在。
+
+**第二条也试了一半：`_phy_enable` 实现了，但它不在自旋之前被调用。** 把 `_phy_enable` 从空桩改成
+真实实现（幂等重申 `MODEM_SYSCON.CLK_CONF1` 的 PHY 时钟位与两个 `FORCE_ON` 寄存器，并记一条追踪），
+上板 40 s 后日志里**一条 `trace phy_enable` 都没有**：
+
+```text
+swap#6 in_task=false hooks=7
+irq-sample #256 .. #1792 mepc=0x2f009206
+```
+
+也就是说任务在调用 `_phy_enable` **之前**就已经进自旋了——这个钩子仍然必须补，但不是当前卡点的解药。
+
+### 自旋函数的完整结构
+
+反汇编 `0x2f009190` 起（`ret` 在 `0x2f009220`）：
+
+```asm
+2f0091ac  lw   a5, 0(a4)           # a4 = 0x20104CAC
+2f0091b0  srli/andi -> 0x2f07fd2d  # 缓存 bit14
+2f0091be  srli/andi -> 0x2f07fd2c  # 缓存 bit13
+2f0091c6  jal  0x2f00254e          # "是否需要等"的判定
+2f0091ca  beqz a0, 0x2f0091dc      # 返回 0 就跳过前置等待
+2f0091d2  ...                      # 前置自旋：等 [15:13] 清零
+2f0091dc  ... sw 0x00FF1000 ...    # 写请求位
+2f0091f4  jalr -> 0x2f80003c       # ets_delay_us(20)（a0=20）
+2f009202  lw/and 0xe000 ; bnez 0x2f0091fe   # 后置自旋（采样落点）
+2f009220  ret
+```
+
+调用链（静态）：`0x4003eb6e`（`.flash.text`）→ `0x2f005cc4` → `0x2f009190`。
+两个全局 `0x2f07fd2c`/`0x2f07fd2d` 缓存了 bit13/bit14 的最近值——**下次采样顺带读这两个字节**，
+就能直接看到硬件那两位在写前/写后的真实值，比再猜一轮便宜。
