@@ -493,9 +493,25 @@ wifi_init_in_caller_task rc=258
 esp_wifi_init_internal rc=258
 ```
 
-也就是说 **258 是 worker 自己的返回值**，init 只是透传——表、注册、锁、pm/wdev/net80211 三段
-funcs_init、以及数据符号都从来不是问题。worker 的反汇编里有三个小 wrapper 都调 `0x40005c1a`、
-失败即返回 258；**弄清那个校验函数检查什么，是下一步**。
+也就是说 **258 是 worker 自己的返回值**，init 只是透传。逐段调 worker 内部（反汇编给出的顺序）
+之后定位到 `wifi_menuconfig_init`，它的 `.L718/.L720` 检查两件事：
+
+1. `config->magic == 0x1F2F3F4F` ✓（我们有）；
+2. **`config->wpa_crypto_funcs.size == sizeof(wpa_crypto_funcs_t) == 52`** ← 我们的 crypto 结构是全零，
+   `size=0` → **258**。
+
+`defaults()` 补上 `size=52`、`version=ESP_WIFI_CRYPTO_VERSION(1)` 之后 rc 前进：
+
+```text
+wifi_menuconfig_init rc=0
+misc_nvs_init rc=0
+ic_create_wifi_task rc=257      ← 下一个阻塞点（NO_MEM）
+ieee80211_ioctl_init rc=0
+wifi_init_in_caller_task rc=257
+```
+
+`ic_create_wifi_task` 在 `if_hwctrl.o`，先调 `pp_create_task`——**下一步查那里的任务/队列分配**
+（我们的 arena 还有 ~390 KB 空闲）。
 
 顺带把数据符号按已知声明改成真实形态：`WIFI_EVENT` 是 `const char* const` → 指向字符串的指针；
 `regdomain_table`/`regulatory_data` 是数组 → 各 4 KiB 零值；`est_PHY_*` 是 `uint16_t` 标量；
