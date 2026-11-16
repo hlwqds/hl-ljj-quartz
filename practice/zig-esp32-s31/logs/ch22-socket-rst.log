@@ -1,10 +1,10 @@
 ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2900ms bmsr=0x796d ssr=0xbc00
+link: t=2600ms bmsr=0x796d ssr=0xbc40
 ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
 tcp: state=LISTEN
 arp: host mac learned
-tcp: SYN from :41540 seq=0xc73f953f
+tcp: SYN from :52686 seq=0x91cf0b8e
 tcp: state=SYN_RCVD
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
@@ -24,6 +24,6 @@ ch22: rx window update free=256 rx_got=3328
 ch22: rx window update free=256 rx_got=3584
 ch22: rx window update free=256 rx_got=3840
 ch22: rx window update free=256 rx_got=4096
-ch22: peer RST seq=0xc73fa540 state_before=ESTABLISHED
+ch22: peer RST seq=0x91cf1b8f state_before=ESTABLISHED
 tcp: state=CLOSED
-ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed
+ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0

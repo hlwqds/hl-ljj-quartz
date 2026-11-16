@@ -1,0 +1,4 @@
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 52686)
+sent=4096
+read=64
+rst sent

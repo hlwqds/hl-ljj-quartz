@@ -16,6 +16,11 @@ import struct
 import sys
 
 
+def app_byte(i: int) -> int:
+    """与板侧 `appByte(i)`、`verify_client.py` 同一公式：校验的是内容，不是长度。"""
+    return ((i * 37 + 11) ^ (i >> 8) ^ 0x5A) & 0xFF
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="10.42.0.240")
@@ -31,7 +36,7 @@ def main() -> int:
 
     if args.send_bytes:
         # lab 的流程是"先收 4096 B 再发 64 KiB"；不发的话板侧一直等，读不到任何字节。
-        payload = bytes((i * 7 + 3) & 0xFF for i in range(args.send_bytes))
+        payload = bytes(app_byte(i) for i in range(args.send_bytes))
         s.sendall(payload)
         print(f"sent={args.send_bytes}", flush=True)
 

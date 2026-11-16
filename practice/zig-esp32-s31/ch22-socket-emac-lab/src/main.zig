@@ -347,8 +347,11 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
             tbl.deliver(lfd_u, rs);
         } else if (targetFd()) |fd| {
             // 去重：socket 层的 `.data` 不校验 seq，重传段再投递一次会重复入账。
+            // 控制段（RST/FIN/SYN）必须无条件投递：它们的 seq 与"已收字节数"不是一回事，
+            // 靠 `rs.seq == mirrored` 判等于把"RST 被去重吃掉"变成对端内核实现的运气。
+            const control = seg.hdr.flags.rst or seg.hdr.flags.fin or seg.hdr.flags.syn;
             const dup = seg.hdr.flags.ack and seg.payload.len == 0;
-            if (dup or rs.seq == mirrored) {
+            if (control or dup or rs.seq == mirrored) {
                 if (seg.payload.len > 0) mirrored +%= @intCast(seg.payload.len);
                 tbl.deliver(fd, rs);
             } else {
@@ -566,8 +569,11 @@ pub export fn main() noreturn {
         sendAction(tick);
 
         if (peer_rst and conn.state == .closed) {
-            log.line("ch22: peer RST -> closed mirrored={d} drained={d} sock_state={s}", .{
-                mirrored, drained, if (cfd) |fd| tbl.socks[fd].state.name() else "none",
+            log.line("ch22: peer RST -> closed mirrored={d} drained={d} sock_state={s} rx_len={d}", .{
+                mirrored,
+                drained,
+                if (cfd) |fd| tbl.socks[fd].state.name() else "none",
+                if (cfd) |fd| tbl.socks[fd].rx_len else 0,
             });
             hw.halt();
         }
@@ -577,9 +583,9 @@ pub export fn main() noreturn {
                 conn.state.name(), mirrored, drained, stats.mirror_skip,
             });
             log.line("ch22: cost sends={d} loops={d} asm_us={d} tx_us={d} act_us={d} peek_us={d} poll_us={d} poll_idle={d} handle_us={d}", .{
-                stats.sends,       stats.loops,           cycToUs(stats.asm_cyc), cycToUs(stats.tx_cyc),
-                cycToUs(stats.act_cyc), cycToUs(stats.peek_cyc), cycToUs(stats.poll_cyc),
-                stats.poll_idle,   cycToUs(stats.handle_cyc),
+                stats.sends,               stats.loops,             cycToUs(stats.asm_cyc),  cycToUs(stats.tx_cyc),
+                cycToUs(stats.act_cyc),    cycToUs(stats.peek_cyc), cycToUs(stats.poll_cyc), stats.poll_idle,
+                cycToUs(stats.handle_cyc),
             });
             hw.halt();
         }

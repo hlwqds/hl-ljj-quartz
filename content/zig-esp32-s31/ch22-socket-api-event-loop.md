@@ -1305,9 +1305,11 @@ fn handshake(listen_fd: u8, seq: u32) u8 // 握手完成 + takeReady 出队
 | 真实 RST           | 主机 `recv` 后立刻 `close` 带 RST（`SO_LINGER 0`）   | 板侧 `recv` 返回 `conn_reset`，槽位回收                           | `slot_open=0`，fd 可复用   |
 | 真实公平性         | 两条连接持续灌数据                                   | 两条连接的处理次数差 < 10%                                        | 无饥饿                     |
 
-2026-11-15 之前，这些判据**一条都没有跑**。现在真实握手、真实 `accept`、真实
-`recv` 部分读与真实背压四条已由 22.12.6 的联调 lab 跑掉；**剩余两条仍是空的**：
-真实 RST、真实公平性。补齐之前 22.10 的日志只能读作"注入路径下的契约验证"。
+2026-11-15 之前，这些判据**一条都没有跑**。现在真实握手、真实
+`accept`、真实 `recv` 部分读、真实背压与**真实 RST** 五条已由 22.12.6 的联调 lab 跑掉
+（RST：`peer RST state_before=ESTABLISHED → closed`，`TIME_WAIT` 出现 0 次，
+`logs/ch22-socket-rst.log`）；**只剩真实公平性一条是空的**，原因是驱动单连接
+（见本节末尾的架构边界）。22.10 的日志仍只能读作"注入路径下的契约验证"。
 （丢包重传也已跑：lab 侧 `-Ddrop-tx=5` 的确定性丢弃，不是网络丢包。）
 
 ### 22.12.4 与 ch23 的关系
@@ -1464,7 +1466,7 @@ closed
 - [x] 必需的主机覆盖齐备：事件循环就绪集、超时轮、连接池踢出、部分读写、EAGAIN
 - [x] `zig build -Dtarget=riscv32-freestanding-eabihf -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall` 退出 0
 - [x] `esptool elf2image` 打印 `Merged 2 ELF sections.`
-- [x] `image-info` 的段表里 `DROM, IROM` 行数**正好 2**（`0x40000020`、`0x40020020`），
+- [x] `image-info` 的段表里 `DROM, IROM` 行数**正好 2**（`0x40000020`、`0x40080020`），
       且 `Project name: ch22-socket-api-event-loop`
 - [x] `bash -n tools/flash.sh` 退出 0
 - [x] `socket.zig` / `event.zig` / `netstub.zig` 均无 `std.time`、无分配器、无浮点
@@ -1492,11 +1494,17 @@ closed
 - [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
 - [x] 真实 RST（2026-11-16）：`tools/rst_client.py` 用 `SO_LINGER(1,0)` 发 RST →
       板侧 `peer RST seq=0xc73fa540 state_before=ESTABLISHED` → `tcp: state=CLOSED` →
-      `peer RST -> closed mirrored=4096 drained=1024 sock_state=closed`；日志里 `TIME_WAIT`
-      与 `ch22: timeout` 各出现 0 次（RST 不陪等 2MSL），证据 `logs/ch22-socket-rst.log`。
-      fd 复用压测仍未做。
+      `peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0`；日志里
+      `TIME_WAIT` 与 `ch22: timeout` 各出现 0 次（RST 不陪等 2MSL）。板侧
+      `logs/ch22-socket-rst.log`、主机侧 `logs/ch22-socket-rst-host.log`
+      （`sent=4096` / `read=64` / `rst sent`，`read=64` 证明 RST 打断的是一条在传数据的连接）。
+      实现上把 RST/FIN/SYN 改成**无条件镜像**：去重条件 `rs.seq == mirrored` 对控制段不成立，
+      靠 `RST|ACK` 落进 `dup` 分支只是运气。
+- [ ] RST 后的 fd 回收/复用：本轮只证明 socket 进 `closed`（槽位按 `isOpen` 视为释放），
+      没有再连一次去实证同一 fd 被复用
 - [ ] 真实公平性（两条连接）：**本 lab 结构上做不到**——`main.zig` 只有一份 `tcp.Conn` 与
-      一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务；要做需改成"每连接一份 Conn
+      一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务；要做需改成"每连接一份 Conn"
+      的驱动（RX 按 src_port 路由、每连接自己的 Bases/ISS）
 - [x] 丢包重传（lab 模拟）：`-Ddrop-tx=5` → `retransmit`（RTO）→ 主机 `mismatches=0`；
       **不是**网络丢包（本机无 root，iptables/netem 用不了）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策

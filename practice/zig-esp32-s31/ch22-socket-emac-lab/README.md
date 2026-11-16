@@ -113,13 +113,31 @@ python3 tools/rst_client.py --read 64          # 默认先发 4096 B 让 lab 进
 tcp: state=LISTEN
 tcp: state=SYN_RCVD
 tcp: state=ESTABLISHED
-ch22: peer RST seq=0xc73fa540 state_before=ESTABLISHED
+ch22: peer RST seq=0x91cf1b8f state_before=ESTABLISHED
 tcp: state=CLOSED
-ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed
+ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0
+```
+
+主机侧（`../logs/ch22-socket-rst-host.log`）：
+
+```text
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 52686)
+sent=4096
+read=64
+rst sent
 ```
 
 判据：日志里 `TIME_WAIT` 出现 **0** 次、`ch22: timeout` **0** 次——RST 到达后主循环立刻
-`halt`，不陪等 90 s 上限。`sock_state=closed` 证明镜像给 socket 层的那份也同步关了。
+`halt`，不陪等 90 s 上限。`sock_state=closed` 证明镜像给 socket 层的那份也同步关了；
+主机侧 `read=64` 证明板子的数据在 RST 之前真的到了主机，RST 打断的是一条**在传数据**的连接。
+
+两处实现细节（都是这次踩出来的）：
+
+- **控制段必须无条件镜像**。原来去重条件是 `dup or rs.seq == mirrored`，而 RST 的 seq
+  与"已收字节数"不是一回事——Linux 发 `RST|ACK` 时正好落进 `dup` 分支，换一种内核就
+  可能被 `mirror_skip` 吃掉，socket 层收不到 RST。现在 RST/FIN/SYN 直接投递。
+- `rx_len=0` 只说明 RST 时接收缓冲是空的（lab 每轮 `drainRecv`，本来就会空），**不能**
+  用它证明"残留数据被丢弃"这条 API 契约——那条仍只有注入侧用例覆盖。
 
 ## 重传验证：确定性丢包（不需要 root）
 

@@ -113,13 +113,31 @@
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tcp: state=LISTEN</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tcp: state=SYN_RCVD</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tcp: state=ESTABLISHED</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch22: peer RST seq=0xc73fa540 state_before=ESTABLISHED</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch22: peer RST seq=0x91cf1b8f state_before=ESTABLISHED</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">tcp: state=CLOSED</span></span>
-<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">主机侧（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`../logs/ch22-socket-rst-host.log`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```text</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">connected ('10.42.0.240', 40000) local=('10.42.0.1', 52686)</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">sent=4096</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">read=64</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">rst sent</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">判据：日志里 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`TIME_WAIT`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 出现 </span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**0**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 次、</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`ch22: timeout`</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold"> **0**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 次——RST 到达后主循环立刻</span></span>
-<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`halt`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，不陪等 90 s 上限。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`sock_state=closed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 证明镜像给 socket 层的那份也同步关了。</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`halt`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，不陪等 90 s 上限。</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`sock_state=closed`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 证明镜像给 socket 层的那份也同步关了；</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">主机侧 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`read=64`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 证明板子的数据在 RST 之前真的到了主机，RST 打断的是一条</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**在传数据**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">的连接。</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两处实现细节（都是这次踩出来的）：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold"> **控制段必须无条件镜像**</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">。原来去重条件是 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`dup or rs.seq == mirrored`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，而 RST 的 seq</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  与"已收字节数"不是一回事——Linux 发 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`RST|ACK`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 时正好落进 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`dup`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 分支，换一种内核就</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  可能被 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`mirror_skip`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 吃掉，socket 层收不到 RST。现在 RST/FIN/SYN 直接投递。</span></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> `rx_len=0`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 只说明 RST 时接收缓冲是空的（lab 每轮 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`drainRecv`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，本来就会空），</span><span style="--shiki-light:#24292E;--shiki-light-font-weight:bold;--shiki-dark:#E1E4E8;--shiki-dark-font-weight:bold">**不能**</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  用它证明"残留数据被丢弃"这条 API 契约——那条仍只有注入侧用例覆盖。</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 重传验证：确定性丢包（不需要 root）</span></span>
 <span class="line"></span>
