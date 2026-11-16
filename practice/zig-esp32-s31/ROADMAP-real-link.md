@@ -481,7 +481,12 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 - 只有槽位为空时它才检查 `*(table) == 9`（`_version`）等条件，那条路径我们碰不到。
 
 也就是说 **rc=258 不是 osi 表被拒**，而是 init 更后面的阶段（`wifi_api_lock` 或
-`.LANCHOR1` 里的状态机检查）返回的。下一步定位应从那里入手，或者直接补 C 层 bring-up。
+`.LANCHOR1` 里的状态机检查）返回的。
+
+**不预装的对照实验（2026-11-16）**：把探针改成"只经 config 交表、让 `wifi_osi_funcs_register`
+自己校验并注册"，结果 rc 仍是 258、仍无钩子被调用、ROM 版本照旧打印。因此已排除：config 指针、
+magic、表注册路径、以及"缺某个钩子"。剩下的候选只有 blob 自己的 init 阶段（状态检查 / PHY 或
+电源域前置）。下一步要么继续追那个返回点，要么补 C 层 bring-up。
 
 两个机制细节：探针与常规构建用 comptime `probe.enabled` 分流（常规镜像 167 520 B、两段不受影响）；
 **探针模式必须保持 gc-sections 打开**——第一次构建时它还是关的，整个 blob 闭包被链进来，
