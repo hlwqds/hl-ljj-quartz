@@ -1438,8 +1438,8 @@ closed
 | 真实 `recv` 部分读 | **已跑**             | 4096/4096 字节、`mismatches=0`、`again=18`（空缓冲时的 EAGAIN）                                                                                                                                                                                                    |
 | 真实背压           | **已跑**             | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲                                                                                                                                               |
 | 丢包重传           | **已跑（lab 模拟）** | 丢第 5 个数据段：`ch22: tx drop n=5 seq=0x20263223 len=1024` → `ch22: retransmit seq=0x20263223 len=1024 rto_retries=2 fast=0`（**RTO** ≈2 s；快重传路径未验）→ 主机仍 `mismatches=0`；重传载荷来自 `tx_buf`（`drainTx` 只在 ACK 后调）。本机无 root，不是网络丢包 |
-| 真实 RST           | 未跑                 | 两轮都以 FIN → TIME_WAIT 收尾                                                                                                                                                                                                                                      |
-| 真实公平性         | 未跑                 | 只开了一条连接                                                                                                                                                                                                                                                     |
+| 真实 RST           | **已跑**             | `SO_LINGER(1,0)` 发 RST → `peer RST seq=0x91cf1b8f state_before=ESTABLISHED` → `state=CLOSED`；`TIME_WAIT` 0 次；`sock_state=closed rx_len=0`（fd 复用未证，见自查清单）                                                                                           |
+| 真实公平性         | 未跑（架构限制）     | lab 只有一份 `tcp.Conn` 与一个 `cfd`，第二个客户端进 backlog 无人服务                                                                                                                                                                                              |
 
 接收方向的坑（生产组件因此新增 API）：TCP 的接收窗口**不会**因为应用 `recv` 了数据就
 自动变大，必须由下一段带着新窗口出去。缓冲填满时最后通告的是 0 窗口，应用随后读空缓冲，
