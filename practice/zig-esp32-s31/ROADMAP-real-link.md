@@ -344,10 +344,21 @@ ClientHello（例如没有共同套件）时发的正是它。
 少量队列/信号量 + libc 钩子，PHY/ROM 那 76 个应当由真实链接环境满足而不是手写。
 这条仍需在真实链接里复核（ROM 可能再满足一部分），但足以判断工作量量级。
 
-**容量账**：`full` profile 的 IROM 段 305 696 B，窗口余量 214 496 B。按"现实会拉进来的对象"
-估算（api+ioctl+sta+output+scan ≈ 696 KB，pp 的 pm+wdev+pp ≈ 303 KB）约 **1.0 MB 对象字节**
-——是余量的 4.7 倍。结论：**链接前必须先做窗口扩容（P0.3）或大量 stub 掉测试/证书路径**，
-否则第一步就会撞 `will not fit`。
+**容量账（2026-11-16 复核，结论与初稿相反）**：0x7F000 是**我们自己链接脚本的选择**，不是硬件上限：
+
+- `soc/esp32s31/include/soc/soc.h`：`SOC_IROM_LOW = 0x40000000`、`SOC_IROM_HIGH = 0x44000000`
+  （DROM 同区间）→ 窗口 **64 MiB**；
+- `soc/esp32s31/include/soc/ext_mem_defs.h`：`SOC_MMU_ENTRY_NUM = 1024`、`SOC_MMU_PAGE_SIZE = 0x10000`
+  → 1024 × 64 KiB = 64 MiB，与上面一致；
+- `bootloader_support/src/bootloader_utility.c` 的 `set_cache_and_load_tee_app()` 按**段自身大小**
+  调 `mmu_hal_map_region()`，不是固定 0x7F000；同处 `assert(rom_index == 2)` 要求恰好两段 flash 段
+  （与我们的"两段镜像"一致）。
+
+所以 P0.3（窗口扩容）在硬件上成立：把 drom 基址挪到例如 `0x40200020`（保持 64 KiB 对齐 + 0x20），
+irom 可用到 2 MiB、drom 再用 2 MiB。**真正的约束变成分区**：factory 只有 `0x177000`（1 536 000 B），
+而"当前 full 398 560 B + 约 1.0 MB blob 对象" ≈ 1.4 MB，只剩不到 100 KB 余量——扩窗口的同时必须
+扩 factory 分区（16 MB flash 放得下），或者裁掉 blob 里用不到的对象（`nan_datapath`、`hostap`、
+16 个 `esp_test_*`/`cert_*` 钩子）。
 
 复现命令：
 
@@ -358,11 +369,12 @@ for a in libnet80211 libpp libcore libespnow libmesh libsmartconfig libwapi; do
 done | sort -u > /tmp/all_def.txt
 for a in libnet80211 libpp libcore; do
   $NM --undefined-only ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a | awk '{print $NF}' | sort -u
-done | sort -u > /tmp/all_undef.txt
-comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 314
+done | grep -v ':$' | sort -u > /tmp/all_undef.txt   # 去掉 `member.o:` 这类成员头
+comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgcc 内建）
 ```
 
-未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架
+未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架，
+并且要**先落地窗口扩容 + factory 分区扩容**（上面容量账）
 （malloc 家族、mutex/queue、phy/coex 钩子），且要先解决上面那条容量前提。本记录只回答
 "值不值得开这一片"：**值得，但要先扩窗口**。
 
