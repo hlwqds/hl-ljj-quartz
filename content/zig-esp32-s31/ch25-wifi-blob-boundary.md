@@ -3635,3 +3635,25 @@ irq-sample #11776 ... mepc=0x2f009206 ← 自旋不变
 
 > 第①步 `esp_phy_enable(PHY_MODEM_WIFI)` 是 IDF 的 C 层函数（含 NVS 校准加载），我们走自己的
 > `register_chipv7_phy` 路径——这一条的等价性仍未逐项验证。
+
+### `_phy_enable` 还差 IDF 的第①步：`modem_clock_module_enable(PERIPH_PHY_MODULE)`
+
+IDF 的 `esp_phy_enable()`（`phy_init.c:324`）在 `phy_get_modem_flag()==0` 时做：
+
+```c
+esp_phy_common_clock_enable();   // = wifi_bt_common_module_enable()
+phy_module_enable();             // = modem_clock_module_enable(PERIPH_PHY_MODULE)
+if (!s_is_phy_calibrated) esp_phy_load_cal_and_init();
+```
+
+在 `SOC_MODEM_CLOCK_IS_INDEPENDENT = 1` 的 S31 上，`wifi_bt_common_module_enable()` 就是
+`modem_clock_module_enable(PERIPH_PHY_MODULE)`（`periph_ctrl.c:98`）。
+
+其时钟依赖（`port/esp32s31/modem_clock_impl.c:20`）：
+
+```c
+#define PHY_CLOCK_DEPS  ( MODEM_CLOCKS(MODEM_ADC_COMMON_FE, MODEM_PRIVATE_FE, SOC_PLL_SOURCE_CG) | I2C_ANA_MST_CLOCK_DEPS )
+```
+
+⇒ **我们的 `_phy_enable` 从来没有打开 `MODEM_ADC_COMMON_FE` / `MODEM_PRIVATE_FE` / `I2C_ANA_MST`**
+（只写了 CLK_CONF1 的 fe/wifibb 位与 ICG 图）。这是 `_phy_enable` 里唯一还没对齐的部分。
