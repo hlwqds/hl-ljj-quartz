@@ -3767,3 +3767,25 @@ trace queue_recv a0=0x2f021300 a1=0xffffffff   × 4~5
 **下标就是 note id**，中间插入会把之后所有 id 移位，打印出来的是错位值（实测 `a0=0x64646400`）。已回滚。
 
 **教训**：`hook_ids` 按 id 索引，新增条目**必须追加到末尾**并同步 `note_id_max`。
+
+### ★★ IDF 侧消息流对拍：**与我们完全相同**（`QS type=6`）
+
+给 IDF 的 `esp_adapter.c` 加 `QS`/`QR` 打印，并在 `wifi_init.c` 的 init 前后加 `HOOKTRACE begin/end`：
+
+```text
+HOOKTRACE begin
+QR queue=0x2f07e504
+QS queue=0x2f07e504 type=6
+QR queue=0x2f07e504
+QS queue=0x2f07e504 type=6
+...（重复）
+HOOKTRACE end
+```
+
+**IDF 在 init 期间也是在同一队列上反复投递 `type=6`**，与我们那 5 条 `type=6` **完全一致**
+（队列指针不同只是跨构建地址差异）。
+
+⇒ **消息流不是分歧点**（彻底排除）：消息类型、顺序、收发配对都相同。
+
+⇒ 分歧只能落在**消息处理之后**：同一个 `type=6`，IDF 的处理器推进了状态机、我们的没有 ——
+即处理器读写的**某个状态**或它调用的**某个钩子**不同。
