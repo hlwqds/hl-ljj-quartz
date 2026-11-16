@@ -513,11 +513,15 @@ panic: exception code=4 (load address misaligned) cause=0x30000004
        mepc=0x40015820 mtval=0xc2 ra=0x400157fc
 ```
 
-前三段全过，第四段 `wifi_init_in_caller_task` **在 blob 内部触发 misaligned load**（mepc=0x40015820、
-mtval=0xC2）——那是"通过一个（近）零指针取值"，也就是我们**用零填充的数据符号**
-（`WIFI_EVENT`/`regdomain_table`/`regulatory_data`/`g_mt` 这些是**指针**，不是标量）。
-这是与 rc=258 完全不同的一类失败：**适配层没问题，数据桩不对**。下一步给这些符号真存储
-（`WIFI_EVENT` 给合法字符串、regdomain/regulatory 给零值表），trap 地址让下一轮可验证。
+前三段全过，第四段 `wifi_init_in_caller_task` 触发 misaligned load（mepc=0x40015820、mtval=0xC2）。
+
+> **【已更正 2026-11-16】** 这个 trap **不是**数据符号造成的，而是**探针漏传 config 参数**：
+> 该函数带 `const wifi_init_config_t*`（init 里是 `mv a0,s1` 后调用），我们无参调用 → s0=0x2a，
+> 于是 `lw a4,152(s0)` 读 magic 时 fault（152 正是 magic 偏移，mtval=0xc2 = 0x2a+152）。
+> 补上参数后不再 trap，返回 **rc=258**（worker 自己的返回值，init 只是透传）。
+> 数据符号后来确实按真实形态修了（`WIFI_EVENT` 指向字符串、regdomain/regulatory 各 4 KiB 零值、
+> `g_mt`/`g_espnow_user_oui` 由 libmesh/libespnow 提供），但那**不是** trap 消失的原因——
+> 别把两件事混成因果。
 
 **把 init 的两个 callee 直接问一遍（2026-11-16）**：探针里直接调 blob 的全局符号
 `wifi_osi_funcs_register` 与 `wifi_api_lock` 并打印返回值：
