@@ -3574,3 +3574,24 @@ IDF 的初始化（`modem_clock.c:121`）是**逐域**：`new = icg_config[domai
 ⇒ "写 `0x64646400` 读回 0"的候选缩小到**写时机/顺序**或**值不被接受**，不是"少开某个时钟源"。
 
 ⚠ 因此 **"复位脉冲不是机制"这条标为待重验**：它建立在"对 `MODEM_SYSCON` 的写能生效"这一未验证前提上。
+
+### `+0x0C` 可写 + 逐域 ICG map 实验：写成功、与 IDF 一致，但 `MAC_ST` 仍未清
+
+先纠正一个长期误读：此前"写 `0x64646400` 读回 0"其实是**写 `+0x08`（force_on）、读 `+0x0C`（power_st）**
+——两个不同寄存器，证明不了 `+0x0C` 写不进去。
+
+自测（对 `+0x0C` 的 wifi nibble 写 6）：
+
+```text
+POWER_ST write test before=0x00000000 after=0x00600000 wifi_nibble=6   ← 可写
+```
+
+再照 IDF 的 `modem_clock_module_icg_map_init_all()` 写整张表（apb=6 peri=4 wifi=6 bt=4 fe=6 zb=4）：
+
+```text
+ICG map before=0x00000000 after=0x64646400        ← 与 IDF 实测值完全一致
+post-init ctx ... mac=0x0000e000                   ← 仍然没清
+irq-sample #11776 ... mepc=0x2f009206              ← 自旋不变
+```
+
+⇒ **ICG 位图不是缺失的那一步**（至少单独不是）。已回滚该写入。
