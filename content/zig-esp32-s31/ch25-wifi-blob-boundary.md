@@ -1885,3 +1885,14 @@ ets_timer 语义），`_phy_enable` 也在其中。"PHY 没上电 → 握手位�
 2. **把 `_phy_enable` 真实化**：PHY 时钟位在 `MODEM_SYSCON`（`0x20109C00`）的 `clk_conf1`，
    ROM 侧的等价物是 `phy_open_fe_bb_clk`（`0x2f80131c`）；`_timer_*` 五件套则必须应用侧自己实现
    （S31 的 ROM 没有 `ets_timer_*`），挑一条空闲定时器（T0 已被 blob 的 tick 和采样器占用）。
+
+**第一条已经试过了：不成立。** 把标定模式从 `PHY_RF_CAL_NONE(1)` 改成 `PHY_RF_CAL_FULL(2)` 上板
+（40 s 采集），`register_chipv7_phy` 返回 rc=0，但自旋点**一字不变**：
+
+```text
+swap#6 in_task=false hooks=7
+irq-sample #256 .. #1792 input=25 mepc=0x2f009206
+```
+
+所以"跳过标定导致握手位不清"被排除。剩下的主候选就是**空桩本身**：`_phy_enable`（静态 4 处引用）
+与 `_timer_*` 全族（上千处）都还是 no-op——blob 的 PHY 上电与定时器驱动因此都不存在。
