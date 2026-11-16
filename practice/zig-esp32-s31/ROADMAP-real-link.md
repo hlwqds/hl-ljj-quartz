@@ -344,26 +344,30 @@ ClientHello（例如没有共同套件）时发的正是它。
 少量队列/信号量 + libc 钩子，PHY/ROM 那 76 个应当由真实链接环境满足而不是手写。
 这条仍需在真实链接里复核（ROM 可能再满足一部分），但足以判断工作量量级。
 
-**容量账（2026-11-16 复核，结论与初稿相反）**：0x7F000 是**我们自己链接脚本的选择**，不是硬件上限：
+**容量账（2026-11-16 复核）**：0x7F000 是**链接脚本的选择**，不是硬件上限，但也没到"随便扩"：
 
-- `soc/esp32s31/include/soc/soc.h`：`SOC_IROM_LOW = 0x40000000`、`SOC_IROM_HIGH = 0x44000000`
-  （DROM 同区间）→ 窗口 **64 MiB**；
-- `soc/esp32s31/include/soc/ext_mem_defs.h`：`SOC_MMU_ENTRY_NUM = 1024`、`SOC_MMU_PAGE_SIZE = 0x10000`
-  → 1024 × 64 KiB = 64 MiB，与上面一致；
-- `bootloader_support/src/bootloader_utility.c` 的 `set_cache_and_load_tee_app()` 按**段自身大小**
-  调 `mmu_hal_map_region()`，不是固定 0x7F000；同处 `assert(rom_index == 2)` 要求恰好两段 flash 段
-  （与我们的"两段镜像"一致）。
+- `soc.h`：`SOC_IROM_LOW=0x40000000`、`SOC_IROM_HIGH=0x44000000`（DROM 同区间）；
+  `ext_mem_defs.h`：`SOC_MMU_ENTRY_NUM=1024` × `SOC_MMU_PAGE_SIZE=0x10000` = 64 MiB；
+  `bootloader_utility.c` 的 `set_cache_and_load_tee_app()` 按段自身大小 `mmu_hal_map_region()`，
+  且 `assert(rom_index == 2)` 要求恰好两段——与我们的形态一致。**VA 空间不是约束。**
+- **当前真正的瓶颈是"恰好两段"的总量**：两段各 0x7F000 = 1 040 384 B，而现实会拉进来的对象
+  ≈ 1.0 MB（api+ioctl+sta+output+scan ≈ 696 KB，pp 的 pm+wdev+pp ≈ 303 KB），已贴到 96%。
+- 分区**不需要扩**：factory 是 1 500 K（`0x177000` = 1 536 000 B），来自
+  `sdkconfig.defaults` 的 `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y`（**不是**仓库里的 csv）。
+  两段各放到 `0xB0000`（合计 1 441 792 B）仍有 ~94 KB 余量，够装上面那 ~1.0 MB。
+- 两个必须记住的细节：**drom 段必须结束在 `0x43FF0000` 以下**——loader 把 DROM 区间的最后一页
+  （`MMU_LL_END_DROM_ENTRY_VADDR`）当分区发现的临时页映射掉；移动 drom 基址时保持
+  `≡ 0x20 (mod 0x10000)`。
+- 还没实测的未知量：ROM loader 对**单段大小**的实际限制（要靠真实链接验证，不是读头文件），
+  以及运行时 **SRAM/heap**——适配层要在 TLSF 堆上分配，blob 的峰值占用只能上板量。
 
-所以 P0.3（窗口扩容）在硬件上成立：把 drom 基址挪到例如 `0x40200020`（保持 64 KiB 对齐 + 0x20），
-irom 可用到 2 MiB、drom 再用 2 MiB。**真正的约束变成分区**：factory 只有 `0x177000`（1 536 000 B），
-而"当前 full 398 560 B + 约 1.0 MB blob 对象" ≈ 1.4 MB，只剩不到 100 KB 余量——扩窗口的同时必须
-扩 factory 分区（16 MB flash 放得下），或者裁掉 blob 里用不到的对象（`nan_datapath`、`hostap`、
-16 个 `esp_test_*`/`cert_*` 钩子）。
+具体做法（P0.3）：drom 基址 `0x40080020 → 0x40100020`，两段 LENGTH 各 `0xB0000`；
+各 lab 的 `linker/s31.ld` 快照保持 0x7F000 不动（它们不需要，属于已知漂移）。
 
 复现命令：
 
 ```bash
-NM=~/espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-nm
+NM=~/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-nm
 for a in libnet80211 libpp libcore libespnow libmesh libsmartconfig libwapi; do
   $NM --defined-only   ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a | awk 'NF>=3{print $NF}' | sort -u
 done | sort -u > /tmp/all_def.txt
@@ -374,9 +378,12 @@ comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgc
 ```
 
 未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架，
-并且要**先落地窗口扩容 + factory 分区扩容**（上面容量账）
-（malloc 家族、mutex/queue、phy/coex 钩子），且要先解决上面那条容量前提。本记录只回答
-"值不值得开这一片"：**值得，但要先扩窗口**。
+并且要**先落地 P0.3 窗口扩容**（上面容量账）；另外分区表目前来自
+`sdkconfig` 的 `SINGLE_APP_LARGE`，仓库里没有 `partitions.csv`——要让 1 MB 级镜像有 OTA 语义，
+得先把表落进 `firmware/idf-bootstrap/partitions.csv`（ch23 已有先例），并把
+`check-capacity.py` / `run_e2e.py` 的 `PART_FACTORY` 改成从表里读
+（malloc 家族、mutex/queue、phy/coex 钩子）。本记录只回答"值不值得开这一片"：
+**值得；前置只有 P0.3 窗口扩容 + 适配层骨架，分区不用动**。
 
 ## R4：生产门禁
 
