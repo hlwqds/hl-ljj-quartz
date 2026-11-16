@@ -3023,3 +3023,23 @@ irq-sample #11776 input=25 mepc=0x2f009206 mac=0x00fff000
 **硬件始终没把 bits[15:13] 清掉**。
 
 ⇒ 这不是"任务不让出"，而是**硬件握手没完成**：blob 经 `0x20104CAC` 发命令，MAC 侧没有应答。
+
+### `0x20104CAC` 是 **WiFi MAC 自己的寄存器**；复位与时钟都正常
+
+按 IDF `soc/esp32s31/include/modem/reg_base.h`：`MODEM_BASE(0x20100000) + 0x4CAC`
+= **`DR_REG_WIFI_MAC_BASE(0x20104000) + 0xCAC`**。所以 blob 写的是 MAC 寄存器，然后等它自己清位。
+
+自旋期间读现场：
+
+```text
+rst_conf=0x00000000 (bit1 rst_wifimac=0) clk_conf1=0x0038e7ff icg=0x64646400
+```
+
+| 项                                  | 读数         | 判读                              |
+| ----------------------------------- | ------------ | --------------------------------- |
+| `modem_rst_conf` bit1 `rst_wifimac` | **0**        | MAC **不在复位里**（假设否掉）    |
+| `CLK_CONF1`                         | `0x0038e7ff` | bits 0..10 + 13..15 + 19..21 全开 |
+| `ICG`                               | `0x64646400` | 与 IDF 工作值一致                 |
+
+**时钟与复位都不是解释。** 剩下的方向是这条命令自身的前置（MAC 的 AHB 时钟域 / enable 序列），
+或 blob 期望某处状态由我们喂入——需要 IDF 在同一条命令前后的 `MAC+0xCAC` 逐位对照才能定位。
