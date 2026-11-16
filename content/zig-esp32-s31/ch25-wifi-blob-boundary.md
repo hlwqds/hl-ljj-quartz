@@ -3560,3 +3560,17 @@ IDF 的初始化（`modem_clock.c:121`）是**逐域**：`new = icg_config[domai
 
 ⇒ `+0x0C` **是可写的逐域 ICG 控制**，不是只读状态。我们写 `0x64646400` 不生效需单独查
 （时机：modem APB 时钟未开，或写后被别的初始化覆盖）。这与"MAC 域没真正上电"是同一件事的两面。
+
+### S31 上两个"IDF 包装步骤"都是编译期空操作
+
+| 步骤                                             | 守卫宏                                | S31                           | 结论   |
+| ------------------------------------------------ | ------------------------------------- | ----------------------------- | ------ |
+| `esp_wifi_bt_power_domain_on()` 函数体           | `SOC_PM_MODEM_PD_BY_SW`               | **未定义**                    | 空操作 |
+| `esp_clk_tree_enable_src(SOC_MOD_CLK_MODEM_APB)` | `SOC_CLOCK_TREE_MANAGEMENT_SUPPORTED` | **未定义**（只有 esp32c5 有） | 空操作 |
+
+⇒ IDF 在 S31 上不会通过"电源域上电"或"时钟树管理"动 modem 时钟；它能做的只有
+`modem_clock_module_icg_map_init_all()`（逐域 ICG）+ `modem_clock_device_control()`（CLK_CONF1 依赖位）+ 把控制权交给 blob。
+
+⇒ "写 `0x64646400` 读回 0"的候选缩小到**写时机/顺序**或**值不被接受**，不是"少开某个时钟源"。
+
+⚠ 因此 **"复位脉冲不是机制"这条标为待重验**：它建立在"对 `MODEM_SYSCON` 的写能生效"这一未验证前提上。
