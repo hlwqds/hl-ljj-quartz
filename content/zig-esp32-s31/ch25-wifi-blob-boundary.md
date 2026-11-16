@@ -2007,10 +2007,19 @@ trace timer_fire  : 0 次
 
 ### 下一步的两条具体线索（都有符号支撑）
 
-1. **`wifi_rf_phy_enable`（`0x2f800cf4`）/ `wifi_rf_phy_disable`（`0x2f800cf0`）**
-   （`esp32s31.rom.net80211.ld:65-66`）：IDF 的 `esp_phy_enable()` 正是走这一对。我们此前的
-   "手工 bring-up" 只调了 `register_chipv7_phy` + 时钟/FORCE_ON，**从没调过它**。在 start 之前
-   （或 `_phy_enable` 钩子里）主动调一次 `wifi_rf_phy_enable`，看 MAC deinit 的 [15:13] 是否自清。
+1. ~~**`wifi_rf_phy_enable`（`0x2f800cf4`）**：在 start 之前主动调一次~~ —— **已试，不成立**。
+   调用与返回都有日志，但自旋点与 `mac=0x00fff000` 一字不变：
+
+   ```text
+   calling wifi_rf_phy_enable()
+   wifi_rf_phy_enable returned
+   calling esp_wifi_start (idle_calls=197, tracing hooks)
+   irq-sample #256 .. mepc=0x2f00920x mac=0x00fff000 b13=1 b14=1
+   ```
+
+   至此**四个候选全部被实验排除**：标定模式、`_phy_enable` 空桩、`_timer_*` 空桩、
+   `wifi_rf_phy_enable` 未调用。
+
 2. **给 `0x2f00254e` 命名**：`/tmp/blobobjs/*.o` 自带符号表；把 `.iram_blobs` 段内偏移
    `0x2f0091fe − 0x2f0000b0 = 0x914E` 附近那段指令序列拿去字节匹配，命中的 `.o` 用 `nm` 就能同时
    拿到函数名与邻居符号——"deinit 等的是谁"当场就有答案。
