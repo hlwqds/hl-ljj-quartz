@@ -1520,7 +1520,25 @@ panic: illegal instruction mepc=0x2f011674 mtval=0xac50   ← 下一次运行，
 
 真正的结论：**ROM 把 `esp_phy_calibration_data_t` 当作有明确布局的结构来用**，而我们传的是零/`0xA5`
 填充的裸缓冲；它据此取到的"函数指针"自然不是代码。下一步是真正做出 IDF 的标定数据
-（`ftm_load_calibration.c` 的 eFuse 读取 + 24 张 `est_PHY_*` 表），按 IDF 偏移铺进 `cal_data`。于是把最可疑的缺口补上：
+（`ftm_load_calibration.c` 的 eFuse 读取 + 24 张 `est_PHY_*` 表），按 IDF 偏移铺进 `cal_data`。
+
+trap 帧里补了 `s0` 之后，还能直接看到那个"上下文"的四个字：
+
+```text
+panic: mepc=0x2f011684 mtval=0xac50
+panic: sp=0x2f01c950 s0=0x2f07ac60
+panic: ctx[0]=0x2f011684 ctx[1]=0x2f01c9e0 ctx[2]=0x2010a000 ctx[3]=0x20101000
+```
+
+三条事实：
+
+1. `ctx[0]`（被当成函数的那一项）**正好是 `cal_data - 12`**——两次构建都是 -12，确定不是随机值；
+2. `ctx[2]`/`ctx[3]` 是**调制解调器寄存器地址**（`0x2010a000`、`0x20101000`），说明这个"上下文"
+   其实是一张**寄存器访问描述符**，不是回调表；
+3. 描述符在**主栈**上（`s0=0x2f07ac60`），而派发发生在**任务栈**上（`sp=0x2f01c950`）。
+
+于是下一步的问题非常具体：谁在主栈上构造了这张四字段描述符，以及它第一项为什么是
+`cal_data - 12`（即 blob 从标定缓冲区算出来的那个值）。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
