@@ -1855,3 +1855,11 @@ irq-sample #2304 input=25 mepc=0x2f009206
 生效、状态位也不动。可查的开关就在同一窗口：`MODEM_SYSCON=0x20109C00`、`MODEM_LPCON=0x2010F000`
 （PHY 时钟门常在这里）、`MODEM_PWR=0x2010D000`。下一步就是按 IDF 的 `esp_phy_enable` 顺序把 PHY
 时钟门打开，再看这三位会不会自清。
+
+而这条线索直接指向一个我们已经写下的空桩：`components/wifi-blobs/src/osi_stubs.zig` 把 osi 表的
+**`_phy_enable` 指向 `stub8`（空函数）**。也就是说 blob 通过 osi 表请求"打开 PHY"时，我们什么都没做
+——PHY 的时钟/电源自然不会起来，`MODEM_BASE+0x4CAC` 的握手位也就永远不会自清。
+
+修复路径：把 `_phy_enable` 换成真实实现（`register_chipv7_phy(...)` 已有可调用的签名，配合 IDF
+`esp_phy_enable` 的 `MODEM_LPCON` 时钟门序列），重跑探针，观察 [15:13] 是否自清、
+`esp_wifi_start` 是否返回。**这比继续追调度器/中断更值得先做。**
