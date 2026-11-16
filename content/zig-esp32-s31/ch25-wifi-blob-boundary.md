@@ -2959,7 +2959,8 @@ IDF 的 `intr_handler_set` **不是 ROM 的**：`components/riscv/interrupt.c:36
 | 调试口 esptool 直读                                  | `table[1]=0x2f8117f4`、`table[5]=0x2f00133c`、`table[25]=0` | **不可靠**：连接会复位芯片，读到的是 ROM 启动自装的默认项 |
 | **app 侧扫描**（trap 在 `irq_count>=1000` 扫 32 项） | 只打出 `romtbl-scan n=32`，**无任何非空项**                 | **权威**：blob 已初始化完、正卡在自旋，整张表全空         |
 
-**结论**：blob 在 ROM 表里也**没装**输入 25 的 handler——运行期整张表是空的。这与"blob 从未调用
+**结论**：blob 在 ROM 表里也**没装**输入 25 的 handler——运行期除我们自装的哨兵外整张表是空的。
+（哨兵自检排除了"app 看不到 0x2f07xxxx"这一竞争解释：若看不到，entry30 也不会显示。）这与"blob 从未调用
 `_set_isr`"一致，并排除了"handler 装上了只是我们调不到"——**根本没有 handler 可调**。
 
 `trapDispatch` 现已三级查找（应用侧表 -> ROM 表 -> 原 ack 逻辑），板侧基线不变（表空，行为等价）。
