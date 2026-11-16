@@ -1322,8 +1322,26 @@ I2C master 去访问 `0x20162824` —— 这是**硬件握手**，需要调制�
 1. `phy_rf_init` 里的挂起**不可能**是"卡在读 `0x20162824`"，因为 CPU 根本碰不到它；
 2. 更可能是 PHY 寄存器文件里的 I2C 完成标志——只有调制解调器/I2C 时钟打开后才可达。
 
-所以下一步仍然是**电源域/时钟**，但现在多了一条硬边界：CPU 侧不能靠轮询那个窗口来诊断，
-只能通过 PHY 的 API（或补上时钟后看它是否返回）。
+于是下一步试了电源域/时钟的第一刀：S31 的调制解调器时钟门在
+`MODEM_LPCON_TEST_CONF_REG`（`0x2010F000`）bit 0（`MODEM_LPCON_CLK_EN`，默认 0），
+正是 IDF 的 `modem_clock_module_enable(PERIPH_PHY_MODULE)` 打开的那一位。写下去生效了：
+
+```text
+wifi-init-probe: MODEM_LPCON_CLK_EN 0x0 -> 0x1
+wifi-init-probe: phy_get_xtal_freq returned
+wifi-init-probe: phy_get_rf_cal_version returned
+wifi-init-probe: calling phy_rf_init        ← 仍然挂起
+```
+
+所以**顶层调制解调器时钟门不够**。剩下的候选在 PHY 自己的寄存器文件里（I2C master 完成标志 /
+标定完成），也就是说需要把 I2C 模拟主控与 RF 块也配上时钟——`DR_REG_I2C_ANA_MST_BASE`
+（`0x2010F800`）那一组。
+
+> 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
+> 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
+> `DR_REG_MODEM_LPCON_BASE=0x2010F000`、`DR_REG_I2C_ANA_MST_BASE=0x2010F800`；
+> 而 `0x20162824` 是给 PHY 的 I2C master 用的 **RF 寄存器地址**，不是 CPU 地址——这正是
+> 从 CPU 读它会 load access fault 的原因。
 
 #### 顺带修掉一个链接顺序 bug：桩压过了库里的真实实现
 
