@@ -3759,7 +3759,9 @@ trace queue_recv a0=0x2f021300 a1=0xffffffff   × 4~5
 `bytes[0..q.item_size]` 长度必然等于 `item_size`，尺寸检查必然通过 ⇒ `count` 应当变成 1，实测为 0。
 `unwrapQueue` 的两条路径（wrapper 首字 → inner / 直接是 inner）都已核对，都返回同一对象。
 
-⇒ **这个矛盾目前没有解释。**
+⇒ **已解决**：加了 `send_ok`/`recv_ok`/`last_recv_count` 计数器后读出
+`send_ok=5 recv_ok=5 last_recv_count=1` ⇒ **5 发 5 收，队列通路完全正常**。
+`recv_probe` 只记录**前 6 次** recv 的 `count`，而那几次发生在 send **之前**——所以那条"异常"是误读。
 
 **追加**：尝试在 `Queue.send` 成功分支用 `note(17, …)` 打点，但**插错了 `hook_ids` 的位置**——该数组的
 **下标就是 note id**，中间插入会把之后所有 id 移位，打印出来的是错位值（实测 `a0=0x64646400`）。已回滚。
