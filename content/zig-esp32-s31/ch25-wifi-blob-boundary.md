@@ -3004,3 +3004,22 @@ irq-sample #11776 input=25 mepc=0x2f009206 mac=0x00fff000
 
 顺带：**CSR 0x308（mtvt2）在本核不存在**，读它会 `illegal instruction`（`mtval=0x308029f3` 正是
 `csrr x19,0x308` 的编码）。
+
+### 自旋的真实结构：写命令字，等硬件清位
+
+反汇编 `0x2f009190`（唯一调用者 `0x2f005cc8`）：
+
+```asm
+2f009190: lw a5,-720(a4)      # g_mac_deinit_count++（0x2f07fd30）
+2f0091ac: lw a5,[0x20104cac] ; srli 14 ; andi 1 ; sb -> 0x2f07fd2d   # 存 bit14
+2f0091b8: lw a5,[0x20104cac] ; srli 13 ; andi 1 ; sb -> 0x2f07fd2c   # 存 bit13
+2f0091c6: jal 0x2f00254e      # 谓词
+2f0091d2: ... and 0xe000 ; bnez -> 循环                            # 等待 A：bits[15:13] 清零
+2f0091ec: or a4,0xff1000 ; sw a4,[0x20104cac]                      # **写命令字**
+2f0091fe: ... and 0xe000 ; bnez -> 循环                            # 等待 B：bits[15:13] 清零
+```
+
+**采样 PC（`0x2f009204`/`0x2f009206`）落在"等待 B"**，而 `mac=0x00fff000` 说明 `0xff1000` 已写进去、
+**硬件始终没把 bits[15:13] 清掉**。
+
+⇒ 这不是"任务不让出"，而是**硬件握手没完成**：blob 经 `0x20104CAC` 发命令，MAC 侧没有应答。
