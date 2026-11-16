@@ -3539,3 +3539,24 @@ IDF 在同样空白的 NVS 上也会得到同一返回码 ⇒ **不是分歧点*
 顺带修了一个真实隐患：`nvs_ram.max_blob` 原来是 **64**，而 `esp_phy_calibration_data_t` 是 **1904 字节**
 ——PHY 校准数据**根本存不下**。已提到 **2048**，`max_slots` 从 32 降到 8（静态 16 KiB）。
 改完重测自旋**不变**，所以它不是当前卡点，但这个容量 bug 是真实存在的。
+
+### `clk_conf_power_st`（+0x0C）**就是**逐域 ICG 控制寄存器
+
+IDF 的 `modem_clock_hal_set_clock_domain_icg_bitmap()` 逐域落到 `hw->clk_conf_power_st.clk_*_st_map`
+（`modem_syscon_ll.h:227-272`）：
+
+| 域           | 字段（+0x0C 的 nibble） |
+| ------------ | ----------------------- |
+| MODEM_APB    | bits 31:28              |
+| MODEM_PERIPH | bits 27:24              |
+| **WIFI**     | bits 23:20              |
+| BT           | bits 19:16              |
+| **FE**       | bits 15:12              |
+| IEEE802154   | bits 11:8               |
+
+IDF 的初始化（`modem_clock.c:121`）是**逐域**：`new = icg_config[domain] | 当前该域字段`，S31 端口里
+`icg_config` = `ICG_NOGATING_ACTIVE|ICG_NOGATING_MODEM`（`BIT(2)|BIT(1)` = **6**）或只有 `ACTIVE`（**4**）
+⇒ **这正好解释 IDF 的 `0x64646400`**（wifi/fe/modem_apb = 6，其余 = 4）。
+
+⇒ `+0x0C` **是可写的逐域 ICG 控制**，不是只读状态。我们写 `0x64646400` 不生效需单独查
+（时机：modem APB 时钟未开，或写后被别的初始化覆盖）。这与"MAC 域没真正上电"是同一件事的两面。
