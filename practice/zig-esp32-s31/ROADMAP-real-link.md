@@ -422,26 +422,26 @@ ClientHello（例如没有共同套件）时发的正是它。
 镜像里没有任何代码调用 blob（`probe` 未被 main 引用），所以启动路径与常规镜像相同——
 能起就证明 loader 正常映射了 **586 KB irom + 163 KB drom + 62 KB SRAM**，这是板级事实。
 
-**适配面实测：195 → 36**（2026-11-16，逐层减掉别处已有的定义）
+**适配面实测：195 → 45**（2026-11-16，迭代到不动点）
 
-| 层                                           | 减掉    | 依据                                                                  |
-| -------------------------------------------- | ------- | --------------------------------------------------------------------- |
-| lld 报的未定义                               | —       | 195                                                                   |
-| ESP32-S31 ROM                                | **132** | `components/esp_rom/esp32s31/ld/esp32s31.rom.*.ld` 里的绝对地址符号   |
-| PHY / coex 库                                | **10**  | `esp_phy/lib/esp32s31/libphy.a`、`esp_coex/lib/esp32s31/libcoexist.a` |
-| 其它 wifi 库（mesh/espnow/wapi/smartconfig） | **17**  | `esp_wifi/lib/esp32s31/lib{mesh,espnow,wapi,smartconfig}.a`           |
-| **真正要写的适配层**                         | **36**  |                                                                       |
+做法：把 `libphy/libcoexist/libmesh/libespnow` 也加进实验，然后**迭代**——每轮把 lld 报的未定义
+符号与 IDF 全部 `esp32s31.rom.*.ld` 求交集、补进仓库的 `linker/rom_syms.ld`、重链，直到不再
+新增。ROM 符号集从 132 长到 **269**（因为 phy/mesh 的传递闭包又会引用更多 ROM 函数），
+最后稳定在 **45 个非 ROM 符号**：
 
-这 36 个是：
+| 类别                   | 数量   | 说明                                                                                                                                             |
+| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `est_PHY_*` FTM 标定表 | **24** | IDF C 的 `components/esp_wifi/src/ftm_load_calibration.c` 里定义、由 eFuse 宏初始化                                                              |
+| libc / printf 钩子     | **11** | `free`、`putchar`、`puts`、`sprintf`、`snprintf`、`strtok`、`hexstr2bin`、`net80211_printf`、`pp_printf`、`mesh_printf`、`rtc_clk_xtal_freq_get` |
+| IDF 事件/连接胶水      | **5**  | `esp_event_handler_register`、`esp_event_handler_unregister`、`esp_wifi_connect`、`esp_wifi_disconnect`、`esp_mesh_send_event_internal`          |
+| 数据/杂项              | **5**  | `WIFI_EVENT`、`regdomain_table`、`regulatory_data`、`g_mt`、`g_espnow_user_oui`                                                                  |
 
-- **24 个 `est_PHY_*` FTM 标定表**（数据符号）；
-- **3 个数据**：`WIFI_EVENT`、`regdomain_table`、`regulatory_data`；
-- **9 个函数**：`free`、`putchar`、`puts`、`sprintf`、`strtok`、`hexstr2bin`
-  （裸机没有 newlib，这几个得自己给）、`net80211_printf`、`pp_printf`（日志钩子）、
-  `esp_test_tx_duration`（测试钩子）。
+24 + 11 + 5 + 5 = 45，四桶互斥且穷尽（逐条核过 `/tmp/final_surface.txt`）。
 
-也就是说 R3 的适配层是"27 个数据符号 + 9 个函数"，不是 195。数据符号要给**真变量**
-（实验里的函数桩会让运行期读到桩代码字节），函数里 6 个 libc 可以直接用 Zig 的等价实现。
+`linker/rom_syms.ld` 已落库（269 条 `PROVIDE`，带来源与重生成说明），`s31.ld` 末尾
+`INCLUDE ../boards/esp32s31-coreboard/linker/rom_syms.ld`（lld 的 INCLUDE 相对**构建根**解析，
+`zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
+构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
 **36 是链接期口径，运行期还差两层**（2026-11-16 核对 IDF 源码后补）：
 
