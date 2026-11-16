@@ -443,10 +443,19 @@ ClientHello（例如没有共同套件）时发的正是它。
 也就是说 R3 的适配层是"27 个数据符号 + 9 个函数"，不是 195。数据符号要给**真变量**
 （实验里的函数桩会让运行期读到桩代码字节），函数里 6 个 libc 可以直接用 Zig 的等价实现。
 
-**边界**：本次实验证明 ABI / 段布局 / 段数 / loader 映射都成立，**不证明 blob 能跑**——
-没有任何代码调用 blob，PHY/coex 的真实初始化、heap、队列都还没接。
+**36 是链接期口径，运行期还差两层**（2026-11-16 核对 IDF 源码后补）：
 
-复现命令：
+1. **osi_funcs 表**：blob 里出现 `g_osi_funcs_p`（OS 抽象表指针）。查过三个大归档的未定义符号，
+   `xTaskCreate`/`xQueue*`/`xSemaphore*`/`esp_event_*`/`esp_timer_*`/`heap_caps_*`/`esp_log*`
+   的引用数**全是 0**——也就是说 blob 不直接依赖 FreeRTOS/事件/定时器，而是经这张表回调。
+   所以裸机实现是**可行的**（不是必须搬整套 FreeRTOS），但表里要填：heap 分配、mutex、queue、timer、log、random。
+2. **初始化路径不在 blob 里**：`libnet80211.a` 只定义 `esp_wifi_start` 与 `esp_wifi_set_mode`，
+   `esp_wifi_init` 在 IDF 的 C 源码 `components/esp_wifi/src/wifi_init.c:372`（它调 blob 的
+   `esp_wifi_init_internal`）。要跑起来，要么移植那一层 C，要么自己写等价 init 并填好 osi 表。
+3. **标定数据要 eFuse 路径**：24 个 `est_PHY_*` 是 FTM 标定表，IDF 由
+   `components/esp_wifi/src/ftm_load_calibration.c` 从 eFuse 读出来填。裸机得自己实现这段读取。
+
+**边界**：本次实验证明 ABI / 段布局 / 段数 / loader 映射都成立，**不证明 blob 能跑**——复现命令：
 
 ```bash
 NM=~/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-nm
