@@ -1407,9 +1407,36 @@ phy_open_fe_bb_clk      ← 挂在这里
 2f823ee8  jalr a7, ...          # 间接调用另一个 ROM 例程 —— 自旋在这里
 ```
 
-所以 `phy_open_fe_bb_clk` 做完两次寄存器写（`0x20100400 = 0x1E7`、`0x20100800 |= 3`）后，
-**尾调另一个 ROM 例程**；挂起在那个被调方，不在写操作里。下一步是解出 `jalr` 前 `a7` 的来源
-（紧邻的 `lui/addi` 对），再 dump 那个目标。
+**完整反汇编**（把 dump 出来的字按 RV32 解码）显示它是**直筒代码**：没有循环、没有 `jalr`，
+就是四次寄存器写然后 `ret`：
+
+```asm
+sw   a4, 1024(a5)    # 0x20100400 = 0x1E7
+lw   a5, -2048(a4)   # 0x20100800
+ori  a5, a5, 3
+sw   a5, -2048(a4)   # 0x20100800 |= 3
+sw   a4, -896(a5)    # 0x20107C80 = 0xFFFFFFFF
+lw   a5, 28(a3)      # 0x2070401C
+or   a5, a5, 0x40000F
+sw   a5, 28(a3)      # 0x2070401C |= 0x0040000F
+ret
+```
+
+于是"挂起"只可能是其中某个**写**在总线上 stall。探针逐条复现、每条写之前打一行日志：
+
+```text
+wifi-init-probe: write 0x20100400        ✓
+wifi-init-probe: rmw 0x20100800          ✓
+wifi-init-probe: write 0x20107C80        ← 停在这里（下一行日志再没出现）
+```
+
+`0x20107C80` = `MODEM_BASE + 0x7C80`，正是 **WiFi BB** 的寄存器窗口
+（`DR_REG_WIFI_BB_BASE = MODEM_BASE + 0x7000`）。写这个窗口会 stall，说明 **BB 块的时钟并没有真正
+跑起来**——尽管 `MODEM_SYSCON_CLK_CONF1` 读回里 BB 位是置上的。也就是说"使能位"不等于"时钟在跑"：
+还缺 BB 的上电/复位释放，或该时钟的 POWER_ST 状态位。
+
+下一步：读 `MODEM_SYSCON_CLK_CONF_POWER_ST_REG`（`0x20109C0C`）里 BB 对应的位，以及调制解调器
+复位寄存器，再重试同一条写。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
