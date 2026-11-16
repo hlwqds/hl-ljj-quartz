@@ -3472,3 +3472,22 @@ irq-sample #11776 input=25 mepc=0x2f009206 mac=0x00fff000   ← 自旋不变
 
 **结论（重要）**：跨构建**不能**按地址对比 blob 的静态数据；能对比的只有**硬件寄存器**
 （`MAC_ST`、`CLK_CONF1`、`ICG` 等）与 **ROM 表**（ROM 地址两边一致）。
+
+### IDF 侧 ROM 表读数：**entry 9 也是空的**
+
+在 IDF 的 `wifi_init.c` 里于 `esp_wifi_init_internal` 之后扫 ROM 表（`0x2f07f070`，32 项）：
+
+```text
+ROMTBL[01] fn=0x00000020  ROMTBL[08] fn=0x400548c4  ROMTBL[10] fn=0x00000020
+ROMTBL[17] fn=0x400548b4  ROMTBL[19] fn=0x00000020  ROMTBL[22] fn=0x2f01af18
+ROMTBL[26] fn=0x400548a4  ROMTBL[28] fn=0x00000018  ROMTBL[29] fn=0x2f07afc4
+ROMTBL[31] fn=0x2f07f14c
+ROMTBL-scan done (entry9 fn=0x00000000 arg=0x00000000)     ← **entry 9 空**
+ROMGLOB g_timer_func=0x400414e4 pp_task_hdl=0x2f07ec20 mac_st=0x00000000
+```
+
+⇒ **"IDF 把 Wi-Fi tick handler 装在 ROM 表 entry 9"被否掉**——两边 entry 9 都是空的，ROM 表不是它的存放处。
+（`0x00000020`/`0x00000018` 显然不是函数指针，说明该段在 IDF 上下文里也混着别的数据。）
+
+`g_timer_func` / `pp_task_hdl` 两边不同，是因为**两边链接的是不同的 blob 构建**，这类内部指针不能跨构建对比。
+仍可跨构建对比的硬事实只有：**IDF 的 init 把 `MAC_ST` 清成 0，我们的没有**。
