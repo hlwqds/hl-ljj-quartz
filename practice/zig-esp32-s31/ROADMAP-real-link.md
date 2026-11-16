@@ -443,7 +443,7 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
-**表已填好 40 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
+**表已填好 52 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
 create/delete/take/give、互斥（含递归）create/delete/lock/unlock、队列
 create/delete/send/recv/send_to_front/send_to_back/msg_waiting、自旋锁 create/delete，以及
 **中断/任务类 13 个"可观测的空操作"**（`_set_intr`/`_clear_intr`/`_set_isr`/`_ints_on/off`/
@@ -454,8 +454,12 @@ create/delete/send/recv/send_to_front/send_to_back/msg_waiting、自旋锁 creat
 `_esp_timer_get_time`/`_log_timestamp`/`_read_mac`——组件不 import `board`，固件构建时
 `setHooks` 接真实现，主机测试接替身，未注入时退化为保守值而不崩。
 
-剩余 **88 个**留 null（`_log_write`/`_log_writev` 是 C 变参函数，Zig 无法定义，需要一小段 C shim）（`implemented`/`unimplemented` 两张清单由
-`makeTable()` 实际赋值的字段生成，主机用例断言 34+94=128，清单不会与表漂移）。`initArena(buf)` 由调用方给缓冲区（裸机上是
+**NVS 族 12 个**用极简 RAM 版（`nvs_ram.zig`：4 命名空间 / 32 槽 / 16 字节键 / 64 字节 blob；
+`commit` 是 no-op；返回值按 `esp_err_t`，含 NOT_FOUND / NO_FREE / INVALID_LENGTH）——Wi-Fi init
+几乎必然读 NVS，留 null 会撞空指针，崩溃点停在最不想看的地方。
+
+剩余 **76 个**留 null（`_log_write`/`_log_writev` 是 C 变参函数，Zig 无法定义，需要一小段 C shim）（`implemented`/`unimplemented` 两张清单由
+`makeTable()` 实际赋值的字段生成，主机用例断言 52+76=128，清单不会与表漂移）。`initArena(buf)` 由调用方给缓冲区（裸机上是
 `[_heap_start, _heap_end)`）。主机用例除了逐字段非空检查，还用 C 调用约定**经表指针**跑通
 分配/信号量/队列往返，签名或 cast 写错会在 x86_64 上炸而不是上板才发现。
 
