@@ -210,7 +210,7 @@ socket 层要发的段变成帧。
 | 指标     | 值                                                           | 证据                           |
 | -------- | ------------------------------------------------------------ | ------------------------------ |
 | 应用字节 | 收 4096/4096 + 发 65536/65536，`mismatches=0`                | `logs/ch22-socket{-host,}.log` |
-| 板侧吞吐 | 1387680 B/s（`elapsed_us=47227`）                            | `logs/ch22-socket.log`         |
+| 板侧吞吐 | 1355141 B/s（`elapsed_us=48361`，2026-11-16 用当前驱动重跑） | `logs/ch22-socket.log`         |
 | 背压     | 16 次 `rx window update`（主机 4 KiB 被 256 B 窗口分 16 轮） | 同上                           |
 | 状态链   | `LISTEN → SYN_RCVD → ESTABLISHED → CLOSING → TIME_WAIT`      | 同上                           |
 | 分组     | 69 帧发完全部 64 KiB（≈1460 B/段）                           | 同上                           |

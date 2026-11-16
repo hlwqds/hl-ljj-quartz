@@ -1408,8 +1408,8 @@ tcp: state=SYN_RCVD
 tcp: accepted fd=1
 tcp: state=ESTABLISHED
 ch22: rx window update free=256 rx_got=4096
-ch22: socket recv bytes=4096/4096 mismatches=0 again=18 rx_free_after=256
-ch22: socket complete bytes=65536 queued=65536 elapsed_us=47227 throughput_Bps=1387680
+ch22: socket recv bytes=4096/4096 mismatches=0 again=16 rx_free_after=256
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=48361 throughput_Bps=1355141
 ch22: FIN sent
 tcp: state=CLOSING
 tcp: state=TIME_WAIT
@@ -1435,9 +1435,9 @@ closed
 | ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 真实握手           | **已跑**             | 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`；主机 `connect` 成功                                                                                                                                                                                                        |
 | 真实 `accept`      | **已跑**             | 板侧 `tcp: accepted fd=1`；`fd` 未复用                                                                                                                                                                                                                             |
-| 真实 `recv` 部分读 | **已跑**             | 4096/4096 字节、`mismatches=0`、`again=18`（空缓冲时的 EAGAIN）                                                                                                                                                                                                    |
+| 真实 `recv` 部分读 | **已跑**             | 4096/4096 字节、`mismatches=0`、`again=16`（空缓冲时的 EAGAIN）                                                                                                                                                                                                    |
 | 真实背压           | **已跑**             | `rx_cap=256` 把主机 4 KiB 切成 **16 轮**（16 次 `rx window update`）；握手窗口必须按 `rx_cap` 通告，否则主机灌爆缓冲                                                                                                                                               |
-| 丢包重传           | **已跑（lab 模拟）** | 丢第 5 个数据段：`ch22: tx drop n=5 seq=0x20263223 len=1024` → `ch22: retransmit seq=0x20263223 len=1024 rto_retries=2 fast=0`（**RTO** ≈2 s；快重传路径未验）→ 主机仍 `mismatches=0`；重传载荷来自 `tx_buf`（`drainTx` 只在 ACK 后调）。本机无 root，不是网络丢包 |
+| 丢包重传           | **已跑（lab 模拟）** | 丢第 5 个数据段：`ch22: tx drop n=5 seq=0x20263223 len=1024` → `ch22: retransmit seq=0x20263223 len=1024 rto_retries=1 fast=0`（**RTO** ≈2 s；快重传路径未验）→ 主机仍 `mismatches=0`；重传载荷来自 `tx_buf`（`drainTx` 只在 ACK 后调）。本机无 root，不是网络丢包 |
 | 真实 RST           | **已跑**             | `SO_LINGER(1,0)` 发 RST → `peer RST seq=0x91cf1b8f state_before=ESTABLISHED` → `state=CLOSED`；`TIME_WAIT` 0 次；`sock_state=closed rx_len=0`（fd 复用未证，见自查清单）                                                                                           |
 | 真实公平性         | 未跑（架构限制）     | lab 只有一份 `tcp.Conn` 与一个 `cfd`，第二个客户端进 backlog 无人服务                                                                                                                                                                                              |
 
@@ -1489,8 +1489,8 @@ closed
 
 - [x] 真实握手 + 真实 `accept`：`ch22-socket-emac-lab` 板侧 `LISTEN → SYN_RCVD → ESTABLISHED`、`accepted fd=1`，主机 `connect` 成功（22.12.6）
 - [x] 发送侧在真实链路上走完 64 KiB：主机 `received=65536 mismatches=0`，
-      板侧 1387680 B/s（`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
-- [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=18`
+      板侧 1355141 B/s（`elapsed_us=48361`；该数字每次运行有 ±5% 波动，以日志为准，`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
+- [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=16`
 - [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
 - [x] 真实 RST（2026-11-16）：`tools/rst_client.py` 用 `SO_LINGER(1,0)` 发 RST →
       板侧 `peer RST seq=0xc73fa540 state_before=ESTABLISHED` → `tcp: state=CLOSED` →

@@ -18,8 +18,8 @@
 > tcp: accepted fd=1
 > tcp: state=ESTABLISHED
 > ch22: rx window update free=256 rx_got=4096
-> ch22: socket recv bytes=4096/4096 mismatches=0 again=18 rx_free_after=256
-> ch22: socket complete bytes=65536 queued=65536 elapsed_us=47227 throughput_Bps=1387680
+> ch22: socket recv bytes=4096/4096 mismatches=0 again=16 rx_free_after=256
+> ch22: socket complete bytes=65536 queued=65536 elapsed_us=48361 throughput_Bps=1355141
 > ch22: FIN sent
 > tcp: state=CLOSING
 > tcp: state=TIME_WAIT
@@ -97,6 +97,19 @@ env -u LD_LIBRARY_PATH PYTHONPATH=$SP $PY tools/capture.py ...
 `env -u LD_LIBRARY_PATH` 是必需的：会话 shell 的 glibc/GUI 库路径会让 nix 的 esptool launcher
 直接 `stack smashing detected`。
 
+## 数字口径（2026-11-16 用当前驱动重跑）
+
+`logs/ch22-socket{,-host}.log` 与 `logs/ch22-socket-loss{,-host}.log` 是**当前驱动**（含
+`-Dserves` 顺序服务、控制段无条件镜像、游离段隔离）跑出来的：
+
+| 场景          | 板侧吞吐                            | `again` | 窗口更新 | 主机侧                        |
+| ------------- | ----------------------------------- | ------- | -------- | ----------------------------- |
+| 单连接 64 KiB | 1 355 141 B/s（`elapsed_us=48361`） | 16      | 16 次    | `received=65536 mismatches=0` |
+| `-Ddrop-tx=5` | 62 435 B/s（`elapsed_us=1049651`）  | 16      | 16 次    | `received=65536 mismatches=0` |
+
+吞吐与 `again` 每次运行会有小幅波动（窗口 256 B × 16 轮 × 主机延迟 ACK）；引用时以日志为准，
+不要把这些数字当成常量。丢包那轮 `rto_retries=1`（不是 2）——RTO 一次就把丢掉的段补上了。
+
 ## 真实 RST：对端强拆不进 TIME_WAIT（已实测）
 
 FIN 与 RST 是两条完全不同的收尾路径：FIN 走 `CLOSING → TIME_WAIT`（2MSL 60 s），
@@ -154,7 +167,7 @@ zig build -Dtarget=riscv32-freestanding-eabihf \
 ```text
 # logs/ch22-socket-loss.log
 ch22: tx drop n=5 seq=0x20263223 len=1024
-ch22: retransmit seq=0x20263223 len=1024 rto_retries=2 fast=0
+ch22: retransmit seq=0x20263223 len=1024 rto_retries=1 fast=0
 ch22: socket complete bytes=65536 queued=65536 elapsed_us=2054580 throughput_Bps=31897
 ```
 
@@ -163,7 +176,7 @@ ch22: socket complete bytes=65536 queued=65536 elapsed_us=2054580 throughput_Bps
 received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 total_elapsed_s=4.750
 ```
 
-读法：`rto_retries=2 fast=0` 明确说明这次是 **RTO** 恢复，不是快重传——丢的是第 5 段
+读法：`rto_retries=1 fast=0` 明确说明这次是 **RTO** 恢复，不是快重传——丢的是第 5 段
 （1024 B），之后只发了两段，凑不满 3 个 dup-ACK（小窗口下的必然结果）。吞吐掉到 31 KB/s
 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，说明重传载荷来自 `tx_buf`
 而不是可再生图案。**快重传路径仍未被验证**。这是 lab 侧模拟的丢包，**不是**网络丢包。
@@ -258,10 +271,10 @@ python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
 - [x] 板侧 `LISTEN → SYN_RCVD → accepted fd=1 → ESTABLISHED`
 - [x] 板侧 `socket recv bytes=4096/4096 mismatches=0`（**接收路径**首次在真链路上跑通）
 - [x] 板侧 16 次 `rx window update`：主机 4 KiB 被 256 B 窗口切成 16 轮，背压真实生效
-- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1387680`
+- [x] 板侧 `socket complete bytes=65536 ... throughput_Bps=1355141`
 - [x] 主机 `sent=4096` + `received=65536 mismatches=0`
 - [x] 板侧 `FIN sent → CLOSING → TIME_WAIT`
-- [x] 确定性丢第 5 段 → `retransmit … rto_retries=2 fast=0`（RTO）→ 主机仍 `mismatches=0`
+- [x] 确定性丢第 5 段 → `retransmit … rto_retries=1 fast=0`（RTO）→ 主机仍 `mismatches=0`
 
 ## 已知未做
 
