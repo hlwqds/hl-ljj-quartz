@@ -2801,3 +2801,23 @@ CFG: task_core=0 beacon_max=752 mgmt_sbuf=32 feature_caps=0x1a1 sta_pm=1 espnow=
 
 **下一步建议**：在 IDF 例程里**不创建 netif、不注册事件**，看 `esp_wifi_start` 是否仍返回 OK——以此隔离
 "宿主还提供了什么"。
+
+### 中断注册钩子已真实化，但 blob 在自旋前**没调它们**
+
+三个空桩改成真实实现（对应 IDF 的 ROM 原语）：
+
+| 钩子                             | 实现                                                 |
+| -------------------------------- | ---------------------------------------------------- |
+| `_set_intr(cpu, src, num, prio)` | `intr_matrix_set(cpu, src, num)`（ROM `0x2f800768`） |
+| `_set_isr(n, f, arg)`            | `intr_handler_set(n, f, arg)`（ROM `0x2f800764`）    |
+| `_ints_on`/`_ints_off(mask)`     | CLIC 每输入 ctrl bit8（IE）+ `csrs/csrc mie`         |
+
+`rom_syms.ld` 补上 `intr_handler_set`/`intr_matrix_set`/`ets_intr_register_ctx`/`ets_intr_lock/unlock`；
+`chain_other_irqs` 本来就是 `true`（非 25 的输入转发给 ROM dispatcher）。
+
+板侧：**trace 里一条 `set_intr`/`set_isr` 都没有** —— blob 在进入自旋之前**从未安装中断处理器**。
+所以"中断注册被空桩吞掉"**不解释当前卡点**（实现本身正确，保留）。
+
+**当前状态**：宿主侧能对齐/能实现的都已到位（时钟、ICG、config 逐字段、`coex_init`、中断原语），自旋依旧。
+剩下的方向是 `_phy_enable`/`_wifi_clock_enable` 的**语义深度**（IDF 还会 `phy_wifi_enable_set(1)`、
+`modem_clock_module_icg_map_init_all()` 等），或某个尚未被观察到调用的钩子。
