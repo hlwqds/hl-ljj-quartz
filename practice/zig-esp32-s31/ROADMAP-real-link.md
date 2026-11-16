@@ -328,14 +328,21 @@ ClientHello（例如没有共同套件）时发的正是它。
 | `libpp.a`                                                                    | 943 030   | 54     | `pm.o` 122 884、`hal_debug.o` 96 684、`wdev.o` 94 316、`pp.o` 85 388、`trc.o` 62 328                                                                                                                        |
 | `libcore.a` / `libespnow.a` / `libmesh.a` / `libsmartconfig.a` / `libwapi.a` | 见目录    | —      | 功能层，按需                                                                                                                                                                                                |
 
-**适配面**（`riscv32-esp-elf-nm --undefined-only` 对 net80211+pp+core 取并集，再减去 7 个归档
-自身定义的 4 061 个符号）：
+**适配面**（`riscv32-esp-elf-nm` 对 net80211+pp+core 取未定义并集，先去掉 `member.o:` 这类
+归档成员头，再减去 7 个归档自身定义的 4 061 个符号）：
 
-- 并集未定义 **2 029**，真正未解析 **314**；
-- 其中 **24 个是 libgcc 内建**——注意有 `__adddf3/__divdf3/__muldf3/__truncdfsf2`，即 blob
-  里用**双精度浮点**，rv32 只能走软浮点库；
-- 其余 290 个的分类：`esp_test_*`/`cert_*` 16、phy/coex 15、wifi/ieee80211/pp 内部 61、
-  libc 字符串/printf 7、malloc 家族 2，剩余为内部数据指针（如 `BasicOFDMSched_ptr`、`WIFI_EVENT`）。
+- 未定义并集 **1 923**（含库内互引，不是都要我们提供），真正未解析 **208**；
+- 其中 **24 个是 libgcc 内建**——含 `__adddf3/__divdf3/__muldf3/__truncdfsf2`，即 blob 里用
+  **双精度浮点**，rv32 只能走软浮点库；
+- 其余 184 个按来源分：PHY/ROM 提供的标定数据与版本钩子 **76**（`est_PHY_INIT_FTM_COMP_*`、
+  `ant_*_cfg`、`*_rom_version_get`、`WIFI_EVENT`、`BasicOFDMSched_ptr` 这类，真实 IDF 构建里由
+  `esp_phy`/ROM 满足）、测试/证书钩子 **16**（`esp_test_*`、`cert_*`，可 stub）、
+  libc/数学 **10**（`crc32_le`、`ceil`、`printf` 家族）、malloc 家族 **2**、
+  队列/信号量 **5**（`s_pp_task_create_sem`、`xphyQueue` 等）、其余为 wifi/ieee80211 内部符号。
+
+也就是说**要我们自己写的适配面比"208"小得多**：真正落在 `esp_adapter` 上的是 malloc 家族 +
+少量队列/信号量 + libc 钩子，PHY/ROM 那 76 个应当由真实链接环境满足而不是手写。
+这条仍需在真实链接里复核（ROM 可能再满足一部分），但足以判断工作量量级。
 
 **容量账**：`full` profile 的 IROM 段 305 696 B，窗口余量 214 496 B。按"现实会拉进来的对象"
 估算（api+ioctl+sta+output+scan ≈ 696 KB，pp 的 pm+wdev+pp ≈ 303 KB）约 **1.0 MB 对象字节**
@@ -363,7 +370,7 @@ comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 314
 
 | 项   | 内容                                                              |
 | ---- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=4 failed=0`；缺前置退出码 2 并打印修复命令                    |
+| R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=7 failed=0`；缺前置退出码 2 并打印修复命令                    |
 | R4.2 | matrix W 行由生产日志自动更新（E/C 行保留人工状态）               | **已完成 2026-11-16**：`tools/s31-production/baseline/update_matrix.py` 只改 W1–W3 状态列（其余行是历史转述，机器改写会变假证据），剥掉 `rcv_nxt` 等易变值；`--check` 进 `check-all.sh`，gate 通过后自动刷新；W4（无 DHCP 降级）需另一个场景，保持人工                 |
 | R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 560 B、IROM 305 696 B（余量 214 496）、DROM 70 768 B；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end` |
 
