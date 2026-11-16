@@ -3713,3 +3713,19 @@ irq-sample #11776 ... mepc=0x2f009206 ← 自旋不变
 
 这类差异（超时单位 tick vs ms/us、返回码 `pdPASS`/`pdFAIL` vs 0/1、阻塞语义）**可能在 MAC 使能之前
 就让 `init_internal` 走到不同分支**。下一步对拍 `queue_*` / `semphr_*` / `mutex_*` / `malloc*` 四族。
+
+### 队列阻塞语义：上限 64 → 20000，**无变化**
+
+```text
+post-init ctx ... mac=0x0000e000      ← 仍然没清
+irq-sample #11776 ... mepc=0x2f009202 ← 自旋不变
+```
+
+⇒ **"有界自旋 vs 无限阻塞"不是缺失的那一步**（上限放大 300 倍仍无变化）。
+
+顺带核对了一条**曾被怀疑的返回码**：FreeRTOS 的 `xQueueReceive()` 返回 **`pdTRUE`(1)/`pdFALSE`(0)**，
+**不是拷贝字节数**（`freertos/queue.h` 文档注释原文）⇒ 我们成功时 `return 1` **本来就是对的**。
+（曾有建议改成 `return self.item_size`，核对后**否决**——改了反而引入 bug。）
+
+真正的差异只剩：IDF 用 `portMAX_DELAY`（永不返回 0），我们是有限上限后返回 0。要真做到"无限阻塞"，
+阻塞点必须**切回 main 上下文**，而那又要求从 trap 的 tick 里驱动泵——两件事需配套。
