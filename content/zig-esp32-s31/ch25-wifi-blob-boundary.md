@@ -1500,6 +1500,23 @@ called      = 0x2f01c9e4     ← 三个都不匹配
 
 （`cal_data` 填 `0xA5` 后故障地址只移动了 `0x10`，也印证它不是那个缓冲区。）
 
+再补两件：给 `note()` 加了 `alloc`（id 13，`a0`=size、`a1`=返回指针）追踪分配，以及
+`arena_state.describe()` 判断地址是否落在 arena 块内。结果是：
+
+```text
+0x2f01c9e4 不在 arena 里
+panic: illegal instruction mepc=0x2f011674 mtval=0xac50   ← 下一次运行，地址又变了
+```
+
+**每次运行地址都不同** → 这个"函数指针"读的是**未初始化的 SRAM**。于是把最可疑的缺口补上：
+`esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
+却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
+单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
+
+板侧结果：`register_chipv7_phy` 仍返回 `rc=1`，但那个非法指令**没变**——所以坏指针不是来自事件注册。
+下一步要把 `wifi_ipc_process` 的**调用者**找出来（panic dump 里加 `sp` 与 `s0` 就够），看它把什么
+当作消息传进来。
+
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
 > `DR_REG_MODEM_LPCON_BASE=0x2010F000`、`DR_REG_I2C_ANA_MST_BASE=0x2010F800`；
