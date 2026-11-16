@@ -1578,8 +1578,23 @@ trace semphr_give a0=0x00000000 a1=0x00000000   # ← give 的句柄是 NULL
 `_semphr_give(NULL)` 在我们的壳里直接 `return 0`（静默丢弃），所以那个 ack **永远不会被 give**：
 API 的 take 超时返回 → 栈上的 24 字节描述符被回收 → 任务派发到过期内容 → 非法指令。
 
-所以真正的根因不是"等待策略"，而是 **blob 用一个空句柄去 give ack**。下一步是找出这个 null 的来源
-（`_semphr_create` 的返回值没被保存？还是某个本该由 init 填的全局？）。于是把最可疑的缺口补上：
+所以真正的根因不是"等待策略"，而是 **blob 用一个空句柄去 give ack**。
+
+在 `_semphr_give` 里对 null 句柄记录 `@returnAddress()`，抓到了调用者：
+
+```text
+trace semphr_give a0=0x00000000 a1=0x2f00d70c   # a1 = 调用者 ra
+```
+
+`0x2f00d70c` 落在 **`.iram_blobs`**（blob 的 IRAM 代码）：
+
+```asm
+2f00d70a  jalr a5            # ← 通过表指针调用 _semphr_give
+2f00d70c  li   s4, 0         # 返回地址
+```
+
+即 **blob 自己的 IRAM 任务代码**在 give 时传了 null。下一步是在 blob 对象里按这段字节反查具体函数，
+看它给 `a0` 赋值的那几行——那才是"ack 生产者缺失"的最后一环。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
