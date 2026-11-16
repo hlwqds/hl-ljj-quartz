@@ -79,10 +79,25 @@ IDF 的 init 后是 0）；`esp_wifi_start` 因此在 deinit 路径里等 TX/RX 
 
 ```mermaid
 flowchart TD
-    A["MAC 使能 0x40034d1a 从未被调用"] --> B["MAC_ST 停在 0xE000"]
-    B --> C["deinit 等 TX/RX 排空"]
-    C --> D["esp_wifi_start 永久自旋"]
+    A["IDF 的 init 把 MAC_ST 清到 0<br/>（二分证明在 init_internal 内部）"] --> B["我们的 init 后仍是复位值 0xE000"]
+    B --> C["start 的 deinit 等 TX/RX 排空"]
+    C --> D["永久自旋"]
+    E["同窗口对拍：init 里 IDF 调 _wifi_clock_enable 1 次<br/>我们 0 次；IDF 收 2 条消息，我们 0 条"] -.-> B
 ```
+
+### ★ 同口径窗口下的 init 钩子计数（最有诊断力的一张表）
+
+```text
+我们的 INITWIN: qsend=1 qrecv=0 rstmac=0 clken=0
+IDF 的 IDFCNT : qsend=1 qrecv=2 rstmac=0 clken=1
+```
+
+| 钩子                     | IDF（init 窗口） | 我们（init 窗口） | 判读                           |
+| ------------------------ | ---------------- | ----------------- | ------------------------------ |
+| `_queue_send`            | 1                | **1**             | ✅ 一致                        |
+| `_wifi_reset_mac`        | 0                | **0**             | ✅ 一致                        |
+| `_queue_recv`            | 2                | **0**             | **我们只发不收**               |
+| **`_wifi_clock_enable`** | **1**            | **0**             | **我们 init 里没开 WiFi 时钟** |
 
 ### 三个可调度实体都泵过了，都不推进
 
