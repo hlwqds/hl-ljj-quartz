@@ -1373,6 +1373,22 @@ WIFI_BB_80X1(7)/WIFI_APB(9)），`CLK_CONF1` 读回 **`0x38E28C`**——PHY 与�
 所以剩下的解释是 **RF 标定本身的完成握手**：要么是一个 `MIE=0` 下永远收不到的中断，要么是只能从
 PHY 自己寄存器窗口读到的状态位。也就是说下一步该做**中断路径**，而不是再找一个时钟位。
 
+再把 `phy_rf_init` 里**不接收参数**的被调函数逐个单独调用（反汇编确认它们无参，可安全单跑），
+挂起点又缩小了一级：
+
+```text
+phy_get_xtal_freq       returned
+phy_get_rf_cal_version  returned
+phy_open_fe_bb_clk      ← 挂在这里
+```
+
+`phy_open_fe_bb_clk` 不在我们链接的任何归档里，也不是我们的桩——它是 **ROM 函数**：
+`rom_syms.ld:115` 写着 `phy_open_fe_bb_clk = 0x2f80131c`。也就是说自旋在 ROM 代码内部，
+等的是一个我们还没制造出来的硬件状态位。
+
+下一步因此很具体：把 ROM 里 `0x2f80131c` 那几个字 dump 出来反汇编（esptool `read_mem`，或让探针读字
+打日志），它轮询的寄存器与位就是缺失的条件，再拿它和我们已记录的时钟/电源状态对照。
+
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
 > `DR_REG_MODEM_LPCON_BASE=0x2010F000`、`DR_REG_I2C_ANA_MST_BASE=0x2010F800`；
