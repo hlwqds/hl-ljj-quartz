@@ -2985,3 +2985,22 @@ IDF 的权威口径：`components/riscv/interrupt.c` 里 `intr_get_item(mcause -
 `_set_intr` 写 CLIC ctrl 的寄存器索引也改成 `num + 16`，并补上触发类型 `trig [18:17]`（0=电平、1=上升沿）。
 
 板侧复核：自旋锚定扫描与哨兵往返结果不变（除哨兵外全空），基线不变。
+
+### `g_timer_func` 装上了、被调用 4096+ 次，自旋不变
+
+`esp32s31.rom.pp.ld:377` 的 `g_timer_func = 0x2f07feb8` 在自旋期间读出来是 **`0x4003012e`**（blob 代码段），
+即 ROM WiFi 的定时器回调指针。按外部号 9（= CLIC 输入 25）装进 ROM 表后：
+
+```text
+mtvt=0x0 mtvt2=0x0 g_timer_func=0x4003012e
+installed g_timer_func at ext#9 (input 25)
+romhandler calls=1024 fn=0x4003012e
+romhandler calls=4096 fn=0x4003012e
+irq-sample #11776 input=25 mepc=0x2f009206 mac=0x00fff000
+```
+
+**handler 确实被调用了 4096+ 次，`MAC_ST[15:13]` 仍是 `1`。** ⇒ "tick handler 从未运行"这个假设被**直接证伪**：
+它现在会运行，卡点依旧。tick 不是阻塞项。
+
+顺带：**CSR 0x308（mtvt2）在本核不存在**，读它会 `illegal instruction`（`mtval=0x308029f3` 正是
+`csrr x19,0x308` 的编码）。
