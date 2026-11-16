@@ -2516,3 +2516,20 @@ trace event_post id=43 bits=0x10 handlers=0 undispatched=0
 
 `handlers=0` 是**预期**的（探针不注册处理器），而 event 43 就是 `WIFI_EVENT_WIFI_READY`（给应用的通知）。
 所以"event 43 落空导致状态机不推进"这条**不成立**——它是信息性事件，不需要处理器。
+
+### 干净路径复跑：去掉探针侧所有手动 PHY/MAC 调用，仍自旋
+
+把三处"实验遗留"的手动调用全部关掉（`probe_manual_phy_calls`/`probe_manual_ic_mac_init` = false）：
+`wifi_rf_phy_enable`、`phy_fe_txrx_reset`、`ic_mac_init(0)` 都不再由探针调用，PHY 注册只在 blob 经
+`_phy_enable` 触发时发生——与 IDF 的 wrapper 行为一致。
+
+```text
+（manual calls: 0 次）
+_phy_enable(modem=0) -> register_chipv7_phy rc=0
+trace ... phy_enable → coex_enable → wifi_reset_mac → mutex_lock → mutex_unlock → timer_disarm
+irq-sample #16896 .. mepc=0x2f009206 mac=0x00fff000
+无 panic
+```
+
+**结论**：探针侧的手动调用既不是卡点原因，也不是"半初始化干扰"——在完全干净的 IDF 顺序下自旋照旧。
+trace 尾部这个顺序现在是**可信的基线**。
