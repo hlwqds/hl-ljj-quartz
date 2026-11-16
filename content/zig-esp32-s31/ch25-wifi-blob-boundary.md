@@ -1611,9 +1611,25 @@ queue_recv(0x2f01d940, BLOCKING)   # ← 任务到这时才第一次进入 recv
 两个关键事实：**recv 的句柄与 send 的相同**（`0x2f01d940`，通道没错）；**任务直到 API 放弃之后才
 进入 recv**——也就是说 API 阻塞等待期间，`on_idle` 的上下文切换并没有把任务推进到"处理消息"那一步。
 
-所以剩下的问题收敛成一句：**API 的阻塞等待期间，为什么任务没有被调度到能取走消息？**
-下一步看 `idleHook` 的 `in_task`/`task_ctx_ready` 状态与任务自己的 `spins` 计数
-（很可能任务在自己的有界 recv 里先把 64 次让出烧完了，回到主上下文时已经超时）。于是把最可疑的缺口补上：
+继续按日志**顺序**看，根因就浮出来了：那些 `take/send` 全发生在 `INIT OK` **之前或紧邻**，
+也就是**任务上下文还不存在**的时候——API 在栈上建描述符、排队、等 ack；没有任务，ack 永远不来
+（`give(NULL)` 是取消路径），API 返回、栈帧被复用，任务后来消费到过期描述符 → 非法指令。
+
+**修法：先让任务跑起来，再调 blob 的 API。** 板侧结果：
+
+```text
+task blocked -> yielded to idle hook
+task blocked, main resumed (idle_calls=193)
+reg_rxcb rc=0
+get_config_channel rc=0 primary=0 second=0
+internal_tx rc=0x3002 (64 B)
+wifi_init_completed=1
+calling esp_wifi_start (idle_calls=197)
+alloc(0x18) -> 0x2f01dfb8 ; queue_send(6) ; semphr_take(ack, BLOCKING)
+```
+
+**整份日志里 panic 出现 0 次**，`esp_wifi_start` 也带着活着的任务进入了它的 IPC 握手。
+抓取窗口停在那次阻塞 take 里——这是下一件要看的事（任务是否应答）。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
