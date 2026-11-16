@@ -2138,3 +2138,16 @@ S31 上读同址做对照，确定这三位的清零条件。
 | **`SOC_PLL_SOURCE_CG`** | **`HP_SYS_CLKRST.modem_conf(0x205871E0) = 0x3d`**  | ✅（板侧 `0x25 -> 0x3d`） |
 
 所以"时钟依赖没开全"这条**有据可查地**被排除：七项全开、复位脉冲全试过，`0x20104CAC` 的 bits 13..15 仍不清。
+
+### coex 家族：只被调用 `_coex_enable` 一次
+
+`_coex_*` 一直是全空桩。先给八个最可能的钩子（`init/enable/status_get/pti_get/wifi_request/
+wifi_release/schm_interval_set/register_start_cb`）装上追踪，上板结果：
+
+| 钩子           | 调用次数                            |
+| -------------- | ----------------------------------- |
+| `_coex_enable` | **1**（在 `swap#6` 之后、自旋之前） |
+| 其余七个       | 0                                   |
+
+所以 start 路径上 coex 只走到 `enable` 就停了——"coex 调度器拿不到 interval/status 导致 TX/RX 一直忙"
+这条在**本轮观测下不成立**（没有调用，也就谈不上缺实现），自旋照旧。
