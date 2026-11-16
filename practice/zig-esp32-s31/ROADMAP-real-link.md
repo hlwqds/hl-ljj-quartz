@@ -483,6 +483,20 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 也就是说 **rc=258 不是 osi 表被拒**，而是 init 更后面的阶段（`wifi_api_lock` 或
 `.LANCHOR1` 里的状态机检查）返回的。
 
+**把 init 的两个 callee 直接问一遍（2026-11-16）**：探针里直接调 blob 的全局符号
+`wifi_osi_funcs_register` 与 `wifi_api_lock` 并打印返回值：
+
+```text
+table ptr=0x2f07aab8 version=9 magic=0xdeadbeaf
+wifi_osi_funcs_register rc=0
+wifi_api_lock rc=0
+esp_wifi_init_internal rc=258
+```
+
+表指针落在我们的 SRAM 区间内、version/magic 正确、注册与加锁都返回 0——**258 发生在 init 更靠后的
+状态机分支**（读 `.LANCHOR1` 之后），不是表、不是 config、也不是锁。下一次排查从那里入手，探针
+已经会把这四个数一起打出来，跑一次就自解释。
+
 **不预装的对照实验（2026-11-16）**：把探针改成"只经 config 交表、让 `wifi_osi_funcs_register`
 自己校验并注册"，结果 rc 仍是 258、仍无钩子被调用、ROM 版本照旧打印。因此已排除：config 指针、
 magic、表注册路径、以及"缺某个钩子"。剩下的候选只有 blob 自己的 init 阶段（状态检查 / PHY 或
