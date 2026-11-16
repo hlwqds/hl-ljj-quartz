@@ -1778,7 +1778,7 @@ swap#6 in_task=false hooks=7      ← 任务拿到 CPU 后仍然没有下文
 
 也就是说"tick 被我们截获"这条假设**单独不足以解释**：把向量还回去之后任务仍然不让出。
 
-### 链式转发：一次被证伪的归因，和一个决定性的否证
+### 一次被打印上限骗过的排查，和它换来的干净证据
 
 自然的下一步是把两者**合起来**——保留自己的 `mtvec` 采样，把**别人的中断链式转发**给 ROM 的入口。
 `trapDispatch` 改成返回"是否转发"，入口加一条链式路径：恢复寄存器与被中断的 `sp`，再 `jr rom_mtvec`。
@@ -1788,156 +1788,36 @@ swap#6 in_task=false hooks=7      ← 任务拿到 CPU 后仍然没有下文
 `return false`**——而 blob 的 tick **正是输入 25**（同一个定时器源），所以链式分支**一次都没执行**。
 换成不带链式的构建重跑，同样三行照样出现：那是构建间差异，不是机制效果。
 
-**修正条件后再看，机制仍未定。** 把"输入 25 + 链式模式"改成**不 ack、直接转发**，并给跳转目标补
-`andi t0, t0, -4`（`mtvec` 实测 `0x2f801703`，低 2 位是模式），板侧 40 s 采集到的是：
+**接着又踩了一个更隐蔽的坑：打印上限。** `irq_samples` 是 `[16]usize`，而打印语句嵌在
+`if (irq_count < irq_samples.len)` 里面——所以"有效打印上限"一直是 **16**，里面写 `< 32` 还是
+`< 64` 都到不了。于是"16 条之后静默"被读成"中断停了"，甚至据此推断"采样在 `swap#6` 之后消失、
+一定是 blob 改了 `mtvec`"。这些判读全部作废：
+
+| 曾经的写法                    | 真相                      |
+| ----------------------------- | ------------------------- |
+| "16 次同 PC 之后中断停了"     | 只是打印预算耗尽          |
+| "16 < 32 所以不是风暴"        | 算术无效，上限本来就是 16 |
+| "`swap#6` 之后采样器没触发过" | 同上，伪影                |
+
+修法是一行结构性调整：**数组只存前 16 个，打印独立限长**（前 64 条全打，之后每 256 条一条心跳）。
+重跑（30 s）拿到的才是干净证据：
 
 ```text
-irq-sample #0..#15 input=25 mepc=0x4004914a   （16 次，全部同一 PC）
+calling esp_wifi_start (idle_calls=197, tracing hooks)
+trace alloc -> queue_send -> semphr_take
+swap#6 in_task=false hooks=7
+irq-sample #256  input=25 mepc=0x2f009206
+irq-sample #512  input=25 mepc=0x2f009206
+...
+irq-sample #2304 input=25 mepc=0x2f009206
 ```
 
-**别急着叫它"中断风暴"**——算术不允许：真正的电平风暴会在微秒内打满打印上限（32），而这里只有
-**16 次就停了**；同时既没走到 `calling esp_wifi_start`，也没有任何 swap。所以"没人清 `int_st`"
-和"ack 后正常继续"两种解释都不成立：16 次 ≈ 16 个 2 ms tick 之后，中断流**消失**。
+两点都是新的：**中断在 `swap#6` 之后仍然活着**（"观测手段失效"的假设也作废）；任务拿到 CPU 后
+**恒定自旋在 `0x2f009206`**。
 
-剩下两个候选，需要额外证据才能区分：
+而这个地址**不是代码**：`esptool read-mem` dump 出的 40 字节是
+`0xf7b945ac 0xc448f333 0xca3d9a53 0xa7e9ecfe …` 这种数据样式的字，解不出合理 RISC-V 指令
+（对照：`0x2f83efdX` 那个 ROM 辅助函数 dump 出来是干净代码）。
 
-| 候选                               | 预测                                           |
-| ---------------------------------- | ---------------------------------------------- |
-| ROM 入口 ack 了但**不重装 alarm**  | tick 从此哑掉；把打印上限提到 64 仍只有 ~16 次 |
-| CPU 卡死在链式入口 / ROM 的 ISR 里 | 之后主循环也不动；需在入口前后各打一个点       |
-
-区分手段：打印上限提到 64，并给链式路径**进出各打标记**（`chain>` / `<chain`），看第 16 次之后
-是"没有进入"还是"进入未返回"。
-
-采样器已恢复自 ack（`chain_other_irqs` 只保留给别的输入）。**下一步**要回答的是"是谁让观测手段
-失效"：在 swap 前后各读一次 `mtvec`，或改用不依赖 `mtvec` 的抢占源（SYSTIMER 独立中断）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
-（S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
-`mie` 位。于是把最可疑的缺口补上：
-`esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
-却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
-单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
-
-板侧结果：`register_chipv7_phy` 仍返回 `rc=1`，但那个非法指令**没变**——所以坏指针不是来自事件注册。
-下一步要把 `wifi_ipc_process` 的**调用者**找出来（panic dump 里加 `sp` 与 `s0` 就够），看它把什么
-当作消息传进来。
-
-> 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
-> 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
-> `DR_REG_MODEM_LPCON_BASE=0x2010F000`、`DR_REG_I2C_ANA_MST_BASE=0x2010F800`；
-> 而 `0x20162824` 是给 PHY 的 I2C master 用的 **RF 寄存器地址**，不是 CPU 地址——这正是
-> 从 CPU 读它会 load access fault 的原因。
-
-#### 顺带修掉一个链接顺序 bug：桩压过了库里的真实实现
-
-生成的桩对象定义了 **10 个库（libphy/libcoexist/libmesh/libespnow）已经提供的符号**
-（`register_chipv7_phy_init_param`、`phy_change_channel`、`set_rx_sense`、`read_hw_noisefloor` …）。
-目标文件里的强定义会压过静态库成员（静态库只在需要时才被拉进来），于是
-`register_chipv7_phy` 调到的是**我们的空桩**而不是库里的真实实现。
-
-现在桩由 `scripts/gen-blob-stubs.py` 从 `components/wifi-blobs/link/stub-symbols.txt`（185 个）生成，
-脚本里显式排除这 10 个名字，重复出现会直接报错退出。
-
-为了定位，做了两次更细的测量：
-
-| 测量                                                                                                                                                   | 结果                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| 它开头访问的两个绝对寄存器（反汇编 `0x68`/`0xf2` 处）先单独读一遍                                                                                      | `0x20109c18 = 0`、`0x20100800 = 1` —— **读得通**，所以不是"打到未上电域导致总线挂起" |
-| 逐个调用它的 5 个前序函数（`phy_get_romfunc_addr` / `phy_force_txrx_off` / `phy_freq_module_resetn` / `phy_dis_hw_set_freq` / `phy_i2c_master_reset`） | **全部返回** —— 挂起点在主体里，不在前序                                             |
-
-主体之后走的是经 `phy_get_romfunc_addr` 拿到的 ROM 函数表（标定路径），最可能是**等一个 PHY 应答**，
-而本固件 `MIE=0`、中断永远不来。于是下一步的两个候选按顺序是：
-
-1. **ROM 表标定路径 + 中断**：先开定时器/PHY 中断并让 trap 对中断**返回**而不是停机；
-2. **电源域/时钟**（`esp_wifi_power_domain_on` 等价物）：S31 缺 `rtc_cntl_reg.h`/`syscon_reg.h`，
-   地址需从 TRM 或从 blob 反推。
-
-**仍未闭环**：EMAC 收发（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`）与
-start 状态机；扫描/关联仍未发生。
-
-## 事实来源
-
-| #   | 事实                                                                | 来源（文件:行 / 命令）                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `libnet80211.a` 的归档大小/成员数/剥符号成员数                      | `sh tools/symbols.sh` 第 1 节（`wc -c`、`ar t`、`nm` 的 `no symbols` 计数）→ `inventory.txt`                                                                                                                                                                                                                                                                                                                                                               |
-| 2   | `libnet80211.a` 已定义符号 1806（T=1467 D=41 B=82 R=7 W=33 t=177）  | `nm --defined-only libnet80211.a \| awk 'NF==3{print $2}' \| sort \| uniq -c`                                                                                                                                                                                                                                                                                                                                                                              |
-| 3   | `libpp.a` 已定义符号 1381（T=1227 D=44 B=40 R=8 W=15 t=45 b=1 r=1） | 同上，归档换成 `libpp.a`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| 4   | `libcore.a` 只有一个成员 `misc_nvs.o`，7 个已定义符号               | `ar t libcore.a`；`nm --defined-only libcore.a`                                                                                                                                                                                                                                                                                                                                                                                                            |
-| 5   | 三库合计 1913 个不同未定义符号                                      | `nm -u <lib> \| awk 'NF==2 && $1=="U"{print $2}' \| sort -u`，再合并去重（`inventory.txt` 第 3 节）                                                                                                                                                                                                                                                                                                                                                        |
-| 6   | 39 个符号连 ROM 与所有 S31 归档都不提供                             | `inventory.txt` 第 3、5 节（`comm -23` 求剩余集合）                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 7   | blob 不直接引用 FreeRTOS：`xQueue*`/`vTask*`/`port*` 的 U 计数为 0  | `nm -u libnet80211.a \| grep -cE '^(x\|v)Queue\|^(x\|v)Task\|^port'` → `0`                                                                                                                                                                                                                                                                                                                                                                                 |
-| 8   | blob 经 ROM 数据符号 `g_osi_funcs_p` 拿 OS 抽象表                   | `components/esp_rom/esp32s31/ld/esp32s31.rom.pp.ld:340`（`g_osi_funcs_p = 0x2f07ff44;`）                                                                                                                                                                                                                                                                                                                                                                   |
-| 9   | OS 抽象表结构 `wifi_osi_funcs_t` 的起止与版本字段                   | `components/esp_wifi/include/esp_private/wifi_os_adapter.h:29`（struct）、`:30`（`_version`）、`:171`（`_magic`）、`:172`（`}`）                                                                                                                                                                                                                                                                                                                           |
-| 10  | 表的版本常数 `0x00000009`、魔数 `0xDEADBEAF`                        | 同文件 `:20`（`ESP_WIFI_OS_ADAPTER_VERSION`）、`:21`（`ESP_WIFI_OS_ADAPTER_MAGIC`）                                                                                                                                                                                                                                                                                                                                                                        |
-| 11  | 表在头文件里声明 128 行函数指针，S31 有效 126 个                    | `sed -n '29,172p' wifi_os_adapter.h \| grep -cE '\(\*'` → `128`；`:85-86` 两项在 `#if CONFIG_IDF_TARGET_ESP32 …S2 … CONFIG_ESP_WIFI_TARGET_ESP32` 内，S31 不编译                                                                                                                                                                                                                                                                                           |
-| 12  | ISR 相关入口在表里                                                  | 同文件 `:37`（`_is_from_isr`）、`:56`（`_queue_send_from_isr`）                                                                                                                                                                                                                                                                                                                                                                                            |
-| 13  | `malloc`/`free` 也走表                                              | 同文件 `:73`、`:74`                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 14  | 调用方实现的表实例 `g_wifi_osi_funcs`                               | `components/esp_wifi/esp32s31/esp_adapter.c:699`（`. _version = ESP_WIFI_OS_ADAPTER_VERSION`）                                                                                                                                                                                                                                                                                                                                                             |
-| 15  | blob 实现了 `esp_wifi_init_internal`，胶水调用它                    | `nm --defined-only libnet80211.a \| grep esp_wifi_init_internal` → `T`；声明在 `include/esp_private/wifi.h:437`；调用在 `src/wifi_init.c:471`                                                                                                                                                                                                                                                                                                              |
-| 16  | 兼容性还有一道结构 MD5 校验                                         | `include/esp_private/wifi.h:647`（`esp_wifi_internal_osi_funcs_md5_check`）；blob 导出 `D g_wifi_osi_funcs_md5`                                                                                                                                                                                                                                                                                                                                            |
-| 17  | 39 个胶水符号中的打印函数                                           | `components/esp_wifi/src/lib_printf.c:45`（`pp_printf`）、`:72`（`net80211_printf`）                                                                                                                                                                                                                                                                                                                                                                       |
-| 18  | 监管数据表由 C 侧提供                                               | `components/esp_wifi/regulatory/esp_wifi_regulatory.c:93`（`regdomain_table[]`）、`:280`（`regulatory_data[]`）                                                                                                                                                                                                                                                                                                                                            |
-| 19  | FTM 校准常数由 C 侧提供                                             | `components/esp_wifi/src/ftm_load_calibration.c:15`（`est_PHY_INIT_FTM_COMP_20_20D_MHZ`）                                                                                                                                                                                                                                                                                                                                                                  |
-| 20  | `WIFI_EVENT` 事件基由 C 侧定义                                      | `components/esp_wifi/src/wifi_init.c:59`（`ESP_EVENT_DEFINE_BASE(WIFI_EVENT)`）                                                                                                                                                                                                                                                                                                                                                                            |
-| 21  | `esp_err_t` 通用码的数值                                            | `components/esp_common/include/esp_err.h:25`（`NO_MEM 0x101`）、`:26`（`INVALID_ARG 0x102`）、`:27`（`INVALID_STATE 0x103`）、`:28`（`INVALID_SIZE 0x104`）、`:30`（`NOT_SUPPORTED 0x106`）、`:31`（`TIMEOUT 0x107`）                                                                                                                                                                                                                                      |
-| 22  | `ESP_ERR_WIFI_BASE = 0x3000`，`NOT_INIT = +1`                       | `components/esp_common/include/esp_err.h:39`；`components/esp_wifi/include/esp_wifi.h:63`                                                                                                                                                                                                                                                                                                                                                                  |
-| 23  | 公共 API 形态（`esp_wifi_init` / `start` / `connect`）              | `components/esp_wifi/include/esp_wifi.h:388`、`:445`、`:495`                                                                                                                                                                                                                                                                                                                                                                                               |
-| 24  | bootloader 的段地址同余检查                                         | `components/bootloader_support/src/esp_image_format.c:904`                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 25  | 本工程 ABI 的期望值与实测                                           | `src/blob_abi.zig` 的 `expectedVTableSize`/`expectedHostApiSize`；板侧 `read: sizes … vtable=44 hostapi=28 ptr=4`                                                                                                                                                                                                                                                                                                                                          |
-| 26  | `.bss` 实测 1008 B                                                  | `riscv32-esp-elf-readelf -SW zig-out/bin/app.elf`（`.bss` size `0x3f0`）                                                                                                                                                                                                                                                                                                                                                                                   |
-| 28  | 真实 blob 的 `esp_wifi_init_internal` 返回 0（s31-firmware）        | `s31-firmware` 提交 `30efd51`（探针 `components/wifi-blobs/src/init_probe.zig`）；板侧原始输出 `practice/zig-esp32-s31/logs/ch25-wifi-blob-init.log`                                                                                                                                                                                                                                                                                                       |
-| 29  | `_wifi_create_queue` 是表 index 94，且 ROM 读其返回对象的第一个字   | `riscv32-esp-elf-objdump -dr pp.o`（`pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)`；随后 `lw a5,0(a0)` → `sw a5,-244(a4)`）                                                                                                                                                                                                                                                                                                            |
-| 30  | `wpa_crypto_funcs.size` 必须等于 52，否则 `258`                     | `objdump` 的 `wifi_menuconfig_init` `.L720`（`lw a6,4(s0)` / `li a5,52` / `bne`）；`s31-firmware` 提交 `dc36e13`                                                                                                                                                                                                                                                                                                                                           |
-| 27  | PHY 层本身也是闭源 blob（不在 ABI 边界上，但它在链接集合里）        | `components/esp_phy/lib/esp32s31/libphy.a`（21 个成员：`phy_11ax.o`/`phy_analog_cal.o`/`phy_api.o`/`phy_basic.o` …，`ar t`）；链入判定 `components/esp_phy/CMakeLists.txt:114`（`elseif(CONFIG_SOC_BT_SUPPORTED OR CONFIG_SOC_IEEE802154_SUPPORTED)`，S31 的 `soc_caps.h:135-137` 三个宏都为 1）→ `:116 set(has_libphy 1)` → `:147 add_prebuilt_library(esp_phy_libphy "${lib_dir}/libphy.a")`；coex 对照归档见 `components/esp_coex/CMakeLists.txt:43-46` |
-| 31  | init 只消耗 3.9 KB 堆、登记 1 个任务                                | 探针打印 `arena free=385376/389232 B`、`tasks recorded=1`（同上板侧日志）                                                                                                                                                                                                                                                                                                                                                                                  |
-
-规范/文档条文（不是本机文件）：
-
-| 资料                          | 用到的部分                                                        |
-| ----------------------------- | ----------------------------------------------------------------- |
-| ESP-IDF Wi-Fi 编程指南        | 「Wi-Fi 驱动初始化顺序」与 `wifi_init_config_t` 的字段语义        |
-| `esp_wifi` 组件的 `linker.lf` | 段映射（`.wifi0iram` 等）与 `extram_bss` 方案，说明 blob 的段要求 |
-
-## 自查清单
-
-- [x] `sh tools/symbols.sh` 可重跑，输出确定（两次运行 `diff` 无差异）
-- [x] 章节里引用的每个符号数/成员数都能用 `tools/symbols.sh` 复现
-      （`inventory.txt` 第 1/2/3/5/6 节）
-- [x] `zig build test --summary all` 退出 0，`15/15 tests passed`（主机 x86_64 / Zig 0.17.1）
-- [x] 交叉编译退出 0
-- [x] `esptool elf2image` 打印 `Merged 2 ELF sections.`
-- [x] `image-info` 恰好两条 `DROM, IROM`：`0x40000020`、`0x40020020`
-- [x] `flock /tmp/s31-board.lock sh -c 'sh tools/flash.sh /dev/ttyUSB1'` 成功
-- [x] 串口 banner 首行是 `ch25-wifi-blob-boundary | form B …`（确认不是同伴的镜像）
-- [x] 13 条 `check:` 全 PASS，`checks: passed=13 failed=0 total=13`
-- [x] `main: verdict=pass` 后停在 `wfi`
-- [x] 本章引用的每一行 `check:` 都与 `logs/ch25-boot.log` 逐字一致
-- [x] 没有任何「Wi-Fi 可用 / 连上 AP / blob 已链接」的结论
-- [x] `linked_real_blob = false` 是判据 ⑩ 的被测对象，不是注释
-- [x] 未修改索引、套件 README、BRINGUP 或任何既有章节工程
-- [ ] 真实 blob 链接（判据见 25.12.1）
-- [ ] `esp_wifi_init` 路径（判据见 25.12.2）
-- [ ] Wi-Fi 连接（判据见 25.12.3）
-- [ ] ISR 上下文的上行（判据见 25.12.4）
-
-## 下一章预告
-
-[[ch26-wifi-connection-wpa2-wpa3|第二十六章：Wi-Fi 连接管理（WPA2/WPA3）]]把本章的 `Event`/`Errno`/注册表接到真实的
-`esp_wifi` 状态机上——扫描结果、认证/关联、DHCP、断线重连与事件状态机。
-
-它必须等两件事：
-
-1. ch17 的链路已闭环 + ch18 的 ARP/ICMP 联调（没有它，连上了也拿不到 IP）；
-2. 本章 25.12.1 的真实 blob 链接（没有它，事件来自 stub 而不是射频）。
-
-ch26 的板侧纪律与本章一致：**能离线判定的做深（状态机迁移、重连退避、
-事件顺序），必须联网的写判据、不写结论。**
-
-> [!info] 系列导航
->
-> 上一章：[[ch24-mqtt-ota-application-protocols|第二十四章：MQTT 与 OTA]]
->
-> **本章：第二十五章：Wi-Fi blob 边界与 ABI 垫片**
->
-> 下一章：[[ch26-wifi-connection-wpa2-wpa3|第二十六章：Wi-Fi 连接管理（WPA2/WPA3）]]
->
-> 系列索引：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]]
+所以当前最可能的形态是：**任务跳进了数据区**（DRAM/栈区）并在那里打转——返回值或函数指针被破坏，
+而不是"等不到 tick"。下一步要查的是这个地址属于哪个段，以及它是怎么被写进 PC 的。
