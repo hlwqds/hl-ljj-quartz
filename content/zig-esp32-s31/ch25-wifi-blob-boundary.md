@@ -1697,7 +1697,19 @@ CPU，用采样 PC 定位它卡在哪。
 探针在切到任务前打开全局中断。
 
 板侧结果：**没有任何 `irq-sample` 行**。也就是说 `mstatus.MIE=1` 还不够——**没有任何中断源被武装**
-（定时器没启动、CLIC 输入没使能）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+（定时器没启动、CLIC 输入没使能）。
+
+顺着这条线又发现一个更基础的问题：探针**从未初始化 TIMG0 T0**，`nowUs()` 全程返回 **0**
+（`timer 0 -> 0`）——也就是说探针里所有基于时间的判断都失效了。补上 `hw.initTimer()` 之后：
+
+```text
+timer 278417 -> 278419 (delta=2)          # 时间基正常了
+irq ena=0x1 alarm=0x0:0x44ec5 clic=0x1fc00100 mie=0x0 mstatus=0x2009 int_st=0x0
+```
+
+即 T0 中断已使能、alarm 已设、CLIC 的 IE 位已置、`mstatus.MIE=1`（`0x2009`）——但**仍然没有
+`irq-sample`**。剩下的嫌疑是 CLIC 的**向量模式**：若按向量分发，中断会走 `mtvt` 指向的向量表，
+而不是我们的 `mtvec` 入口。下一步要么确认/设置 `mtvt`，要么显式清掉该输入的 `SHV` 位走非向量路径。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
