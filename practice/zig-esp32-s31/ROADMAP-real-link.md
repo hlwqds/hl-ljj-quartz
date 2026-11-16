@@ -422,11 +422,29 @@ ClientHello（例如没有共同套件）时发的正是它。
 镜像里没有任何代码调用 blob（`probe` 未被 main 引用），所以启动路径与常规镜像相同——
 能起就证明 loader 正常映射了 **586 KB irom + 163 KB drom + 62 KB SRAM**，这是板级事实。
 
-**剩下的是真适配层**：195 个桩里混着数据符号（`WIFI_EVENT`、`ant_*_cfg`、`ap_no_lr_ptr`、
-`g_dbg_interp_tsf` 等），实验里统一用函数桩顶替——链接能过，运行期读到的值是错的。
-所以本次实验证明的是**ABI / 段布局 / 段数可行**，不是"blob 可运行"；真实适配层要按符号类型
-分别实现（数据给真变量、函数给真实现）。已核实的好消息：195 个里**没有** `__` 前缀的链接锚点
-符号，我们的 `s31.ld` 不必补 IDF 那套 `__iram1_text_start` 之类。
+**适配面实测：195 → 36**（2026-11-16，逐层减掉别处已有的定义）
+
+| 层                                           | 减掉    | 依据                                                                  |
+| -------------------------------------------- | ------- | --------------------------------------------------------------------- |
+| lld 报的未定义                               | —       | 195                                                                   |
+| ESP32-S31 ROM                                | **132** | `components/esp_rom/esp32s31/ld/esp32s31.rom.*.ld` 里的绝对地址符号   |
+| PHY / coex 库                                | **10**  | `esp_phy/lib/esp32s31/libphy.a`、`esp_coex/lib/esp32s31/libcoexist.a` |
+| 其它 wifi 库（mesh/espnow/wapi/smartconfig） | **17**  | `esp_wifi/lib/esp32s31/lib{mesh,espnow,wapi,smartconfig}.a`           |
+| **真正要写的适配层**                         | **36**  |                                                                       |
+
+这 36 个是：
+
+- **24 个 `est_PHY_*` FTM 标定表**（数据符号）；
+- **3 个数据**：`WIFI_EVENT`、`regdomain_table`、`regulatory_data`；
+- **9 个函数**：`free`、`putchar`、`puts`、`sprintf`、`strtok`、`hexstr2bin`
+  （裸机没有 newlib，这几个得自己给）、`net80211_printf`、`pp_printf`（日志钩子）、
+  `esp_test_tx_duration`（测试钩子）。
+
+也就是说 R3 的适配层是"27 个数据符号 + 9 个函数"，不是 195。数据符号要给**真变量**
+（实验里的函数桩会让运行期读到桩代码字节），函数里 6 个 libc 可以直接用 Zig 的等价实现。
+
+**边界**：本次实验证明 ABI / 段布局 / 段数 / loader 映射都成立，**不证明 blob 能跑**——
+没有任何代码调用 blob，PHY/coex 的真实初始化、heap、队列都还没接。
 
 复现命令：
 
