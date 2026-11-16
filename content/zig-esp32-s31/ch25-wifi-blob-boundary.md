@@ -1223,7 +1223,11 @@ wifi-init-probe: calling esp_wifi_start (idle_calls=320)
 （之后没有任何输出，连 idle_calls=1000 都没有）
 ```
 
-也就是说它**一次都没进我们的钩子**——排除"把 `on_idle` 接得更好"这条路线。
+> **【已更正】** 当时据此认为它"一次都没进我们的钩子"，这个推断是错的（预算 1000 未耗尽只证明
+> "少于 1000 次"）。逐行追踪给出的真实序列见本节后面"逐行追踪"表格：start 会
+> `zalloc(24 B)` → 三次 `mutex_lock` → `event_post(id=43, 16 B)`，之后才不再调用钩子。
+> 因此下面"排除把 `on_idle` 接得更好"的结论仍然成立（那四次之后确实没有任何钩子），
+> 但理由要按追踪那一节读。
 
 这条结论后来被**逐行追踪**修正过两次，值得完整记下来——两次都说明"没看到日志"不等于"没调用"：
 
@@ -1293,7 +1297,9 @@ register_chipv7_phy(&phy_init_data.params, &cal_data /*1894 B 清零*/, 0 /*PHY_
 ```
 
 `params` 是从 `$IDF/components/esp_phy/esp32s31/phy_init_data.c` 导出的真实 128 字节表
-（用 sdkconfig 的 `CONFIG_ESP_PHY_MAX_TX_POWER=20` 展开 `LIMIT(...)` 宏）。板侧结果是一个**新的
+（用 sdkconfig 的 `CONFIG_ESP_PHY_MAX_TX_POWER=20` 展开 `LIMIT(...)` 宏；S31 自己的
+`esp32s31/include/phy_init_data.h` 把上界设为 **0x54（84）**，所以 20×4=80 不被裁剪——
+52 是通用头里的旧上界，别照抄）。生成脚本：`scripts/gen-phy-init-data.py`。。板侧结果是一个**新的
 失败模式**：调用**既不返回也不 fault**，日志停在 `internal_tx` 之后，既没有 `rc=` 行也没有 panic。
 
 这说明它依赖更早的步骤——调制解调器电源域（`esp_wifi_power_domain_on` 等价物）与 PHY enable，
@@ -1336,8 +1342,8 @@ start 状态机；扫描/关联仍未发生。
 | 28  | 真实 blob 的 `esp_wifi_init_internal` 返回 0（s31-firmware）        | `s31-firmware` 提交 `30efd51`（探针 `components/wifi-blobs/src/init_probe.zig`）；板侧原始输出 `practice/zig-esp32-s31/logs/ch25-wifi-blob-init.log`                                                                                                                                                                                                                                                                                                       |
 | 29  | `_wifi_create_queue` 是表 index 94，且 ROM 读其返回对象的第一个字   | `riscv32-esp-elf-objdump -dr pp.o`（`pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)`；随后 `lw a5,0(a0)` → `sw a5,-244(a4)`）                                                                                                                                                                                                                                                                                                            |
 | 30  | `wpa_crypto_funcs.size` 必须等于 52，否则 `258`                     | `objdump` 的 `wifi_menuconfig_init` `.L720`（`lw a6,4(s0)` / `li a5,52` / `bne`）；`s31-firmware` 提交 `dc36e13`                                                                                                                                                                                                                                                                                                                                           |
-| 31  | init 只消耗 3.9 KB 堆、登记 1 个任务                                | 探针打印 `arena free=385376/389232 B`、`tasks recorded=1`（同上板侧日志）                                                                                                                                                                                                                                                                                                                                                                                  |
 | 27  | PHY 层本身也是闭源 blob（不在 ABI 边界上，但它在链接集合里）        | `components/esp_phy/lib/esp32s31/libphy.a`（21 个成员：`phy_11ax.o`/`phy_analog_cal.o`/`phy_api.o`/`phy_basic.o` …，`ar t`）；链入判定 `components/esp_phy/CMakeLists.txt:114`（`elseif(CONFIG_SOC_BT_SUPPORTED OR CONFIG_SOC_IEEE802154_SUPPORTED)`，S31 的 `soc_caps.h:135-137` 三个宏都为 1）→ `:116 set(has_libphy 1)` → `:147 add_prebuilt_library(esp_phy_libphy "${lib_dir}/libphy.a")`；coex 对照归档见 `components/esp_coex/CMakeLists.txt:43-46` |
+| 31  | init 只消耗 3.9 KB 堆、登记 1 个任务                                | 探针打印 `arena free=385376/389232 B`、`tasks recorded=1`（同上板侧日志）                                                                                                                                                                                                                                                                                                                                                                                  |
 
 规范/文档条文（不是本机文件）：
 
