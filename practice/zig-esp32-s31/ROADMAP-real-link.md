@@ -746,8 +746,11 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 顺带修掉 `_task_get_current_task` 返回单字节假对象导致 `mtval=0x102` 的 fault（假对象改成
 256 B 清零缓冲）。任务体**不能**在 `esp_wifi_start` 之前手动跑（会在回调派发处解引用未初始化上下文）。
 
-**当前的墙**：`esp_wifi_start`（blob 符号，`ieee80211_api.o`）忙等任务设标志，全程不经过我们的钩子，
-合作式切换无法介入。两条路线：定时器中断抢占，或找 post 型入口。日志：`logs/ch25-wifi-blob-api.log`。
+**当前的墙（已用逐行追踪修正过一次）**：`esp_wifi_start`（blob 符号，`ieee80211_api.o`）
+**确实**会调我们的钩子——`zalloc(24 B)` + 三次 `mutex_lock`，之后不再调用任何钩子、也从未把消息
+投进 wifi 队列：它在自己的状态机里等一个只有任务能推进的状态，而任务正阻塞在收消息上。
+（早先"一个钩子都没调用"的推断来自"1000 次预算未耗尽"，只证明少于 1000 次，不成立。）
+两条路线不变：定时器中断抢占，或找 post 型入口。日志：`logs/ch25-wifi-blob-api.log`。
 
 **下一步的接缝已经用符号表确认（2026-11-16）**：blob 自己导出收发的对外 API，
 所以不需要找内部函数，只要在 `on_idle` 里把 EMAC 与它们接起来：

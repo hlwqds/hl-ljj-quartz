@@ -1225,18 +1225,29 @@ wifi-init-probe: calling esp_wifi_start (idle_calls=320)
 
 也就是说它**一次都没进我们的钩子**——排除"把 `on_idle` 接得更好"这条路线。
 
-这条结论后来用更硬的判据复核过（因为 `idle_calls` 只统计**阻塞**路径，若 blob 用**非阻塞** take
-轮询应答，`idle_calls` 同样不涨）。做法是复用钩子预算：`note()` 在 `_semphr_take`/`_semphr_give`/
-`_mutex_lock`/`_queue_recv`/`_queue_send`/`_task_create` 六处都会递减 `impl.budget`，把它设成 1000
-再调 `esp_wifi_start`：
+这条结论后来被**逐行追踪**修正过两次，值得完整记下来——两次都说明"没看到日志"不等于"没调用"：
+
+| 判据                                       | 结果                      | 结论                                                |
+| ------------------------------------------ | ------------------------- | --------------------------------------------------- |
+| 钩子预算设 1000，看是否耗尽                | 未耗尽                    | **不成立**的推断：只证明"少于 1000 次"，不证明 0 次 |
+| 预算设 1（第一次调用就触发）               | 触发，事件环显示 `zalloc` | start **确实**调我们的钩子                          |
+| `Hooks.on_note` 逐行追踪（调用前清空计数） | 见下                      | 精确序列                                            |
 
 ```text
-wifi-init-probe: calling esp_wifi_start (idle_calls=320, hook budget=1000)
-（之后没有 "hook budget exhausted"，预算一次都没被碰）
+wifi-init-probe: calling esp_wifi_start (idle_calls=129, tracing hooks)
+wifi-init-probe: trace zalloc a0=0x00000018
+wifi-init-probe: trace mutex_lock a0=0x2f01c90c
+wifi-init-probe: trace mutex_lock a0=0x2f01c90c
+wifi-init-probe: trace mutex_lock a0=0x2f01c90c
+（之后没有任何钩子调用，也没有返回）
 ```
 
-六个被计数的钩子**一个都没被调用**，所以它不是"轮询我们的非阻塞 take"，而是在 blob 内部
-纯自旋。反汇编也确认
+所以准确的说法是：**start 先 `zalloc(24 B)` 并三次取 API 互斥锁，然后不再调用任何钩子、
+也从未把消息投进 wifi 队列**——它在自己的状态机里等一个只有任务能推进的状态，而任务此刻正阻塞
+在收消息上（没有消息可收）。这也顺带解释了之前的 0x102 fault：那不是"任务体不能在 start 之前跑"，
+而是任务身份分叉的副作用；身份统一后，任务先跑一轮能干净地阻塞并让回主上下文。
+
+反汇编也确认
 `wifi_init_completed` 只读一个状态字（不等待），`esp_wifi_start` 先 `_wifi_zalloc`（表 index 93）
 再调 `ieee80211_ioctl`，所以卡点在 ioctl/状态机内部的忙等。
 
