@@ -1654,7 +1654,28 @@ trace semphr_take a0=0x2f01dfe0 a1=0xffffffff
 
 消息已经入队（`queue_send` 在 take 之前），但任务在 start 的等待期间**没有再 recv**。下一步是把
 `idleHook` 在 start 期间的实际调用情况记下来（`in_task`/`task_ctx_ready`/`on_idle` 是否被调用），
-这次计数要放在**任务就绪之后**。于是把最可疑的缺口补上：
+这次计数要放在**任务就绪之后**。
+
+两次追加测量把范围又收窄了：
+
+**① 让出确实发生了**（`idleHook` 按"任务就绪后的次数"计数）：
+
+```text
+swap#5 in_task=true
+calling esp_wifi_start (idle_calls=197)
+trace semphr_take a0=0x2f01dfe0 a1=0xffffffff
+swap#6 in_task=false          # start 的 take 调了 on_idle 并切到任务
+```
+
+**② recv 本身是好的**（入口打印 `count`/`item_size`）：
+
+```text
+trace recv_probe a0=0x00000001 a1=0x00000008   # count=1、item_size=8 → 第一次就取到
+trace recv_probe a0=0x00000000 a1=0x00000008   # 之后 count=0 → 消息确实被消费
+```
+
+所以队列收发与 `item_size` 都没问题，任务也把消息取走了。`calling esp_wifi_start` 之后不再出现
+`queue_recv` —— 说明任务此刻阻塞在**别处**（很可能是它自己的某次 `semphr_take`），不是在等消息。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
