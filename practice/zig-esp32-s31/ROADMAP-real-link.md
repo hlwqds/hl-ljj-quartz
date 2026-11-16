@@ -403,10 +403,21 @@ ClientHello（例如没有共同套件）时发的正是它。
    **603 个 `.rodata_wlog…`**，另有 `.wifislprxiram.*`、`.eh_frame*`、`.data`、`.bss`。
    我们的 `s31.ld` 只收集 `*(.rodata .rodata.*)`，这些名字不匹配，lld 就把它们当孤儿段各自成段。
 
-**结论**：R3 的阻塞点不是 ABI、不是容量，而是**链接脚本的段收集**——需要把
-`.rodata_wlog*`/`.rodata.*` 并进 `.flash.rodata`、`.wifislprxiram*` 进 IRAM、`.eh_frame*`
-处理掉，最终满足 ESP 镜像"≤16 段、我们的 boot 路径要求恰好 2 段"。按现有数字估计，收拢后
-text ≈ 586 KB（< 720 896 ✓）、rodata ≈ 160 KB，仍然装得下。
+**段收集已落地（2026-11-16）**：`s31.ld` 把 `.rodata_wlog*`（603 个）与 `.eh_frame*` 并进
+`.flash.rodata`，IRAM 变体（`.iram1*`/`.wifis*piram*`/`.wifirxiram*`/`.wifiextrairam*` 等）
+收进 SRAM 的新输出段 `.iram_blobs`，`.dram1*` 并进 `.data`。同一实验镜像因此变成合法两段：
+
+| 输出段           | 大小             | 位置 / 余量                            |
+| ---------------- | ---------------- | -------------------------------------- |
+| `.flash.text`    | **586 128 B**    | 0x40000020，窗口 720 896（余 134 768） |
+| `.flash.rodata`  | **163 360 B**    | 0x40100020，窗口 720 896               |
+| `.iram_blobs`    | 62 240 B         | SRAM 0x2F000070                        |
+| `.data` + `.bss` | 6 432 + 23 936 B | SRAM 合计约 92 KB / 503 KB             |
+| 镜像             | 818 368 B        | factory 1 536 000（余 717 632）        |
+
+`elf2image` 恢复成两段 DROM/IROM（满足 bootloader 的 `rom_index == 2`），常规镜像不受影响
+（167 520 B、板级门禁 7/7）。**剩下的是真适配层实现与运行时**：195 个桩要换成
+malloc/queue/phy 钩子，再谈能不能起来。
 
 复现命令：
 
