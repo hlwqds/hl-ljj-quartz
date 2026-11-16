@@ -2032,3 +2032,31 @@ trace timer_fire  : 0 次
 
    顺带记一条方法学：想用字节匹配在 `.o` 里反查这些函数是**不可行**的——链接后的
    `lui a5,0x2f001` 是重定位结果，`.o` 里立即数是 0（`libphy` 等 4 个 archive 的 49 个成员全试过）。
+
+### 找到真正的缺失钩子：`_wifi_reset_mac` 就在自旋之前被调用
+
+给 `_wifi_clock_enable/_disable` 与 `_wifi_reset_mac` 三个空桩加上追踪后上板，任务在自旋前的路径
+第一次完整可见：
+
+```text
+swap#6 in_task=false hooks=9
+trace timer_disarm
+trace wifi_clk_en
+trace wifi_reset_mac        ← ★ 紧接着就进自旋
+trace timer_disarm
+irq-sample #256 .. mepc=0x2f00920x mac=0x00fff000 b13=1 b14=1
+```
+
+blob 在等 MAC 的 TX/RX 静止之前，**先请求了一次 MAC 复位**——而这个钩子一直是空桩，等于 MAC 从来没被
+复位过。
+
+实现照 IDF 的真实路径：S31 的 `_wifi_reset_mac` = `modem_clock_module_mac_reset(PERIPH_WIFI_MODULE)`
+（`esp_wifi/esp32s31/esp_adapter.c:376`），内核是 `modem_syscon_ll_reset_wifimac()`：
+
+- `MODEM_SYSCON.modem_rst_conf` = **`0x20109C10`**（字段序 `test_conf` 0x00 / `clk_conf` 0x04 /
+  `clk_conf_force_on` 0x08 / `clk_conf_power_st` 0x0C / **`modem_rst_conf` 0x10** / `clk_conf1` 0x14，
+  与探针里 FORCE_ON=0x08、POWER_ST=0x0C、CLK_CONF1=0x14 三个锚点吻合）；
+- `rst_wifimac` = **bit 9**，动作是 **1 → 0 脉冲**。
+
+**上板结果：自旋仍然不变**（`mac=0x00fff000`）。所以"复位脉冲缺失"是必要条件但不充分——复位之后
+MAC 的初始化（时钟/配置）也得走完，busy 位才会在硬件侧清掉。
