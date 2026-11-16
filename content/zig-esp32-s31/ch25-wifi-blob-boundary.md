@@ -2402,7 +2402,8 @@ irq-sample #14336 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 
 ### `wDevCtrl->[49]` 的语义与写入者（`libpp` 静态定位）
 
-`ic_interface_enabled(ifx)` 读的是 `wDevCtrl->[ifx*52 + 49]`（每个接口描述符 52 字节）。在 `libpp.a` 里
+`ic_interface_enabled(ifx)` 读的是 **`wDevCtrl+49` 这个单字节位图的第 `ifx` 位**（`lbu a5,49(a5)` 后
+`srl a0,a5,a0`，立即数 49、**没有** ifx 缩放）。在 `libpp.a` 里
 逐个 `objdump -dr` 搜 `sb ?,49(` 并按所在函数归类：
 
 | 站点                   | 函数                  | 动作                               |
@@ -2547,6 +2548,10 @@ irq-sample #14336 mepc=0x2f009206 mac=0x00fff000 a0=0x00000640 a1=0x2f01cab0
 - 落在助手 `0x2f83efda` 的样本里，`a0` 是**外设索引**（助手算
   `(*(u32*)(((a0+0x2038A)<<12)+0x1C) >> 16) & 0xFF`），`a1` 是它读到的字节；
 - 自旋样本的 `a0=0x640`、`a1=0x2f01cab0`（arena 指针）**完全稳定**。
+
+  `a0` 这里是**被中断上下文的 a0**（trap 入口在 `mv a0,sp` **之前**就 `sw a0,32(sp)`，所以不是采样器
+  自己的遗留）。`0x640 = 1600` 恰好是 **20 µs @ 80 MHz** 的周期数——自旋函数刚调过
+  `ets_delay_us(20)`，该值留在 a0 里。所以这两个寄存器是可信的 blob 现场，但目前没有额外信息。
 
 ### 定时器计数复测（当前构建）：`setfn` 14、`arm` **0**、`fire` 0
 
