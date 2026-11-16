@@ -742,7 +742,7 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 日志：`logs/ch25-wifi-blob-sched.log`。
 
 **调度器让 blob API 答话（2026-11-16）**：`on_idle` 改成"主/任务上下文互相让出"后，
-`reg_rxcb rc=0`、`get_config_channel rc=0`、`internal_tx rc=0x3007`（Wi-Fi 域错误：射频未启动）。
+`reg_rxcb rc=0`、`get_config_channel rc=0`、`internal_tx rc=0x3002`（`ESP_ERR_WIFI_NOT_STARTED`；统一任务 handle 前是 0x3007）。
 顺带修掉 `_task_get_current_task` 返回单字节假对象导致 `mtval=0x102` 的 fault（假对象改成
 256 B 清零缓冲）。任务体**不能**在 `esp_wifi_start` 之前手动跑（会在回调派发处解引用未初始化上下文）。
 

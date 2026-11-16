@@ -1184,10 +1184,12 @@ API 立刻返回：
 ```text
 wifi-init-probe: reg_rxcb rc=0
 wifi-init-probe: get_config_channel rc=0 primary=0 second=0
-wifi-init-probe: internal_tx rc=0x3007 (64 B)
+wifi-init-probe: internal_tx rc=0x3002 (64 B)
 ```
 
-`0x3007` 是 Wi-Fi 域的错误码（射频未启动），不是协议栈故障——它证明调用**到达了** blob。
+`0x3002` = `ESP_ERR_WIFI_NOT_STARTED`（早期实测是 `0x3007`/`ESP_ERR_WIFI_CONN`；把任务 handle 与
+"当前任务"统一成同一个对象之后，blob 对 wifi 状态的判断变准了）。两者都是 Wi-Fi 域错误码，
+不是协议栈故障——它证明调用**到达了** blob。
 
 顺带修掉一个隐蔽的坑：`_task_get_current_task` 原来返回**一个字节**的假对象，而 blob 会
 `lw s0,12(a0)` 再解引用 `s0`，于是读到相邻 `.bss`（值 `0x102`）后 fault（`mtval=0x102`）。
