@@ -318,7 +318,7 @@ ClientHello（例如没有共同套件）时发的正是它。
 | R3.2 | ch26 Wi-Fi 扫描/连接/WPA2/WPA3               | 需要真实 AP        |
 | R3.3 | ch27 BLE / 802.15.4 字节路径                 | controller 二进制  |
 
-### R3.1 可行性记录（2026-11-16，只读盘点，未尝试链接）
+### R3.1 可行性记录（2026-11-16，含真实链接实验）
 
 产物在 `~/esp/esp-idf/components/esp_wifi/lib/esp32s31/`，7 个归档：
 
@@ -380,11 +380,33 @@ ClientHello（例如没有共同套件）时发的正是它。
 按"现实会拉进来的那 8 个对象"（text 141 550 + rodata 28 336）算：irom 447 246 / 720 896
 （余 38%）、drom 99 132 / 720 896，宽松得多。全量 vs 子集的差别就在这里。
 
-**链接接受性实验（2026-11-16）**：新增 `-Dwifi-blob-dir=<dir>`（目录里放 `ar x` 解包后的对象），
-把 `ieee80211_api/ioctl/sta/output/scan + pp/wdev/pm` 八个对象加进 `zig build-exe`。
-结果：**lld 吃下了 GCC 产出的 RISC-V 对象**（无 ABI/格式错误，`elf2image` 仍 `Merged 2 ELF sections`），
-但产出的 ELF 仍是 29 KB——`--gc-sections` 把所有没被引用的段全丢了。结论：**链接器不是障碍，
-"谁引用 blob"才是**；下一步是适配层给出真实入口（`esp_wifi_init` 路径），而不是继续调容量。
+**链接实验（2026-11-16，三阶段，最后一步才拿到真数据）**
+
+1. **ABI**：`readelf -A` 对比——blob `Tag_RISCV_arch: rv32i2p0_m2p0_a2p0_f2p0_c2p0`，
+   我们 `rv32i2p1_m2p0_a2p1_f2p2_c2p0_zicsr2p0_zifencei2p0_zmmul1p0_zaamo1p0_zalrsc1p0_zca1p0_zcf1p0`。
+   我们是超集（同样带 `f`，ABI 同为 ilp32f），lld 不报属性冲突。**ABI 不是障碍。**
+2. **引用**：`comptime` 里 `_ = @extern(...)` 不留重定位、`comptime { _ = &probe }` 也不会发射
+   函数体，前两次"链接成功"其实是空转（ELF 仍 29 KB）。必须**运行时**引用：
+   `pub export fn probe() usize { return @intFromPtr(@extern(...)); }`。
+3. **真链接**：把 `ar x` 解包的**全部 105 个对象**加到 `zig build-exe`，并关掉
+   `app.link_gc_sections`（否则未引用段被整段裁掉）。lld 报 **195 个未定义符号**（不是 208；
+   那 24 个 libgcc 内建由 Zig 的 compiler_rt 直接满足）。用 195 个自动生成的桩补上后**链接成功**：
+
+   | 项              | 值                                                         |
+   | --------------- | ---------------------------------------------------------- |
+   | ELF             | 878 192 B                                                  |
+   | `.flash.text`   | **586 384 B**（窗口 720 896，余 134 512）                  |
+   | `.flash.rodata` | 56 176 B（**低估**：大量 blob 段当时还是孤儿段，没并进来） |
+   | `elf2image`     | **失败：Invalid segment count 124 (max 16)**               |
+
+   124 段的来源已经定位：blob 里每个 Wi-Fi 日志串都是独立段——
+   **603 个 `.rodata_wlog…`**，另有 `.wifislprxiram.*`、`.eh_frame*`、`.data`、`.bss`。
+   我们的 `s31.ld` 只收集 `*(.rodata .rodata.*)`，这些名字不匹配，lld 就把它们当孤儿段各自成段。
+
+**结论**：R3 的阻塞点不是 ABI、不是容量，而是**链接脚本的段收集**——需要把
+`.rodata_wlog*`/`.rodata.*` 并进 `.flash.rodata`、`.wifislprxiram*` 进 IRAM、`.eh_frame*`
+处理掉，最终满足 ESP 镜像"≤16 段、我们的 boot 路径要求恰好 2 段"。按现有数字估计，收拢后
+text ≈ 586 KB（< 720 896 ✓）、rodata ≈ 160 KB，仍然装得下。
 
 复现命令：
 
