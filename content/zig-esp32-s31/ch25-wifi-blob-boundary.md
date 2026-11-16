@@ -2213,3 +2213,17 @@ irq-sample #16640 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 （`set_country` 的 258 另案，不影响自旋）。
 
 **十四个候选全部实验排除。**
+
+### 复位基线：`MAC_ST` 在**任何 blob 代码之前**就是 `0x0000e000`
+
+在探针 `begin`（还没调 `esp_wifi_init_internal`）与 init 之后各读一次 `0x20104CAC`：
+
+```text
+wifi-init-probe: MAC_ST at begin   = 0x0000e000
+wifi-init-probe: MAC_ST after init = 0x0000e000
+irq-sample #0 input=25 mepc=0x4004a2fe mac=0x0000e000
+```
+
+bits 13..15 **是芯片的复位态**，与 init、与任何钩子都无关——这也解释了为什么 blob 自己的清状态函数也
+写不掉它们。两种极性读法（1=busy 或 1=idle）都指向同一结论：**只有真实的 MAC/PHY 上电初始化
+（DMA 环 + RF 前端）才能改变它们**，任何宿主钩子都不行。
