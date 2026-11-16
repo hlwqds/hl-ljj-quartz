@@ -241,7 +241,11 @@ socket 层要发的段变成帧。
 日志 `s31-firmware/logs/e2e-net-wire-boot.log`。首次失败是 host 监听器 accept 后立刻 close（带未读
 数据 → 内核回 RST，板侧 `socket tx acked ok=0`），prep 脚本改成读掉字节并停留 2 s。
 
-余下：真实 RST 未测、两条连接的公平性未测。
+**真实 RST 已测（2026-11-16）**：`tools/rst_client.py`（`SO_LINGER(1,0)`）→ 板侧
+`peer RST … state_before=ESTABLISHED` → `tcp: state=CLOSED` → `peer RST -> closed`，
+`TIME_WAIT` 与 90 s 超时各 0 次（`logs/ch22-socket-rst.log`）。
+**两条连接的公平性仍缺**，且 ch22 lab 只有一份 `tcp.Conn`/一个 `cfd`，结构上做不了——
+需要"每连接一份 Conn"的新切片。
 
 #### 驱动必须自己维护的三个量（socket 层不校验它们，实测确认）
 

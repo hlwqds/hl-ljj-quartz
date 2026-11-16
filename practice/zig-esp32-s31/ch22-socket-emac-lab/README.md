@@ -97,6 +97,30 @@ env -u LD_LIBRARY_PATH PYTHONPATH=$SP $PY tools/capture.py ...
 `env -u LD_LIBRARY_PATH` 是必需的：会话 shell 的 glibc/GUI 库路径会让 nix 的 esptool launcher
 直接 `stack smashing detected`。
 
+## 真实 RST：对端强拆不进 TIME_WAIT（已实测）
+
+FIN 与 RST 是两条完全不同的收尾路径：FIN 走 `CLOSING → TIME_WAIT`（2MSL 60 s），
+RST 必须**立即**回 `CLOSED` 且不产生 TIME_WAIT。用 `SO_LINGER(l_onoff=1, l_linger=0)`
+让主机内核直接发 RST：
+
+```bash
+python3 tools/rst_client.py --read 64          # 默认先发 4096 B 让 lab 进入发送阶段
+```
+
+板侧实测（`../logs/ch22-socket-rst.log`）：
+
+```text
+tcp: state=LISTEN
+tcp: state=SYN_RCVD
+tcp: state=ESTABLISHED
+ch22: peer RST seq=0xc73fa540 state_before=ESTABLISHED
+tcp: state=CLOSED
+ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed
+```
+
+判据：日志里 `TIME_WAIT` 出现 **0** 次、`ch22: timeout` **0** 次——RST 到达后主循环立刻
+`halt`，不陪等 90 s 上限。`sock_state=closed` 证明镜像给 socket 层的那份也同步关了。
+
 ## 重传验证：确定性丢包（不需要 root）
 
 本机 `sudo` 需要密码，`iptables`/`netem` 用不了，所以丢包做成编译期选项：
@@ -169,6 +193,7 @@ python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
 | `src/host_tests.zig`                           | 主机侧单测入口（172 用例）                                                  | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/src/host_tests.zig)     |
 | `tools/capture.py`                             | 串口抓取 + 自己复位（避免占口竞态）                                         | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/capture.py)       |
 | `tools/verify_client.py`                       | 主机客户端：connect → 先发 4096 B（`--send-bytes`）→ 再收 64 KiB → 双向校验 | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/verify_client.py) |
+| `tools/rst_client.py`                          | 真实 RST 注入：`SO_LINGER(1,0)` 关闭，验证对端强拆路径                      | [查看](/static/code/#/zig-esp32-s31/ch22-socket-emac-lab/tools/rst_client.py)    |
 
 ## 验收判据
 
@@ -186,7 +211,10 @@ python3 tools/verify_client.py    # 退出码 0 == 收满且逐字节相符
 
 - **网络**丢包未测（无 root）：重传用的是 `-Ddrop-tx` 的确定性丢弃，验证了 SACK-less 的
   RTO 重发与 `tx_buf` 取数，但没有覆盖真实链路乱序/多丢的情况。
-- 真实 RST（`SO_LINGER 0`）与 fd 回收未测：两轮都以 FIN → TIME_WAIT 收尾。
-- 两条连接的公平性未测（只开了一条）。
+- ~~真实 RST（`SO_LINGER 0`）未测~~ → 已测（见上文，`logs/ch22-socket-rst.log`）；fd 回收
+  仍是单连接场景，没有做"RST 后立刻复用同一 fd"的压测。
+- 两条连接的公平性未测，**且本 lab 结构上做不到**：`main.zig` 只维护一个 `tcp.Conn` 和一个
+  已 accept 的 `cfd`，第二个客户端会进 backlog 但没人服务。要做公平性得先把驱动改成
+  "每连接一份 Conn"（或至少 2 路轮转），那是新切片，不在本 lab 的验收范围。
 - 窗口打开较慢：主机 4 KiB 走了 2.3 s（16 轮 × ≈145 ms）。板侧只在 drain 之后补一个窗口
   更新，叠加主机侧的延迟 ACK 与板侧 200 µs 轮询；**没有优化**，如实记录。

@@ -1490,8 +1490,13 @@ closed
       板侧 1387680 B/s（`logs/ch22-socket.log`、`logs/ch22-socket-host.log`）
 - [x] 真实**接收**：主机发 4096 B，板侧 `recv` 4096/4096、`mismatches=0`、`again=18`
 - [x] 真实背压：`rx_cap=256` 把主机 4 KiB 切成 16 轮窗口更新（`rx window update`）
-- [ ] 真实 RST 与 fd 回收：本轮以 FIN → TIME_WAIT 收尾，未验 RST 路径
-- [ ] 真实公平性（两条连接）：lab 只开了一条连接
+- [x] 真实 RST（2026-11-16）：`tools/rst_client.py` 用 `SO_LINGER(1,0)` 发 RST →
+      板侧 `peer RST seq=0xc73fa540 state_before=ESTABLISHED` → `tcp: state=CLOSED` →
+      `peer RST -> closed mirrored=4096 drained=1024 sock_state=closed`；日志里 `TIME_WAIT`
+      与 `ch22: timeout` 各出现 0 次（RST 不陪等 2MSL），证据 `logs/ch22-socket-rst.log`。
+      fd 复用压测仍未做。
+- [ ] 真实公平性（两条连接）：**本 lab 结构上做不到**——`main.zig` 只有一份 `tcp.Conn` 与
+      一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务；要做需改成"每连接一份 Conn
 - [x] 丢包重传（lab 模拟）：`-Ddrop-tx=5` → `retransmit`（RTO）→ 主机 `mismatches=0`；
       **不是**网络丢包（本机无 root，iptables/netem 用不了）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策

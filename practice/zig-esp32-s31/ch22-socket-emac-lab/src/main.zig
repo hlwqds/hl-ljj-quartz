@@ -88,6 +88,8 @@ var last_window_advertised: usize = 0;
 var tx_data_seen: usize = 0;
 var app_done = false;
 var fin_sent = false;
+/// 对端 RST：连接被强行拆掉，既没有 FIN 也不该进 TIME_WAIT。
+var peer_rst = false;
 var first_send_us: u64 = 0;
 var last_state: tcp.State = .closed;
 var arp_refresh_us: u64 = 0;
@@ -365,6 +367,10 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
     }
 
     const prev_una = conn.snd_una;
+    if (seg.hdr.flags.rst) {
+        peer_rst = true;
+        log.line("ch22: peer RST seq=0x{x:0>8} state_before={s}", .{ seg.hdr.seq, conn.state.name() });
+    }
     const a = conn.onSegment(seg, now_us);
     if (seg.hdr.flags.ack and conn.snd_una != prev_una and cfd != null) {
         const acked_now: usize = @intCast(conn.snd_una -% bases.local_iss);
@@ -558,6 +564,13 @@ pub export fn main() noreturn {
             tick.seq, tick.payload_len, conn.timer.retries, conn.fast_retransmits,
         });
         sendAction(tick);
+
+        if (peer_rst and conn.state == .closed) {
+            log.line("ch22: peer RST -> closed mirrored={d} drained={d} sock_state={s}", .{
+                mirrored, drained, if (cfd) |fd| tbl.socks[fd].state.name() else "none",
+            });
+            hw.halt();
+        }
 
         if (fin_sent and (conn.state == .time_wait or conn.state == .closed)) {
             log.line("ch22: halt state={s} mirrored={d} drained={d} skip_dup={d}", .{
