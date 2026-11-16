@@ -1302,6 +1302,29 @@ register_chipv7_phy(&phy_init_data.params, &cal_data /*1894 B 清零*/, 0 /*PHY_
 52 是通用头里的旧上界，别照抄）。生成脚本：`scripts/gen-phy-init-data.py`。。板侧结果是一个**新的
 失败模式**：调用**既不返回也不 fault**，日志停在 `internal_tx` 之后，既没有 `rc=` 行也没有 panic。
 
+#### 定位到单个函数：`phy_rf_init`
+
+继续二分（把主体里的调用逐个单独跑），得到两个硬事实：
+
+| 测量                                         | 结果                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------- |
+| `cal_mode = PHY_RF_CAL_NONE`（跳过 RF 标定） | **仍然挂起** → 不是标定路径                                               |
+| 逐个调用主体里的函数                         | `phy_get_xtal_freq` ✓、`phy_get_rf_cal_version` ✓、**`phy_rf_init` 挂起** |
+
+`phy_rf_init`（`phy_init.o`）里有 23 个调用，其中 `phy_rc_cal_init` → `phy_rc_cal` 会驱动 PHY 的
+I2C master 去访问 `0x20162824` —— 这是**硬件握手**，需要调制解调器/I2C 时钟在位。所以问题回到
+"电源域/时钟"这一侧，但位置已经从"整个 PHY 初始化"缩小到**一个具名函数**。
+
+#### 顺带修掉一个链接顺序 bug：桩压过了库里的真实实现
+
+生成的桩对象定义了 **10 个库（libphy/libcoexist/libmesh/libespnow）已经提供的符号**
+（`register_chipv7_phy_init_param`、`phy_change_channel`、`set_rx_sense`、`read_hw_noisefloor` …）。
+目标文件里的强定义会压过静态库成员（静态库只在需要时才被拉进来），于是
+`register_chipv7_phy` 调到的是**我们的空桩**而不是库里的真实实现。
+
+现在桩由 `scripts/gen-blob-stubs.py` 从 `components/wifi-blobs/link/stub-symbols.txt`（185 个）生成，
+脚本里显式排除这 10 个名字，重复出现会直接报错退出。
+
 为了定位，做了两次更细的测量：
 
 | 测量                                                                                                                                                   | 结果                                                                                 |
