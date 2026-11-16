@@ -736,3 +736,14 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 
 **仍未闭环的部分**：让出点还是空的（`on_idle` 只计数），任务等不到帧，所以扫描/关联/收包
 都还没发生。下一步是把 `on_idle` 接到 EMAC 主循环（收包 → 投递到 blob 接收入口）。
+
+**下一步的接缝已经用符号表确认（2026-11-16）**：blob 自己导出收发的对外 API，
+所以不需要找内部函数，只要在 `on_idle` 里把 EMAC 与它们接起来：
+
+| 方向 | blob 导出的符号                                                                                        | 用途                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| RX   | `esp_wifi_internal_reg_rxcb(ifx, cb)` / `esp_wifi_internal_free_rx_buffer(ptr)`                        | 注册**我们的**回调；blob 收到帧后调它，用完由我们调 free |
+| TX   | `esp_wifi_internal_tx(ifx, buf, len)` / `esp_wifi_internal_tx_by_ref` / `esp_wifi_internal_tx_is_stop` | 把以太网侧要发的帧交给 blob                              |
+
+命令：`riscv32-esp-elf-nm --defined-only <解包后的 .o> \| awk '$2=="T"' \| grep -E '^esp_wifi_internal'`。
+这也说明 ch26 的扫描/关联不需要我们实现 MAC——`esp_wifi_internal_ioctl` 一族就是配置入口。
