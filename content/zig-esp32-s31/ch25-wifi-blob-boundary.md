@@ -3382,3 +3382,25 @@ pump round 0 after:  ... recv=5 send=4 delay=1
 
 1. **没有"被漏掉的第二个任务"**——只有那一个，我们已经在跑；
 2. blob **要求建任务成功**，没有"失败则就地同步执行"的回退，所以这条捷径不通（已回滚，基线恢复 `rc=0`）。
+
+### 软件定时器：固件里**从未接过** `serviceTimers()`——但 blob 也**从未 arm**
+
+先修了一个真实缺口：`serviceTimers()` 此前**只在 host tests 里被调用**，固件里没有任何让出点推进它
+⇒ blob 注册的定时器永不到期。已在 `idleHook` 里接上。
+
+但接上之后实测：
+
+```text
+timers fires=0 armed=0
+```
+
+| 钩子                             | 次数   |
+| -------------------------------- | ------ |
+| `timer_setfn`                    | **14** |
+| `timer_disarm`                   | **7**  |
+| **`timer_arm` / `timer_arm_us`** | **0**  |
+
+⇒ blob 在 init 期间**只注册回调、随后 disarm，从未 arm 过任何定时器**。`armed=0`、`fires=0` 自洽，
+**定时器路径不是那条缺失的消息源**（至少在自旋之前不是）。
+
+`serviceTimers()` 的接线保留——它是正确的（定时器一旦被 arm 就会 fire）。
