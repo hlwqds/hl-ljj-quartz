@@ -15,6 +15,9 @@
 > - **已上板（2026-11-13）**：13 条判据全部 PASS
 >   （`checks: passed=13 failed=0 total=13`、`main: verdict=pass`），
 >   原始输出见 [`../logs/ch25-boot.log`](../logs/ch25-boot.log)。
+> - **归属边界**：真实 blob 的适配与 init 已在固件仓 `s31-firmware` 的 `components/wifi-blobs`
+>   跑通（`esp_wifi_init_internal rc=0`，见章节 25.12.5），但**本工程仍然不链接 blob**
+>   （`linked_real_blob = false`，13 条判据跑的是模拟 blob）。init ≠ Wi-Fi 可用：连接路径属 ch26。
 > - **本章没有 Wi-Fi 结论**：`adapter.linked_real_blob` 恒为 `false`，
 >   真实 blob 没有链接进来；ch17 的链路已闭环（APM ctrl filter），但 Wi-Fi 真实路径仍不成立。因此**没有**「Wi-Fi 可用」
 >   「连上 AP」「blob 已链接」这类结论——本章证明的是**边界本身**：

@@ -473,6 +473,10 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 （`coex_init`、`esp_wifi_power_domain_on`、`esp_phy_init`）"一致。**下一步是补那几步 C 层初始化，
 而不是继续加钩子。**
 
+> **【已更正 2026-11-16】** 这条建议**被后来的实测推翻**：整个 258→0 的过程没有补任何 C 层
+> bring-up，缺的全是 osi 钩子与 config 字段（crypto size、`_wifi_create_queue`、队列包装体首字、
+> `_wifi_thread_semphr_get`）。别按上面那句去补 `esp_phy_init`。
+
 **反汇编补充（2026-11-16）**：把 `esp_wifi_init_internal` 与 `wifi_osi_funcs_register` 拆开看，
 两件事都清楚了：
 
@@ -692,7 +696,8 @@ R1.1 → R1.3 → R1.2 → R1.4 → R2.1 → R2.2 → R2.3 → R2.4 → R3 → R
    `wifi_init_in_caller_task rc=0`。
 2. **返回对象的第一个字必须是内部队列指针**。`pp_create_task` 紧接着做
    `lw a5,0(a0)` → 存全局 → 之后 `_queue_send(该字, …)`；我们旧布局首字段是 `item_size`（标量 8），
-   于是下一次 `_queue_send` 拿标量当指针（fault：`lw a3,8(s0)`，s0=4，mtval=0xc）。
+   于是下一次 `_queue_send` 拿标量当指针（fault：`lw a0,4(s0)`，s0=8，mtval=0xc；
+   `mepc` 打印在故障指令之后两条，按 `mtval - 偏移` 反推基址才准）。
    改成包装体 `{ inner: *Queue }` 后故障消失。
 3. `_wifi_thread_semphr_get` 桩返回 null → init 判成 `257`；实现成"一个全局信号量"后清零。
 
@@ -702,13 +707,15 @@ R1.1 → R1.3 → R1.2 → R1.4 → R2.1 → R2.2 → R2.3 → R2.4 → R3 → R
 板侧原始输出（`logs/ch25-wifi-blob-init.log`）：
 
 ```text
-wifi-init-probe: arena=389792 B
-wifi-init-probe: table=0x2f07aae0 cfg magic=0x1f2f3f4f crypto size=52
-wifi-blob: pp rom version: %s
-wifi-blob: net80211 rom version: %s
+wifi-init-probe: arena=389248 B
+wifi-init-probe: table=0x2f017d3c cfg magic=0x1f2f3f4f crypto size=52
 wifi-init-probe: esp_wifi_init_internal rc=0
-wifi-init-probe: INIT OK
+wifi-init-probe: INIT OK, arena free=385376/389232 B, bad_handle=0, blocking_refused=2
+wifi-init-probe: tasks recorded=1
 ```
+
+init 只消耗 **3.9 KB** 堆（390 KB 里），`bad_handle=0`，`tasks recorded=1`：blob 建了一个任务
+（PP task）并登记在案。表是**静态对象**（`0x2f017d3c`）——ROM 在槽位里长期持有它，栈上的表会悬空。
 
 **仍未闭环的部分**：init 里创建的任务（PP task 等）在协作式单线程壳里**从未被调度**，
 所以扫描/连接/收包都还没发生；`_semphr_take`/`_queue_recv` 目前"空即失败"而不是阻塞。

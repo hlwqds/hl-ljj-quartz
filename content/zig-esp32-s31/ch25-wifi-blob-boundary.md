@@ -1036,23 +1036,37 @@ test success
 这一节记录的是**固件仓 `s31-firmware/components/wifi-blobs`** 的实测，不是本工程的模拟 blob。
 `rc` 从 `257` 一路推到 `0`，每一步都由故障点的反汇编定住，没有一步靠猜：
 
-| rc / 故障                                | 定位过程                                                                              | 修法                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `257`                                    | `_calloc_internal` 桩返回 null                                                        | 补齐 9 个分配器族钩子                                                       |
-| `258`                                    | `wifi_menuconfig_init` 的 `.L718/.L720` 校验 `magic` 与 `wpa_crypto_funcs.size`       | `size=52`、`version=1`（crypto 结构全零时 size=0）                          |
-| `257`                                    | `pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)` = 表 index 94      | `_wifi_create_queue` 是**独立钩子**，接到队列实现（不是 `_queue_create`）   |
-| fault `mtval=0xc`（`lw a3,8(s0)`，s0=4） | 同函数 `lw a5,0(a0)` 把返回对象的**第一个字**当队列句柄存全局，之后传给 `_queue_send` | `_wifi_create_queue` 返回包装体 `{ inner: *Queue }`，首字必须是内部队列指针 |
-| `257`                                    | `hits` 里只剩 `_wifi_thread_semphr_get`                                               | 实现成一个全局信号量                                                        |
-| **`0`**                                  | `esp_wifi_init_internal` 直接返回                                                     | ——                                                                          |
+| rc / 故障                                | 定位过程                                                                                                                                                          | 修法                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `257`                                    | `_calloc_internal` 桩返回 null                                                                                                                                    | 补齐 9 个分配器族钩子                                                       |
+| `258`                                    | `wifi_menuconfig_init` 的 `.L718/.L720` 校验 `magic` 与 `wpa_crypto_funcs.size`                                                                                   | `size=52`、`version=1`（crypto 结构全零时 size=0）                          |
+| `257`                                    | `pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)` = 表 index 94                                                                                  | `_wifi_create_queue` 是**独立钩子**，接到队列实现（不是 `_queue_create`）   |
+| fault `mtval=0xc`（`lw a0,4(s0)`，s0=8） | 同函数 `lw a5,0(a0)` 把返回对象的**第一个字**当队列句柄存全局，之后传给 `_queue_send`；旧 `Queue` 首字是 `item_size`，这条队列建自 `(200, 8)` → 句柄=8，`8+4=0xc` | `_wifi_create_queue` 返回包装体 `{ inner: *Queue }`，首字必须是内部队列指针 |
+| `257`                                    | `hits` 里只剩 `_wifi_thread_semphr_get`                                                                                                                           | 实现成一个全局信号量                                                        |
+| **`0`**                                  | `esp_wifi_init_internal` 直接返回                                                                                                                                 | ——                                                                          |
 
 ```text
-wifi-init-probe: arena=389792 B
-wifi-init-probe: table=0x2f07aae0 cfg magic=0x1f2f3f4f crypto size=52
-wifi-blob: pp rom version: %s
-wifi-blob: net80211 rom version: %s
+wifi-init-probe: arena=389248 B
+wifi-init-probe: table=0x2f017d3c cfg magic=0x1f2f3f4f crypto size=52
 wifi-init-probe: esp_wifi_init_internal rc=0
-wifi-init-probe: INIT OK
+wifi-init-probe: INIT OK, arena free=385376/389232 B, bad_handle=0, blocking_refused=2
+wifi-init-probe: tasks recorded=1
 ```
+
+三个数字比 `rc=0` 本身更有信息量：
+
+| 数字                       | 含义                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `arena free=385376/389232` | init 只吃掉 **3.9 KB**，390 KB 的堆基本没动——生产镜像与探针共用同一段链接脚本堆，所以这不是容量风险 |
+| `bad_handle=0`             | 没有任何句柄是"标量被当指针"（越界句柄现在会被计数而不是 fault）                                    |
+| `tasks recorded=1`         | blob 建了 **1 个任务**（PP task）并登记在案，但**从未被调度**——下一个里程碑                         |
+
+表指针 `0x2f017d3c` 落在 SRAM：表是**文件作用域的静态对象**。ROM 在 `g_osi_funcs_p` 槽位里长期
+持有这个指针，栈上的表在 `run()` 返回后就会失效——生产路径同理。
+
+> 判读 trap 时要先对齐指令：panic 打印的 `mepc` 可能已越过故障指令（这里是 `lw a0,4(s0)` 之后的
+> 两条指令），真正的判据是 `mtval` 减去 `lw` 的立即数偏移反推出的基址——`0xc - 4 = 8`，正好是那条
+> 队列的 `item_size`，于是"标量被当指针"这个结论才立得住。
 
 两个工程纪律，代价都是"一次板级运行"换来的：
 
@@ -1111,6 +1125,10 @@ wifi-init-probe: INIT OK
 | 24  | bootloader 的段地址同余检查                                         | `components/bootloader_support/src/esp_image_format.c:904`                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 25  | 本工程 ABI 的期望值与实测                                           | `src/blob_abi.zig` 的 `expectedVTableSize`/`expectedHostApiSize`；板侧 `read: sizes … vtable=44 hostapi=28 ptr=4`                                                                                                                                                                                                                                                                                                                                          |
 | 26  | `.bss` 实测 1008 B                                                  | `riscv32-esp-elf-readelf -SW zig-out/bin/app.elf`（`.bss` size `0x3f0`）                                                                                                                                                                                                                                                                                                                                                                                   |
+| 28  | 真实 blob 的 `esp_wifi_init_internal` 返回 0（s31-firmware）        | `s31-firmware` 提交 `30efd51`（探针 `components/wifi-blobs/src/init_probe.zig`）；板侧原始输出 `practice/zig-esp32-s31/logs/ch25-wifi-blob-init.log`                                                                                                                                                                                                                                                                                                       |
+| 29  | `_wifi_create_queue` 是表 index 94，且 ROM 读其返回对象的第一个字   | `riscv32-esp-elf-objdump -dr pp.o`（`pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)`；随后 `lw a5,0(a0)` → `sw a5,-244(a4)`）                                                                                                                                                                                                                                                                                                            |
+| 30  | `wpa_crypto_funcs.size` 必须等于 52，否则 `258`                     | `objdump` 的 `wifi_menuconfig_init` `.L720`（`lw a6,4(s0)` / `li a5,52` / `bne`）；`s31-firmware` 提交 `dc36e13`                                                                                                                                                                                                                                                                                                                                           |
+| 31  | init 只消耗 3.9 KB 堆、登记 1 个任务                                | 探针打印 `arena free=385376/389232 B`、`tasks recorded=1`（同上板侧日志）                                                                                                                                                                                                                                                                                                                                                                                  |
 | 27  | PHY 层本身也是闭源 blob（不在 ABI 边界上，但它在链接集合里）        | `components/esp_phy/lib/esp32s31/libphy.a`（21 个成员：`phy_11ax.o`/`phy_analog_cal.o`/`phy_api.o`/`phy_basic.o` …，`ar t`）；链入判定 `components/esp_phy/CMakeLists.txt:114`（`elseif(CONFIG_SOC_BT_SUPPORTED OR CONFIG_SOC_IEEE802154_SUPPORTED)`，S31 的 `soc_caps.h:135-137` 三个宏都为 1）→ `:116 set(has_libphy 1)` → `:147 add_prebuilt_library(esp_phy_libphy "${lib_dir}/libphy.a")`；coex 对照归档见 `components/esp_coex/CMakeLists.txt:43-46` |
 
 规范/文档条文（不是本机文件）：
