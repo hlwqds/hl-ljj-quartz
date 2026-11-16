@@ -443,6 +443,26 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**第一次真正执行 blob 代码（2026-11-16）**：`-Dwifi-init-probe=true` 编进
+"装表 → 构造 config → 调 `esp_wifi_init_internal` → 打印返回码与桩命中"的入口，板级实测：
+
+```text
+wifi-init-probe: arena=397936 B
+wifi-init-probe: osi installed prev=0x00000000
+wifi-init-probe: cfg size=160 magic=0x1f2f3f4f
+wifi-init-probe: esp_wifi_init_internal rc=257        ← ESP_ERR_NO_MEM
+wifi-init-probe: osi stub _calloc_internal hits=1
+```
+
+补上分配器族（9 个：`_malloc_internal`/`_zalloc_internal`/`_calloc_internal`/`_realloc_internal`/
+`_wifi_malloc/_wifi_calloc/_wifi_zalloc/_wifi_realloc`）后 rc → **258**（ESP_ERR_INVALID_ARG），
+失败点前移到链接桩 `net80211_printf`/`pp_printf`。**这就是"清单变实测"的价值**：每次只暴露下一个
+真正缺的东西，而不是一次性猜 76 个。
+
+两个机制细节：探针与常规构建用 comptime `probe.enabled` 分流（常规镜像 167 520 B、两段不受影响）；
+**探针模式必须保持 gc-sections 打开**——第一次构建时它还是关的，整个 blob 闭包被链进来，
+irom 直接溢出 67 KB。
+
 **未实现钩子全部换成具名桩（2026-11-16）**：`osi_stubs.zig` 由字段表生成 **74 个具名桩**，
 每个累加 `hits[i]` 并返回 0（riscv32 上整数/指针返回值都在 a0，ABI 安全）。调用 null 等于跳到
 0x0、只拿到一个 trap 地址；有了桩，`hits[]` 的**顺序**就能告诉我们 blob 先要哪个钩子、期望什么，
