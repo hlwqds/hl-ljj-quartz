@@ -473,6 +473,16 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 （`coex_init`、`esp_wifi_power_domain_on`、`esp_phy_init`）"一致。**下一步是补那几步 C 层初始化，
 而不是继续加钩子。**
 
+**反汇编补充（2026-11-16）**：把 `esp_wifi_init_internal` 与 `wifi_osi_funcs_register` 拆开看，
+两件事都清楚了：
+
+- `wifi_osi_funcs_register` 先读 ROM 槽位 `g_osi_funcs_p`；**非零就直接返回 0**（`0x68: li a0,0`）。
+  我们提前 `install()` 过表，所以它走的是"已注册 → 成功"这条捷径，表根本没被逐字段校验；
+- 只有槽位为空时它才检查 `*(table) == 9`（`_version`）等条件，那条路径我们碰不到。
+
+也就是说 **rc=258 不是 osi 表被拒**，而是 init 更后面的阶段（`wifi_api_lock` 或
+`.LANCHOR1` 里的状态机检查）返回的。下一步定位应从那里入手，或者直接补 C 层 bring-up。
+
 两个机制细节：探针与常规构建用 comptime `probe.enabled` 分流（常规镜像 167 520 B、两段不受影响）；
 **探针模式必须保持 gc-sections 打开**——第一次构建时它还是关的，整个 blob 闭包被链进来，
 irom 直接溢出 67 KB。
