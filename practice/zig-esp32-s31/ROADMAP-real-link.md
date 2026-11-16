@@ -483,6 +483,24 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 也就是说 **rc=258 不是 osi 表被拒**，而是 init 更后面的阶段（`wifi_api_lock` 或
 `.LANCHOR1` 里的状态机检查）返回的。
 
+**trap 是我们自己的 bug（2026-11-16 更正）**：`wifi_init_in_caller_task` **带一个
+`const wifi_init_config_t*` 参数**（对象里是 `mv a0,s1` 后调用）；探针直接调用时**没传参**，
+于是它拿垃圾指针去读 `config->magic`（trap 指令正是 `lw a4,152(s0)`，152 就是 magic 的偏移，
+mtval=0xc2 ⇒ s0=0x2a）。传参之后干净且确定：
+
+```text
+wifi_init_in_caller_task rc=258
+esp_wifi_init_internal rc=258
+```
+
+也就是说 **258 是 worker 自己的返回值**，init 只是透传——表、注册、锁、pm/wdev/net80211 三段
+funcs_init、以及数据符号都从来不是问题。worker 的反汇编里有三个小 wrapper 都调 `0x40005c1a`、
+失败即返回 258；**弄清那个校验函数检查什么，是下一步**。
+
+顺带把数据符号按已知声明改成真实形态：`WIFI_EVENT` 是 `const char* const` → 指向字符串的指针；
+`regdomain_table`/`regulatory_data` 是数组 → 各 4 KiB 零值；`est_PHY_*` 是 `uint16_t` 标量；
+`g_mt`/`g_espnow_user_oui` 由 libmesh/libespnow 定义，已从我们的桩里删掉（否则重复符号）。
+
 **逐阶段走 init（2026-11-16，定位到 trap）**：从对象的重定位表能读出调用顺序
 （`wifi_osi_funcs_register` → `wifi_api_lock` → `wifi_log` → `pm_funcs_init` → `wdev_funcs_init` →
 `net80211_funcs_init` → `wifi_init_in_caller_task` → …）。探针改成逐个调并打印返回值：
