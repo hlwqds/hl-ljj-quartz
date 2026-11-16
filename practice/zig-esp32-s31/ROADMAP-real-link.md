@@ -384,10 +384,10 @@ comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgc
 
 未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架，
 并且要写 esp_adapter 骨架（malloc 家族、mutex/queue、phy/coex 钩子）；P0.3 窗口扩容已落地，
-不再是前置。另外分区表目前来自
-`sdkconfig` 的 `SINGLE_APP_LARGE`，仓库里没有 `partitions.csv`——要让 1 MB 级镜像有 OTA 语义，
-得先把表落进 `firmware/idf-bootstrap/partitions.csv`（ch23 已有先例），并把
-`check-capacity.py` / `run_e2e.py` 的 `PART_FACTORY` 改成从表里读。本记录只回答"值不值得开这一片"：
+不再是前置。**分区表已落库（2026-11-16）**：`firmware/idf-bootstrap/partitions.csv`（与 `SINGLE_APP_LARGE`
+默认表逐字节一致，应用偏移不变），`scripts/gen-partition-table.sh` 可无 IDF 工具链重生成/校验，
+`check-capacity.py` 与 `run_e2e.py` 的 factory 上限改为从表里解析。将来做 OTA 时直接在这张表上加
+`ota_0/ota_1/otadata` 即可。本记录只回答"值不值得开这一片"：
 **值得；前置只有 P0.3 窗口扩容 + 适配层骨架，分区不用动**。
 
 ## R4：生产门禁
