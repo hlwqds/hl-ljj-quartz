@@ -2573,3 +2573,16 @@ irq-sample #14336 mepc=0x2f009206 mac=0x00fff000 a0=0x00000640 a1=0x2f01cab0
    操作的对象就是它；
 3. 下一步若要继续，应先给 `0x2f01cab0` 这个对象**定名**（哪个全局被赋成这个地址，或从 `0x4003ef8e`
    的参数/局部变量回溯）。
+
+### 给 `0x2f01cab0` 找归属：不属于任何已知全局
+
+把一批 ROM 数据指针在 start 之前打出来：
+
+```text
+g_hmac_cnt_ptr=0x2f0129dc   g_ic_ptr=0x2f012194      g_eb_list_desc_ptr=0x2f00f660
+g_lmac_cnt_ptr=0x2f0149b8   pp_sig_cnt_ptr=0x2f011f68  trc_ctl_ptr=0x2f010834
+xphyQueue=0x2f01dbd0        g_coex_param_ptr=0x00000000
+```
+
+**没有一个等于 `0x2f01cab0`**（自旋的 `a1`）——那个对象是 **start 期间才分配的**。要给它定名，需记录
+start 期间所有 arena 分配的返回地址，找出谁拿到 `0x2f01cab0`（给 `_malloc/_zalloc/_calloc` 加范围过滤即可）。
