@@ -2436,3 +2436,24 @@ irq-sample #14336 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 上板结果：`esp_wifi_init_internal rc=0`、`register_chipv7_phy rc=0`、无 panic，但**自旋照旧**
 （`mac=0x00fff000`，`mepc` 仍是 `0x2f0091fe/0x2f009206`）。所以这是**必须修的正确性问题**，
 但不是当前卡点的原因——至少现在 blob 的状态层拿到的是真指针，后续观察才可信。
+
+### 调用链定名：自旋在 **`chm_deinit`（信道管理器拆除）** 的清理路径里
+
+在 blob 的 `.o` 里按重定位搜 `g_chm`（`0x2f07ff88`），命中的是 `wl_chm.o` 的
+`chm_acquire_lock / chm_cancel_op / chm_change_channel / **chm_deinit** / chm_end_op / …`。
+反汇编 `chm_deinit`：
+
+```asm
+chm_deinit:
+  lui  s1,%hi(g_chm) ; lw a0,%lo(g_chm)(s1)   # a0 = g_chm
+  lui  s0,%hi(g_osi_funcs_p) ; lw a5,0(s0)
+  addi a0,a0,36                               # a0 = g_chm + 36（内嵌定时器）
+  lw   a5,232(a5) ; jalr a5                   # osi->fns[58] = _timer_done
+```
+
+**这改变了问题定位**：自旋不是"start 主路径在等硬件"，而是**某条拆除/清理路径**在等
+`0x20104CAC[15:13]` 变 0。也就是说 `esp_wifi_start` 很可能**在更早的地方就失败/退出**，随后进入
+`chm_deinit` → MAC deinit → 卡住；**真正的错误在上游**。
+
+下一步应沿 `wifi_start_process` 的返回值分支找"进 deinit 之前那次失败"——trace 里 start 只走到
+`alloc → queue_send → semphr_take → swap`，之后直接进 deinit，失败点就在这几步之间或紧随其后。
