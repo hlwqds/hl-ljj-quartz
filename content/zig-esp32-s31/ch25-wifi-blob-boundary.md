@@ -2193,3 +2193,23 @@ fn shellCoexEnable() callconv(.c) usize {
 | 11  | coex 调度器缺实现           | 只有 `_coex_enable` 被调用 |
 | 12  | `coex_enable` 空桩          | 真实调用后 ✗               |
 | 13  | RX 回调持有缓冲             | 不注册，✗                  |
+
+### 候选 14：补齐 IDF 标准配置序列
+
+触发 MAC deinit 的函数读 `g_chm`（`0x2f07ff88`，channel manager），于是怀疑"CHM/信道未配置"。探针此前
+从 init **直接跳到** start，中间三步一步都没做。补齐后：
+
+```text
+set_mode(STA) rc=0
+set_country(01,1..11) rc=258      # 258 = 0x102 = ESP_ERR_INVALID_ARG
+set_country(CN,1..13) rc=258      # 换真实国家码也一样
+set_storage(RAM) rc=0
+calling esp_wifi_start ...
+irq-sample #16640 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
+```
+
+`set_mode`/`set_storage` 成功，`set_country` 一律 258（结构体已按 `esp_wifi_types_generic.h:69-81` 复刻：
+`char cc[3]; u8 schan; u8 nchan; i8 max_tx_power; u32 policy`），**自旋照旧** → 配置序列缺失也不是原因
+（`set_country` 的 258 另案，不影响自旋）。
+
+**十四个候选全部实验排除。**
