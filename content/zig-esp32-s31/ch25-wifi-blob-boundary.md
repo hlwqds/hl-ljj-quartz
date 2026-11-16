@@ -1464,7 +1464,21 @@ wifi-init-probe: fe_bb writes done               ← 整段写序列走完
 说明它在这颗芯片上不是"域已上电"的判据（不要拿它当轮询条件）。
 
 随后 PHY 初始化继续前进，撞到一个**新的、更晚的**故障：ROM 里 `mepc=0x2f82625a`、`mtval=0xa4`
-（通过 null+0xA4 的指针做 load）。这是与"stall"不同性质的问题，是下一件要查的事。
+（通过 null+0xA4 的指针做 load）。
+
+但这个故障其实是**探针自己造成的**：它来自"手工逐个调用 ROM 里的 PHY 函数"这条路径——顺序被打乱，
+ROM 本该在前面填好的全局指针（`0x2f07FC40`）还是 0。把手动二分关掉、只跑真实路径
+（`register_chipv7_phy`）之后，**PHY 入口返回了**：
+
+```text
+wifi-init-probe: fe_bb writes done
+wifi-init-probe: register_chipv7_phy(NONE) rc=1 (cal_data 1894 B)
+```
+
+于是这条线的结论变成：**force-on 位 + 时钟使能之后，PHY 初始化不再卡死**。
+
+再往后是一个**新的、与 PHY 无关**的故障：`illegal instruction`，`mepc=0x2f01c9d4`（在 SRAM 里！）、
+`ra=0x40017876`——执行流跳进了 RAM，说明有一次调用走了坏函数指针。这是下一件要查的事。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
