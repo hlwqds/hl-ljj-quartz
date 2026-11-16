@@ -1708,8 +1708,17 @@ irq ena=0x1 alarm=0x0:0x44ec5 clic=0x1fc00100 mie=0x0 mstatus=0x2009 int_st=0x0
 ```
 
 即 T0 中断已使能、alarm 已设、CLIC 的 IE 位已置、`mstatus.MIE=1`（`0x2009`）——但**仍然没有
-`irq-sample`**。剩下的嫌疑是 CLIC 的**向量模式**：若按向量分发，中断会走 `mtvt` 指向的向量表，
-而不是我们的 `mtvec` 入口。下一步要么确认/设置 `mtvt`，要么显式清掉该输入的 `SHV` 位走非向量路径。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+`irq-sample`**。
+
+再补一处：T0 的 **alarm 必须显式使能**（config 的 bit10），否则计数到点也不触发。加上之后：
+
+```text
+irq ena=0x1 alarm=0x0:0x446cc clic=0x1fc00100 mie=0x0 mstatus=0x2009 int_st=0x1
+```
+
+`int_st=0x1` —— **外设已经把中断拉起来了** ✓，但 CPU 仍不取。`mtvec` 是直接模式（低 2 位=0，
+见 `firmware/src/start.zig:170`），所以不是向量模式的问题；剩下的嫌疑集中在 CLIC 一侧的
+优先级/阈值与 `ATTR` 编码（对照 `soc/esp32s31/include/soc/clic_reg.h` 逐位核对）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
