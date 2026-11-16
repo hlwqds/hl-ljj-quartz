@@ -2261,7 +2261,7 @@ block/unblock：
 
 "等 [15:13] 变 0"等的是**纯硬件状态**，静态层面已无可查的软件路径。
 
-### 极性判据到手：`is_lmac_idle()=1` 而 bits 13..15 也是 1 ⇒ **1 = 空闲**
+### 极性**倾向** 1 = 空闲（但反汇编后降级，见下一节）
 
 ROM 导出 `is_lmac_idle = 0x2f800da4`（`esp32s31.rom.pp.ld:58`）。在 start 之前同时读它与 `0x20104CAC`：
 
@@ -2270,8 +2270,9 @@ wifi-init-probe: is_lmac_idle=1 mac=0x0000e000
 wifi-init-probe: after ic_mac_init: is_lmac_idle=1 mac=0x0000e000
 ```
 
-ROM 自己的"LMAC 是否空闲"返回 **1（空闲）**，寄存器里 bits 13..15 也正好是 **1**。两条独立来源一致：
-**这三位是"空闲"标志，不是"忙"标志。**
+ROM 的"LMAC 是否空闲"返回 **1（空闲）**，寄存器里 bits 13..15 也正好是 **1**——**倾向**说明这三位是
+"空闲"标志。但下一节的反汇编表明 `is_lmac_idle` 走的是 IC vtable、并不直接读这个寄存器，所以这只是
+**相关性**，不是证明。
 
 于是自旋要**反过来读**：
 
@@ -2305,3 +2306,25 @@ ROM 的三个读数一致：
 
 blob 的自旋在等"**接口/引擎变成活跃**"，而 `ic_mac_init()` 单独调用**不会**把 `ic_interface_enabled`
 翻成 1。真正使能接口的那一步（多半是带参数的 `ic_mac_init`/`hal_mac` 序列 + DMA 环）仍是缺口。
+
+### 反汇编 `is_lmac_idle` 本体：它读 IC vtable，不直接读 `0x20104CAC`
+
+thunk `0x2f800da4` → `j 0x2f8342c6`，真体：
+
+```asm
+2f8342d0  li   s0,0                # i = 0
+2f8342d2  lui  s2,0x2f080
+2f8342d6  li   s1,5                # 5 个接口
+2f8342d8  lw   a5,-184(s2)         # a5 = *(0x2f07ff48)  ← IC 上下文指针
+2f8342dc  zext.b a0,s0
+2f8342e0  lw   a5,220(a5)          # a5 = ic->fns[55]
+2f8342e4  jalr a5                  # 调 ic->fns[55](i)
+2f8342e6  beqz a0, ret_path
+```
+
+两个结论：
+
+1. `is_lmac_idle` 通过 **IC vtable**（`*(0x2f07ff48)+220` 槽）间接判断，**并不直接读 `0x20104CAC`**，
+   所以"它=1 且 bits=1 ⇒ 1=空闲"只是**不矛盾**，不是证明——极性的表述已按此降级为"倾向"。
+2. **IC 上下文指针在 `0x2f07ff48`**；`ic_mac_init` 这类 IC 层函数很可能要它作参数，之前那次"无参调用"
+   没生效可能就是 ABI 不对。
