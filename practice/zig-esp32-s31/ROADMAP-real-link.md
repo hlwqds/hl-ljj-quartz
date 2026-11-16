@@ -318,6 +318,47 @@ ClientHello（例如没有共同套件）时发的正是它。
 | R3.2 | ch26 Wi-Fi 扫描/连接/WPA2/WPA3               | 需要真实 AP        |
 | R3.3 | ch27 BLE / 802.15.4 字节路径                 | controller 二进制  |
 
+### R3.1 可行性记录（2026-11-16，只读盘点，未尝试链接）
+
+产物在 `~/esp/esp-idf/components/esp_wifi/lib/esp32s31/`，7 个归档：
+
+| 归档                                                                         | 字节      | 对象数 | 备注                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------- | --------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `libnet80211.a`                                                              | 1 815 340 | 50     | 最大对象：`ieee80211_api.o` 220 152、`ieee80211_ioctl.o` 196 248、`ieee80211_nan_datapath.o` 119 256、`wl_cnx.o` 110 600、`ieee80211_scan.o` 100 580、`ieee80211_output.o` 94 916、`ieee80211_sta.o` 84 440 |
+| `libpp.a`                                                                    | 943 030   | 54     | `pm.o` 122 884、`hal_debug.o` 96 684、`wdev.o` 94 316、`pp.o` 85 388、`trc.o` 62 328                                                                                                                        |
+| `libcore.a` / `libespnow.a` / `libmesh.a` / `libsmartconfig.a` / `libwapi.a` | 见目录    | —      | 功能层，按需                                                                                                                                                                                                |
+
+**适配面**（`riscv32-esp-elf-nm --undefined-only` 对 net80211+pp+core 取并集，再减去 7 个归档
+自身定义的 4 061 个符号）：
+
+- 并集未定义 **2 029**，真正未解析 **314**；
+- 其中 **24 个是 libgcc 内建**——注意有 `__adddf3/__divdf3/__muldf3/__truncdfsf2`，即 blob
+  里用**双精度浮点**，rv32 只能走软浮点库；
+- 其余 290 个的分类：`esp_test_*`/`cert_*` 16、phy/coex 15、wifi/ieee80211/pp 内部 61、
+  libc 字符串/printf 7、malloc 家族 2，剩余为内部数据指针（如 `BasicOFDMSched_ptr`、`WIFI_EVENT`）。
+
+**容量账**：`full` profile 的 IROM 段 305 696 B，窗口余量 214 496 B。按"现实会拉进来的对象"
+估算（api+ioctl+sta+output+scan ≈ 696 KB，pp 的 pm+wdev+pp ≈ 303 KB）约 **1.0 MB 对象字节**
+——是余量的 4.7 倍。结论：**链接前必须先做窗口扩容（P0.3）或大量 stub 掉测试/证书路径**，
+否则第一步就会撞 `will not fit`。
+
+复现命令：
+
+```bash
+NM=~/espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-nm
+for a in libnet80211 libpp libcore libespnow libmesh libsmartconfig libwapi; do
+  $NM --defined-only   ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a | awk 'NF>=3{print $NF}' | sort -u
+done | sort -u > /tmp/all_def.txt
+for a in libnet80211 libpp libcore; do
+  $NM --undefined-only ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a | awk '{print $NF}' | sort -u
+done | sort -u > /tmp/all_undef.txt
+comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 314
+```
+
+未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架
+（malloc 家族、mutex/queue、phy/coex 钩子），且要先解决上面那条容量前提。本记录只回答
+"值不值得开这一片"：**值得，但要先扩窗口**。
+
 ## R4：生产门禁
 
 | 项   | 内容                                                              |
