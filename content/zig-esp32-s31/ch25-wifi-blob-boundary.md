@@ -1955,9 +1955,19 @@ irq-sample #5120 mepc=0x2f009204 mac=0x00fff000 b13=1 b14=1
 | A. blob 的 T0 tick ISR 从未运行 → 时序步进不被推进 | 我们所有带采样的运行里，input 25 都被自己的 handler 吃掉并自 ack 自重装；转发给 ROM 的 handler 表后 [15:13] 若自清，即成立 |
 | B. 下游/模拟侧没完成初始化                         | 转发实验后 [15:13] 仍不清，才轮到这条（`I2C_ANA_MST` / `MODEM_PWR`）                                                       |
 
-候选 A 的判别器很便宜：从 ROM 的 `intr_handler_set`（`0x2f800764`）反汇编找出它写的 handler 表地址，
-让 `trapDispatch` 对 input 25 改成"采样后 ack 并转发 `table[25].fn(arg)`"——blob 的 tick 恢复、
-采样也保留。这一步还没做，所以"与 tick 无关"这句话目前**没有证据**。
+候选 A 原本想走"把 input 25 转发给 ROM 的 handler 表"，查过之后**这条路不通**：ROM 的
+`intr_handler_set`（`0x2f800764`）写的是 **ROM 内部的静态数组** `s_intr_handlers[core][int_no]`
+（`components/riscv/interrupt.c:36`），而分发器 `_global_interrupt_handler` **没有导出符号**
+（`esp32s31.rom.ld` 里只有 `intr_handler_set` / `intr_matrix_set`）——表地址拿不到，分发器也调不到。
+
+但沿着这条线找到了更可信的候选 A 形态：blob 的软件定时器（coex/协议栈调度）走的是 **osi 表的
+`_timer_setfn` / `_timer_arm` / `_timer_arm_us` / `_timer_disarm` / `_timer_done`**，而这五个在
+`osi_stubs.zig` 里全是**空桩**（`stub10..14`）。静态扫描的引用次数：`_timer_done` 537、
+`_timer_disarm` 336、`_timer_setfn` 289、`_timer_arm` 164、`_timer_arm_us` 88。
+
+也就是说"时序步进不被推进"的机制很可能是：**blob 注册的软件定时器永远不会到期**，它等的状态机
+步骤自然永远不前进。下一步就是把这五个钩子实现出来（挑一条空闲硬件定时器 + 一个 CLIC 输入，
+到期回调 `setfn` 存的 `fn(arg)`；`_timer_arm` 单位 ms、`_timer_arm_us` 单位 µs）。
 
 下一步的判别器就是这一行心跳：在 `esp_wifi_start` 之前把模拟域拉起来后，`mac` 的 bits 12..19
 变成 0 → 自旋会消失；仍为 `0x00fff000` → 换下一组位再试。
