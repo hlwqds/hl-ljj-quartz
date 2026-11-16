@@ -3746,3 +3746,22 @@ trace queue_recv a0=0x2f021300 a1=0xffffffff   × 4~5
 
 ⇒ 下一步：在 `shellQueueRecv` 命中数据时打点（记录取到的载荷首字），与那 5 次 `a1=6` 对账——
 能对上 ⇒ 消息确实被消费，问题在消费之后；对不上 ⇒ 消息在队列里丢了（容量/覆盖 bug）。
+
+### ⚠ 未解异常：`queue_send` 之后 `queue_recv` 仍读到 `count=0`
+
+```text
+307: trace queue_send a0=0x2f021300 a1=0x00000006     ← 载荷首字 = 6
+313: trace queue_recv a0=0x2f021300 a1=0xffffffff
+314: trace recv_probe a0=0x00000000 a1=0x00000008     ← **count=0，item_size=8**
+```
+
+同一条队列、send 在前、recv 在后，recv 却看到队列为空。代码上 `shellQueueSend` 传的
+`bytes[0..q.item_size]` 长度必然等于 `item_size`，尺寸检查必然通过 ⇒ `count` 应当变成 1，实测为 0。
+`unwrapQueue` 的两条路径（wrapper 首字 → inner / 直接是 inner）都已核对，都返回同一对象。
+
+⇒ **这个矛盾目前没有解释。**
+
+**追加**：尝试在 `Queue.send` 成功分支用 `note(17, …)` 打点，但**插错了 `hook_ids` 的位置**——该数组的
+**下标就是 note id**，中间插入会把之后所有 id 移位，打印出来的是错位值（实测 `a0=0x64646400`）。已回滚。
+
+**教训**：`hook_ids` 按 id 索引，新增条目**必须追加到末尾**并同步 `note_id_max`。
