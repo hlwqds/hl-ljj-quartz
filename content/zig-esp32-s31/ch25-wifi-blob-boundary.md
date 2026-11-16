@@ -2974,3 +2974,14 @@ SRAM 只到 `0x2F07AFC0`，其上的 `0x2F07AFC0–0x2F07FFFF` 是二级 bootloa
 `trapDispatch` 现已三级查找（应用侧表 -> ROM 表 -> 原 ack 逻辑），板侧基线不变（表空，行为等价）。
 
 **方法论教训**：用调试口读 RAM 得到的"运行期状态"必须先证明芯片在运行态——**运行期状态只能在 app 里读**。
+
+### 下标约定：表按**外部中断号**索引（= CLIC ID − 16）
+
+IDF 的权威口径：`components/riscv/interrupt.c` 里 `intr_get_item(mcause - RV_EXTERNAL_INT_OFFSET)`，
+`RV_EXTERNAL_INT_OFFSET = 16`；ROM 分发器 `0x2f80193e` 的 `addi a0,a0,-16` 是同一约定，
+`_set_isr(n, ...)` 的 `n` 也是外部号。所以 **CLIC 输入 25 对应表项 9**。
+
+先前 `trapDispatch` 用 CLIC ID（25）直接查表——装了 handler 也永远查不到。已改为 `input - 16`；
+`_set_intr` 写 CLIC ctrl 的寄存器索引也改成 `num + 16`，并补上触发类型 `trig [18:17]`（0=电平、1=上升沿）。
+
+板侧复核：自旋锚定扫描与哨兵往返结果不变（除哨兵外全空），基线不变。
