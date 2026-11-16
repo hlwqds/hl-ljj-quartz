@@ -2959,6 +2959,10 @@ IDF 的 `intr_handler_set` **不是 ROM 的**：`components/riscv/interrupt.c:36
 | 调试口 esptool 直读                                  | `table[1]=0x2f8117f4`、`table[5]=0x2f00133c`、`table[25]=0` | **不可靠**：连接会复位芯片，读到的是 ROM 启动自装的默认项 |
 | **app 侧扫描**（trap 在 `irq_count>=1000` 扫 32 项） | 只打出 `romtbl-scan n=32`，**无任何非空项**                 | **权威**：blob 已初始化完、正卡在自旋，整张表全空         |
 
+**时机也是证据的一部分**：早先用 `irq_count>=1000` 触发扫描，但自旋签名到 #9984 才稳定出现——那次扫的是
+**init 中途**的表。改成锚定 `mepc==0x2f009206` 后第一次命中即扫，结果一致，并顺带得到 **`mtvt = 0`**
+（CLIC 逐输入向量表基址为 0，硬件没有可用向量表）。
+
 **为什么哨兵自检是必需的**：`0x2f07f070` **在应用链接窗口之外**——`linker/s31.ld:38-40` 记应用可用
 SRAM 只到 `0x2F07AFC0`，其上的 `0x2F07AFC0–0x2F07FFFF` 是二级 bootloader 的 `iram_loader_seg`。
 所以"app 读到全 0"本来有两种解释：表真的空，或该地址在 app 上下文另有占用。哨兵往返（写
