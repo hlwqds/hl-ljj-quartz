@@ -443,6 +443,12 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**表已填好 17 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
+create/delete/take/give、互斥 create/delete/lock/unlock、队列 create/delete/send/recv/msg_waiting；
+其余**故意留 null**（调用即崩，好过静默错值）。`initArena(buf)` 由调用方给缓冲区（裸机上是
+`[_heap_start, _heap_end)`）。主机用例除了逐字段非空检查，还用 C 调用约定**经表指针**跑通
+分配/信号量/队列往返，签名或 cast 写错会在 x86_64 上炸而不是上板才发现。
+
 **返回值约定照 IDF 的参考实现对齐（2026-11-16）**：`components/esp_wifi/esp32s31/esp_adapter.c`
 就是逐字段的参考——信号量/互斥/队列/任务是 **FreeRTOS 风格（成功=1、超时=0）**，而 `_event_post`
 是 **esp_event 风格（成功=0、失败=-1）**，两套相反。`OSI_FUNCS_TIME_BLOCKING`（0xffffffff）在 IDF
