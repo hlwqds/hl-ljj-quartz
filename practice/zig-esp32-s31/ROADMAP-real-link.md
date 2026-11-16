@@ -415,9 +415,18 @@ ClientHello（例如没有共同套件）时发的正是它。
 | `.data` + `.bss` | 6 432 + 23 936 B | SRAM 合计约 92 KB / 503 KB             |
 | 镜像             | 818 368 B        | factory 1 536 000（余 717 632）        |
 
-`elf2image` 恢复成两段 DROM/IROM（满足 bootloader 的 `rom_index == 2`），常规镜像不受影响
-（167 520 B、板级门禁 7/7）。**剩下的是真适配层实现与运行时**：195 个桩要换成
-malloc/queue/phy 钩子，再谈能不能起来。
+`elf2image` 的 `image-info` 恢复成**两行 DROM/IROM**（满足 bootloader 的 `rom_index == 2`；
+`Merged N ELF section` 是 esptool 的合并次数，不是段数，别拿它当判据）。
+
+**这份 blob 镜像已上板启动**：`sections: passed=1 failed=0 total=1`、`verdict=pass`。
+镜像里没有任何代码调用 blob（`probe` 未被 main 引用），所以启动路径与常规镜像相同——
+能起就证明 loader 正常映射了 **586 KB irom + 163 KB drom + 62 KB SRAM**，这是板级事实。
+
+**剩下的是真适配层**：195 个桩里混着数据符号（`WIFI_EVENT`、`ant_*_cfg`、`ap_no_lr_ptr`、
+`g_dbg_interp_tsf` 等），实验里统一用函数桩顶替——链接能过，运行期读到的值是错的。
+所以本次实验证明的是**ABI / 段布局 / 段数可行**，不是"blob 可运行"；真实适配层要按符号类型
+分别实现（数据给真变量、函数给真实现）。已核实的好消息：195 个里**没有** `__` 前缀的链接锚点
+符号，我们的 `s31.ld` 不必补 IDF 那套 `__iram1_text_start` 之类。
 
 复现命令：
 
