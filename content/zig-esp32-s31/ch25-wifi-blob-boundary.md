@@ -1448,9 +1448,23 @@ wifi-init-probe: write 0x20107C80        ← 仍然 stall
 **三个域全部报告 0** —— 也就是说时钟**使能位是置上的**（`CLK_CONF1` 读回 `0x38E28C`），但域**并没有
 真的上电**。这正是写 BB 窗口 stall 的原因：窗口背后的寄存器文件没有时钟。
 
-所以缺的是"上电"那一半，而不是又一个使能位：`MODEM_SYSCON_CLK_CONF_FORCE_ON_REG`（`0x20109C08`）
-与 `MODEM_LPCON_CLK_CONF_FORCE_ON_REG`（`0x2010F01C`）的 force-on 位，以及/或 PMU 电源域；
-设好之后应当先轮询 `POWER_ST` 的 WIFI nibble（bit 23:20）变为非 0，再去碰 BB 窗口。
+所以缺的是"上电"那一半，而不是又一个使能位。设上 force-on 位之后**写就通了**：
+
+```text
+wifi-init-probe: SYSCON_FORCE_ON 0x0 -> 0x1c     # WIFI_APB_FO(2)|FE_FO(3)|FE_APB_FO(4)
+wifi-init-probe: LPCON_FORCE_ON 0x4 -> 0x5       # 加 WIFIPWR_FO(0)；I2C_MST_FO(2) 本来就置上
+wifi-init-probe: CLK_CONF_POWER_ST=0x00000000 apb=0 peri=0 wifi=0
+wifi-init-probe: write 0x20100400
+wifi-init-probe: rmw 0x20100800
+wifi-init-probe: write 0x20107C80
+wifi-init-probe: fe_bb writes done               ← 整段写序列走完
+```
+
+两个结论：**force-on 位才是让调制解调器域可用的那一步**；而 `POWER_ST` 即使在这之后仍读 0，
+说明它在这颗芯片上不是"域已上电"的判据（不要拿它当轮询条件）。
+
+随后 PHY 初始化继续前进，撞到一个**新的、更晚的**故障：ROM 里 `mepc=0x2f82625a`、`mtval=0xa4`
+（通过 null+0xA4 的指针做 load）。这是与"stall"不同性质的问题，是下一件要查的事。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
