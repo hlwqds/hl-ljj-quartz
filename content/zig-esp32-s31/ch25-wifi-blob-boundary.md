@@ -1359,10 +1359,19 @@ wifi-init-probe: calling phy_rf_init        ← 仍然挂起
 （`modem_clock_hal.c:122`：开=0x3d、关=0x25），说明这一位确实是我们刚打开的；`CLK_CONF1` 也从 0
 变成 `0x38e000`（FE_80M/FE_160M/FE_APB/FE_PWDET_ADC/FE_ADC/FE_DAC 六位）。
 
-**所有文档化的 LPCON/SYSCON/CLKRST 门都开了，`phy_rf_init` 仍然自旋。** 这组依赖里剩下的一项是
-`I2C_MASTER`，IDF 通过 `ANALOG_CLOCK_ENABLE()`（一次 REGI2C 写，`modem_clock_impl.c:229`）打开；
-另外 `PERIPH_PHY_CALIBRATION_MODULE` 还有独立的一组（WIFI_APB/WIFI_BB/BB_44M/BB_80X1）。
-下一步就按这个顺序试。
+再把 `PERIPH_PHY_CALIBRATION_MODULE` 的独立组也加进同一处写（WIFI_BB_44M(2)/WIFI_BB(3)/
+WIFI_BB_80X1(7)/WIFI_APB(9)），`CLK_CONF1` 读回 **`0x38E28C`**——PHY 与标定的每一个文档化时钟位
+都开了，`phy_rf_init` **仍然不返回**。
+
+两条排除让剩下的范围很窄：
+
+| 事实                                                                                                   | 含义                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 模拟 I2C 主控时钟（`MODEM_LPCON.clk_conf.clk_i2c_mst_en`，0x2010F018 bit2）**本来就是 1**              | IDF 二级 bootloader 就打开了它（`bootloader_esp32s31.c:56-57`），不是候选                             |
+| S31 定义了 `SOC_MODEM_CLOCK_IS_INDEPENDENT`，且没有 `SOC_PM_SUPPORT_WIFI_PD` / `SOC_PM_MODEM_PD_BY_SW` | 这颗芯片的 `esp_wifi_power_domain_on` **就是**我们刚移植的时钟序列，没有 RTC_CNTL force-PD 那一步可试 |
+
+所以剩下的解释是 **RF 标定本身的完成握手**：要么是一个 `MIE=0` 下永远收不到的中断，要么是只能从
+PHY 自己寄存器窗口读到的状态位。也就是说下一步该做**中断路径**，而不是再找一个时钟位。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
