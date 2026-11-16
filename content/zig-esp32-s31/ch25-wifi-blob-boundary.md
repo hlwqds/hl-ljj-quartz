@@ -1263,6 +1263,27 @@ wifi-init-probe: trace event_post a0=0x0000002b a1=0x00000010
 
 日志：`logs/ch25-wifi-blob-api.log`。
 
+#### 上下文感知的任务身份（一个反直觉的必要条件）
+
+`wifi_api_lock` 用 `current_task_is_wifi_task()` 决定走哪条路：**如果调用方自称 wifi 任务，
+ioctl 会"就地处理"而不是投队列**——这正好解释了追踪里为什么没有 `queue_send`。把身份统一成
+一个对象之后，主上下文也自称 wifi 任务，于是它走了就地处理分支。
+
+正确做法是**两个对象**：创建任务时写出的 handle 只在调度器说"CPU 属于任务"时返回，主上下文另有
+自己的清零对象。板侧效果是任务开始真正处理消息：
+
+```text
+trace semphr_give a0=0x00000000
+trace queue_recv a0=0x2f01ca80 a1=0xffffffff
+trace semphr_give a0=0x2f01d120
+trace queue_recv a0=0x2f01ca80 a1=0xffffffff
+panic: mepc=0x40017846 mtval=0x102 (a0=0x2f01d0f8)
+```
+
+——两轮之后仍撞到同一个"未初始化上下文"故障（`ctx+12` 是 `0x102`，`ESP_ERR_INVALID_ARG`）。
+也就是说这个故障来自 blob 自己的消息处理路径，指向缺失的 **PHY/coex bring-up**（start 状态机负责
+建那个上下文），不是调度器。
+
 **仍未闭环**：EMAC 收发（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`）与
 start 状态机；扫描/关联仍未发生。
 
