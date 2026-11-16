@@ -1675,7 +1675,22 @@ trace recv_probe a0=0x00000000 a1=0x00000008   # 之后 count=0 → 消息确实
 ```
 
 所以队列收发与 `item_size` 都没问题，任务也把消息取走了。`calling esp_wifi_start` 之后不再出现
-`queue_recv` —— 说明任务此刻阻塞在**别处**（很可能是它自己的某次 `semphr_take`），不是在等消息。于是把最可疑的缺口补上：
+`queue_recv` —— 说明任务此刻阻塞在**别处**（很可能是它自己的某次 `semphr_take`），不是在等消息。
+
+**③ 决定性观测**：把 swap 日志上限提到 24 条并带上钩子计数后——
+
+```text
+swap#5 in_task=true  hooks=124
+calling esp_wifi_start (idle_calls=197)
+swap#6 in_task=false hooks=7      # start 的 take 让出，切到任务
+（之后再没有 swap#7，也没有新的钩子调用）
+```
+
+也就是说：**任务一旦拿到 CPU 就再也没让回来**，它在 blob 代码里自旋/长循环，且不经过任何 OSI 钩子。
+这解释了为什么主上下文的 `take` 永远等不到 ack——不是 ack 没被给，而是任务根本没回到能 give 的位置。
+
+于是"中断路径"从"以后再说"变成**当前必需的下一步**：只有定时器中断能在任务不让出的情况下抢回
+CPU，用采样 PC 定位它卡在哪。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
