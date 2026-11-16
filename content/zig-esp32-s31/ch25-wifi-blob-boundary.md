@@ -1386,8 +1386,30 @@ phy_open_fe_bb_clk      ← 挂在这里
 `rom_syms.ld:115` 写着 `phy_open_fe_bb_clk = 0x2f80131c`。也就是说自旋在 ROM 代码内部，
 等的是一个我们还没制造出来的硬件状态位。
 
-下一步因此很具体：把 ROM 里 `0x2f80131c` 那几个字 dump 出来反汇编（esptool `read_mem`，或让探针读字
-打日志），它轮询的寄存器与位就是缺失的条件，再拿它和我们已记录的时钟/电源状态对照。
+下一步因此很具体：把 ROM 里 `0x2f80131c` 那几个字 dump 出来反汇编，它轮询的寄存器与位就是缺失的
+条件。dump 结果如下（先核对了地址来源：IDF 自己的 `esp32s31.rom.phy.ld:96` 就是
+`phy_open_fe_bb_clk = 0x2f80131c`，与 `rom_syms.ld:115` 一致）：
+
+第一个字 `0x3a52206f` 看着像 ASCII（`"o R:"`），其实是**一段 `j` thunk 表**——每 4 字节一条
+`jal x0, <target>`（都以 `0x…206f` 结尾）。解码第一条得 `j 0x2f823ec0`，那里是真代码：
+
+```asm
+2f823ec0  lui  a5, 0x20100      # 0x20100000
+2f823ec4  addi a4, zero, 0x1e7
+2f823ec8  sw   a4, 0x400(a5)    # 0x20100400 = 0x1E7
+2f823ecc  lui  a4, 0x20101
+2f823ed0  lw   a5, -2048(a4)    # 0x20100800（我们之前读到 0x1）
+2f823ed4  lui  a3, 0x20704
+2f823ed8  ori  a5, a5, 3
+2f823edc  sw   a5, -2048(a4)    # 置 bit0|bit1
+2f823ee0  lui  a5, 0x20108
+...
+2f823ee8  jalr a7, ...          # 间接调用另一个 ROM 例程 —— 自旋在这里
+```
+
+所以 `phy_open_fe_bb_clk` 做完两次寄存器写（`0x20100400 = 0x1E7`、`0x20100800 |= 3`）后，
+**尾调另一个 ROM 例程**；挂起在那个被调方，不在写操作里。下一步是解出 `jalr` 前 `a7` 的来源
+（紧邻的 `lui/addi` 对），再 dump 那个目标。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
