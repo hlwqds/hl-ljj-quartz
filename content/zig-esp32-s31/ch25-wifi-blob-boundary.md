@@ -132,8 +132,17 @@ PROBE mac_st after_start =0x00ff1000
 2. **命令字 `0xff1000` 不需要"应答"**：IDF 的 start 结束后 `MAC_ST` 就是 `0x00FF1000`（写位在、忙位为 0）
    并返回 OK。所以"写命令等硬件清忙位"是我们这边的现象，不是硬件语义。
 
-**下一步唯一目标**：找出 IDF 的 init 里把 `MAC_ST` 从 `0xE000` 清到 0 的那一步（候选：`esp_phy_enable`/
-`register_chipv7_phy`——IDF 在 init 里做 PHY 初始化，我们放在 `_phy_enable`）。
+**下一步唯一目标**：找出 IDF 的 init 里把 `MAC_ST` 从 `0xE000` 清到 0 的那一步。
+
+**二分尝试（已否）**：在 IDF 例程里于 `esp_wifi_init` 之前单独调 `esp_phy_enable(1)`：
+
+```text
+PROBE after_phy_enable rc=1 mac_st=0x0000e000
+（随后板子进入重启循环；after_phy_disable 从未打印）
+```
+
+⇒ 单独调 `esp_phy_enable` **既不清 MAC_ST、还会崩**（它必须在 IDF 的 init 序列上下文里调）。
+清位那一步在 `esp_wifi_init_internal` **内部**，需要别的手段二分。
 
 ## 25.1 「全 Zig」到底卡在哪
 
