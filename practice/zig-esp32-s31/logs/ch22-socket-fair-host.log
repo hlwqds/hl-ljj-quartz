@@ -1,0 +1,10 @@
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 53584)
+sent=4096 elapsed_s=0.000
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.090 rx_rate_Bps=728672 total_elapsed_s=0.093
+closed
+
+--- client B ---
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 53582)
+sent=4096 elapsed_s=0.000
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.090 rx_rate_Bps=726876 total_elapsed_s=0.093
+closed

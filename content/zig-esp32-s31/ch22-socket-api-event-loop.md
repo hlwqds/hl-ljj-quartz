@@ -1506,10 +1506,12 @@ closed
       日志：`logs/ch22-socket-seq.log`、`logs/ch22-socket-seq-host.log`。
       注意：走 FIN 路径时子 socket 停在 TIME_WAIT，`alloc` 会跳过它，第二个客户端拿到 fd=2
       （同样实测过）。复用只在 RST 立刻释放槽位之后出现。
-- [ ] 并发公平性（两条连接同时灌数据）：**本 lab 结构上做不到**——`main.zig` 只有一份
-      `tcp.Conn` 与一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务。顺序服务已验
-      （上一条），并发需要"每连接一份 Conn"的驱动（RX 按 src_port 路由、每连接自己的
-      Bases/ISS），是独立切片
+- [x] 并发公平性（两条连接同时灌数据，2026-11-16）：`-Dchildren=2` 下两个客户端同时连入、
+      各收 64 KiB，板侧两条连接服务量完全相同（`segs_in 82/82`、`segs_out 64/64`、各 65 536 字节），
+      `both_active_loops=160` 证明它们真的同时在服务（顺序服务时该值为 0），主机侧两侧
+      `mismatches=0`、`stray=0`。日志 `logs/ch22-socket-fair{,-host}.log`。
+      **边界**：轮转由 lab 驱动按上下文做；生产 `event.Loop.poll` 的扫描起点轮转仍只有主机用例
+      覆盖——要连那段一起验，驱动得把已 accept 的 fd 注册进 `Loop` 再 `poll`
 - [x] 丢包重传（lab 模拟）：`-Ddrop-tx=5` → `retransmit`（RTO）→ 主机 `mismatches=0`；
       **不是**网络丢包（本机无 root，iptables/netem 用不了）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策

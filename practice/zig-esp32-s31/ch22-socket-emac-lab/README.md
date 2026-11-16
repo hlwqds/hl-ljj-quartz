@@ -181,6 +181,38 @@ received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 
 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，说明重传载荷来自 `tx_buf`
 而不是可再生图案。**快重传路径仍未被验证**。这是 lab 侧模拟的丢包，**不是**网络丢包。
 
+## 并发两条连接：公平性实测（`-Dchildren=2`）
+
+`-Dchildren=2` 把驱动从"一份 `tcp.Conn` + 一个 `cfd`"改成按对端端口路由的多上下文：
+每个上下文有自己的 `tcp.Conn`、`Bases`（各自的 ISS，`iss + i·0x1000_0000`）、`mirrored`/`drained`
+与计数；RX 段按 `src_port` 归属，TX 每个上下文各取各的 `txPeek`，主循环按上下文轮转。
+
+两个客户端**同时**连入、各收 64 KiB（`../logs/ch22-socket-fair.log`）：
+
+```text
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=74652 throughput_Bps=877886
+ch22: conn port=53582 rx=4096 tx=65536 segs_in=82 segs_out=64 again=33
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=80715 throughput_Bps=811943
+ch22: conn port=53584 rx=4096 tx=65536 segs_in=82 segs_out=64 again=32
+ch22: fairness children=2 both_active_loops=160 stray=0
+```
+
+主机侧（`../logs/ch22-socket-fair-host.log`）两个客户端都是
+`received=65536 expected=65536 mismatches=0`。
+
+判据：
+
+- **并发**：`both_active_loops=160` —— 有 160 个循环两条连接**同时**处于 established；
+  顺序服务时这个值只能是 0。
+- **公平**：两条连接的服务量完全相同（`segs_in 82/82`、`segs_out 64/64`、各 65 536 字节），
+  差 0%。
+- **不串线**：两条连接的 `rx=4096` 各自独立校验（`mismatches` 在主机侧为 0），`stray=0`。
+
+边界（别把它读成"生产 `event.Loop.poll` 的轮转已被板级验证"）：这里的轮转由 **lab 驱动**
+对上下文做，`Loop.poll` 的扫描起点轮转仍只有主机用例覆盖。要连那段一起验，驱动应当把已
+accept 的 fd 注册进 `event.Loop` 再 `poll`——那是把 lab 改成"用生产事件循环"，比现在更彻底，
+但不属于本次判据。
+
 ## 顺序服务两个客户端：fd 回收与复用（已实测）
 
 `-Dserves=2` 让 lab 在一条连接收尾后**复位驱动状态并重新 listen**，而不是停机。

@@ -34,12 +34,16 @@ pub fn build(b: *std.Build) void {
     // 顺序服务多少个客户端（默认 1 = 既有行为）。>1 时每条连接结束后回到 listen，
     // 用来验证"连接关掉后 fd 被释放并可复用"——并发公平性需要每连接一份 Conn，另见 README。
     const serves = b.option(usize, "serves", "how many sequential clients to serve (default 1)") orelse 1;
+    // 并发连接数（默认 1 = 既有单连接行为）。>1 时驱动按对端端口路由、轮转服务，
+    // 用来在真实链路上验证 socket 层的多连接服务与公平性。
+    const children = b.option(usize, "children", "concurrent connections to drive (default 1)") orelse 1;
 
     const options = b.addOptions();
     options.addOption(bool, "skip_mdio", skip_mdio);
     options.addOption(usize, "drop_tx", drop_tx);
     options.addOption(bool, "rng_smoke", rng_smoke);
     options.addOption(usize, "serves", serves);
+    options.addOption(usize, "children", children);
 
     const app = b.addExecutable(.{
         .name = "app",

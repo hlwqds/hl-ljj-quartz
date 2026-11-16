@@ -1,0 +1,27 @@
+ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2800ms bmsr=0x796d ssr=0xbc40
+ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536 children=2
+arp: host mac learned
+tcp: SYN from :53582 seq=0x1caa3dc3
+tcp: state=SYN_RCVD port=53582
+tcp: SYN from :53584 seq=0xf5cd1586
+tcp: state=SYN_RCVD port=53584
+tcp: accepted fd=1
+tcp: state=ESTABLISHED port=53582
+tcp: accepted fd=2
+tcp: state=ESTABLISHED port=53584
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=74652 throughput_Bps=877886 
+ch22: conn port=53582 rx=4096 tx=65536 segs_in=82 segs_out=64 again=33
+ch22: FIN sent
+tcp: state=CLOSING port=53582
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=80715 throughput_Bps=811943 
+ch22: conn port=53584 rx=4096 tx=65536 segs_in=82 segs_out=64 again=32
+ch22: FIN sent
+tcp: state=CLOSING port=53584
+tcp: state=TIME_WAIT port=53582
+ch22: connection done n=1 reason=fin fd=1 port=53582 iss=0x20262222
+tcp: state=TIME_WAIT port=53584
+ch22: connection done n=2 reason=fin fd=2 port=53584 iss=0x30262222
+ch22: cost sends=200 loops=12760 asm_us=18766 tx_us=1431 act_us=38377 peek_us=16421 poll_us=2544736 poll_idle=12589 handle_us=11300
+ch22: fairness children=2 both_active_loops=160 stray=0

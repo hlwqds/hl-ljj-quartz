@@ -247,8 +247,11 @@ socket 层要发的段变成帧。
 **顺序多连接 + fd 复用已测（2026-11-16）**：`-Dserves=2` 下第一条 RST 收尾、第二条 accept
 拿到同一个 `fd=1`，两条都 `mismatches=0`（`logs/ch22-socket-seq{,-host}.log`）。顺带证明走 FIN
 路径时槽位被 TIME_WAIT 占住、第二个客户端拿 fd=2——"复用"只在 RST 之后出现。
-**并发公平性仍缺**：ch22 lab 只有一份 `tcp.Conn`/一个 `cfd`，结构上做不了，需要
-"每连接一份 Conn"的驱动（RX 按 src_port 路由、各自 Bases/ISS）作为独立切片。
+**并发公平性已测（2026-11-16）**：`-Dchildren=2` 把驱动改成按 `src_port` 路由的多上下文
+（各自 `tcp.Conn`/`Bases`/ISS），两个客户端同时各收 64 KiB：服务量完全相同
+（`segs_in 82/82`、`segs_out 64/64`）、`both_active_loops=160`（真并发）、`stray=0`
+（`logs/ch22-socket-fair{,-host}.log`）。边界：轮转是 lab 驱动做的，生产 `event.Loop.poll`
+的扫描轮转仍只有主机用例覆盖。
 
 #### 驱动必须自己维护的三个量（socket 层不校验它们，实测确认）
 
