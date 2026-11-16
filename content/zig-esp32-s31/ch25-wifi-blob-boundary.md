@@ -3043,3 +3043,20 @@ rst_conf=0x00000000 (bit1 rst_wifimac=0) clk_conf1=0x0038e7ff icg=0x64646400
 
 **时钟与复位都不是解释。** 剩下的方向是这条命令自身的前置（MAC 的 AHB 时钟域 / enable 序列），
 或 blob 期望某处状态由我们喂入——需要 IDF 在同一条命令前后的 `MAC+0xCAC` 逐位对照才能定位。
+
+### 决定性现场：PP 任务已创建，MAC 自报 `rxing=1 txing=1` 且永不排空
+
+```text
+rst_conf=0x00000000 (bit9 rst_wifimac=0 bit8 rst_wifibb=0) clk_conf1=0x0038e7ff icg=0x64646400
+pp_task_hdl=0x2f01ce60 deinit_count=1 rxing=1 txing=1
+```
+
+| 读数                       | 含义                                                          |
+| -------------------------- | ------------------------------------------------------------- |
+| `pp_task_hdl = 0x2f01ce60` | **PP 任务已创建**——"PP 任务没人跑"这个候选否掉                |
+| `deinit_count = 1`         | 第一次进这条 deinit 等待                                      |
+| `rxing = 1` / `txing = 1`  | 入口时 MAC_ST 的 **bit14（RX busy）/ bit13（TX busy）都是 1** |
+| `MAC_ST = 0x00fff000`      | 命令字已写、MAC 自报 TX/RX 都在忙，**永不排空**               |
+
+⇒ 自旋的语义：**deinit 路径在等 MAC 把 TX/RX 排空，而 MAC 自报一直忙**。卡点不在"谁清状态位"，
+而在 **MAC 的 TX/RX 状态机本身没前进**——它以为自己在收/发，但没有东西推进它。
