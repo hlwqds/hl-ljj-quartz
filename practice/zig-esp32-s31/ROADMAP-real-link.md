@@ -366,6 +366,8 @@ LENGTH 各 `0xB0000`（合计 1 441 792 B，仍在 factory 1 500 K 内，分区�
 从 214 496 B 涨到 **415 200 B**、DROM 到 650 128 B。板级验证：`gate-board.sh`（net-wire）7/7 通过，
 `--profile full` **12 段全部通过、verdict=pass**——新布局是 bootloader 按镜像头映射出来的，
 不是只在链接期成立。各 lab 的 `linker/s31.ld` 快照仍保持 0x7F000（它们不需要，属已知漂移）。
+**单段真能到 0xB0000** 也有实测：`-Dfat-rodata=600000` 造出 **636 372 B** 的 DROM 段（旧窗口
+0x7F000 装不下），烧录后 `sections: passed=7 failed=0 total=7`、`verdict=pass`。
 
 复现命令：
 
@@ -381,20 +383,20 @@ comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgc
 ```
 
 未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架，
-并且要**先落地 P0.3 窗口扩容**（上面容量账）；另外分区表目前来自
+并且要写 esp_adapter 骨架（malloc 家族、mutex/queue、phy/coex 钩子）；P0.3 窗口扩容已落地，
+不再是前置。另外分区表目前来自
 `sdkconfig` 的 `SINGLE_APP_LARGE`，仓库里没有 `partitions.csv`——要让 1 MB 级镜像有 OTA 语义，
 得先把表落进 `firmware/idf-bootstrap/partitions.csv`（ch23 已有先例），并把
-`check-capacity.py` / `run_e2e.py` 的 `PART_FACTORY` 改成从表里读
-（malloc 家族、mutex/queue、phy/coex 钩子）。本记录只回答"值不值得开这一片"：
+`check-capacity.py` / `run_e2e.py` 的 `PART_FACTORY` 改成从表里读。本记录只回答"值不值得开这一片"：
 **值得；前置只有 P0.3 窗口扩容 + 适配层骨架，分区不用动**。
 
 ## R4：生产门禁
 
 | 项   | 内容                                                              |
-| ---- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=7 failed=0`；缺前置退出码 2 并打印修复命令                    |
-| R4.2 | matrix W 行由生产日志自动更新（E/C 行保留人工状态）               | **已完成 2026-11-16**：`tools/s31-production/baseline/update_matrix.py` 只改 W1–W3 状态列（其余行是历史转述，机器改写会变假证据），剥掉 `rcv_nxt` 等易变值；`--check` 进 `check-all.sh`，gate 通过后自动刷新；W4（无 DHCP 降级）需另一个场景，保持人工                 |
-| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 560 B、IROM 305 696 B（余量 214 496）、DROM 70 768 B；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end` |
+| ---- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=7 failed=0`；缺前置退出码 2 并打印修复命令                                    |
+| R4.2 | matrix W 行由生产日志自动更新（E/C 行保留人工状态）               | **已完成 2026-11-16**：`tools/s31-production/baseline/update_matrix.py` 只改 W1–W3 状态列（其余行是历史转述，机器改写会变假证据），剥掉 `rcv_nxt` 等易变值；`--check` 进 `check-all.sh`，gate 通过后自动刷新；W4（无 DHCP 降级）需另一个场景，保持人工                                 |
+| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 560 B、IROM 305 696 B（余量 415 200）、DROM 70 768 B（余量 650 128）；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end` |
 
 ## 执行顺序
 
