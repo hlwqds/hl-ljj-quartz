@@ -2344,7 +2344,7 @@ irq-sample #14336 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 **十五个候选全部实验排除。** 剩下的唯一方向是完整实现 MAC 使能链（vtable 的 `fns[55]` 真体、
 `hal_mac_*` 的 TX/RX 使能、DMA 环建立），已经不是"补一个钩子"能解决的事。
 
-### 决定性读数：`hal_mac_is_dma_enable() = 0` —— DMA 环没建
+### ⚠ 撤回：`hal_mac_is_dma_enable()` 是**恒返回 0 的桩**
 
 ```text
 wifi-init-probe: after ic_mac_init(g_ic): is_lmac_idle=1 iface=0 mac=0x0000e000
@@ -2361,8 +2361,41 @@ irq-sample #14336 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 | **`hal_mac_is_dma_enable`** | **0**        | **DMA 未使能**  |
 | `0x20104CAC`                | `0x0000e000` | bits 13..15 = 1 |
 
-自旋等的状态跃迁，前提是 **MAC 的 DMA 环被建立并启用**——我们的宿主层从来没做过（IDF 里那是
-`wifi_hw_start` / `hal_mac` 的活）。缺的是**数据面初始化**，不是再补一个 osi 钩子。
+反汇编 thunk `0x2f800d4c` → `j 0x2f83879a`，真体只有两条指令：
+
+```asm
+2f83879a  li  a0,0
+2f83879c  ret
+```
+
+**它无条件返回 0。** 所以"`dma_enable=0` ⇒ DMA 没使能"这个判读**不成立**——那是常量，不是读数。
+这一节的"决定性"定性已撤回。
+
+补上 ABI 修正后的实验：`ic_mac_init(0)`（接口号，而不是上下文指针）——无 panic，但
+`is_lmac_idle=1 iface=0 mac=0x0000e000` 全不变、自旋照旧。
 
 **踩坑记录**：`hal_mac_get_txq_state`/`hal_mac_get_txq_complete` **带参数**，用垃圾 a0 调会
 `store access fault`（`mtval=0xa6b000a`、`mepc=0x4004e0ca`）。ROM 里只有 `is_*` 谓词可当无参调。
+
+### 两个全局定名 + `ic_interface_enabled` 是真谓词
+
+| 地址         | 符号                                  |
+| ------------ | ------------------------------------- |
+| `0x2f07ff48` | **`pp_wdev_funcs`**（PP/WDEV 函数表） |
+| `0x2f07ff40` | **`wDevCtrl_ptr`**（WDEV 控制块指针） |
+
+`ic_interface_enabled` 的 thunk `0x2f800da0` → `0x2f839372`：
+
+```asm
+2f839376  lw   a5,-192(a5)      # a5 = *(0x2f07ff40) = wDevCtrl
+2f83937a  lbu  a5,49(a5)        # a5 = wDevCtrl->[49]  ← 各接口使能位图
+2f83937e  srl  a0,a5,a0
+2f839382  andi a0,a0,1
+```
+
+所以它是**真函数**：返回 `wDevCtrl->[49]` 的第 `ifx` 位。实测 `ic_interface_enabled(0) = 0` ⇒ **接口 0 的
+使能位是 0**，这是**有效读数**（与那个恒 0 的 DMA 桩不同）。
+
+**下一步的确切目标**：找到谁把 `wDevCtrl->[49]` 的第 0 位置 1。在 blob 的 `.o` 与 `libpp` 里搜
+`sb ?,49(base)` 有多个命中（`pp.o` 3 处、`if_hwctrl.o` 2 处、`ieee80211_output.o` 3 处…），
+需要按 base 寄存器回溯确认哪一处写的是 `wDevCtrl`。
