@@ -344,30 +344,32 @@ ClientHello（例如没有共同套件）时发的正是它。
 少量队列/信号量 + libc 钩子，PHY/ROM 那 76 个应当由真实链接环境满足而不是手写。
 这条仍需在真实链接里复核（ROM 可能再满足一部分），但足以判断工作量量级。
 
-**容量账（2026-11-16 复核）**：0x7F000 是**链接脚本的选择**，不是硬件上限，但也没到"随便扩"：
+**容量账（2026-11-16 三次复核，前两版都错了）**：0x7F000 是链接脚本的选择，不是硬件上限；
+而"blob 装不下"这个结论**也是错的**——它来自对象**文件大小**，不是装载段大小。
+**文件大小 ≠ 镜像占用**：`ieee80211_api.o` 文件 220 152 B，实际装载段只有 38 217 B，
+其余是符号表/调试信息/对齐空洞。任何"装不下"的判断都必须按 `readelf -S` 的段字节算。
 
-- `soc.h`：`SOC_IROM_LOW=0x40000000`、`SOC_IROM_HIGH=0x44000000`（DROM 同区间）；
-  `ext_mem_defs.h`：`SOC_MMU_ENTRY_NUM=1024` × `SOC_MMU_PAGE_SIZE=0x10000` = 64 MiB；
-  `bootloader_utility.c` 的 `set_cache_and_load_tee_app()` 按段自身大小 `mmu_hal_map_region()`，
-  且 `assert(rom_index == 2)` 要求恰好两段——与我们的形态一致。**VA 空间不是约束。**
-- **当前真正的瓶颈是"恰好两段"的总量**：两段各 0x7F000 = 1 040 384 B，而现实会拉进来的对象
-  ≈ 1.0 MB（api+ioctl+sta+output+scan ≈ 696 KB，pp 的 pm+wdev+pp ≈ 303 KB），已贴到 96%。
-- 分区**不需要扩**：factory 是 1 500 K（`0x177000` = 1 536 000 B），来自
-  `sdkconfig.defaults` 的 `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y`（**不是**仓库里的 csv）。
-  两段各放到 `0xB0000`（合计 1 441 792 B）仍有 ~94 KB 余量，够装上面那 ~1.0 MB。
-- 两个必须记住的细节：**drom 段必须结束在 `0x43FF0000` 以下**——loader 把 DROM 区间的最后一页
-  （`MMU_LL_END_DROM_ENTRY_VADDR`）当分区发现的临时页映射掉；移动 drom 基址时保持
-  `≡ 0x20 (mod 0x10000)`。
-- 还没实测的未知量：ROM loader 对**单段大小**的实际限制（要靠真实链接验证，不是读头文件），
-  以及运行时 **SRAM/heap**——适配层要在 TLSF 堆上分配，blob 的峰值占用只能上板量。
+用 `readelf -S` 统计 `ar x` 解包后的 **全部 105 个对象**（net80211 + pp + core）：
 
-**P0.3 已落地（2026-11-16）**：`linker/s31.ld` 的 drom 基址 `0x40080020 → 0x40100020`、两段
-LENGTH 各 `0xB0000`（合计 1 441 792 B，仍在 factory 1 500 K 内，分区未动）。`full` 的 IROM 余量
-从 214 496 B 涨到 **415 200 B**、DROM 到 650 128 B。板级验证：`gate-board.sh`（net-wire）7/7 通过，
-`--profile full` **12 段全部通过、verdict=pass**——新布局是 bootloader 按镜像头映射出来的，
-不是只在链接期成立。各 lab 的 `linker/s31.ld` 快照仍保持 0x7F000（它们不需要，属已知漂移）。
-**单段真能到 0xB0000** 也有实测：`-Dfat-rodata=600000` 造出 **636 372 B** 的 DROM 段（旧窗口
-0x7F000 装不下），烧录后 `sections: passed=7 failed=0 total=7`、`verdict=pass`。
+| 段                                     | 字节        |
+| -------------------------------------- | ----------- |
+| `.text`                                | 384 590     |
+| `.rodata`                              | 102 518     |
+| `.data`                                | 5 775       |
+| `.bss`                                 | 19 646      |
+| **flash 装载合计**（text+rodata+data） | **492 883** |
+| RAM 合计（data+bss）                   | 25 421      |
+| 对象文件字节（含 debug/重定位）        | 2 670 872   |
+
+也就是说**整个 blob 的装载内容不到 0.5 MB**：装进**扩容前**的两段总量（1 040 384 B）只用 47%，
+装进现在的 0xB0000 × 2（1 441 792 B）只用 34%，加上现有应用（398 576 B）也只占 factory 的 58%。
+**容量不是 R3 的障碍**；P0.3 仍然值得留着（给 TLS/Wi-Fi 组合留余量），但不是前置。
+
+**链接接受性实验（2026-11-16）**：新增 `-Dwifi-blob-dir=<dir>`（目录里放 `ar x` 解包后的对象），
+把 `ieee80211_api/ioctl/sta/output/scan + pp/wdev/pm` 八个对象加进 `zig build-exe`。
+结果：**lld 吃下了 GCC 产出的 RISC-V 对象**（无 ABI/格式错误，`elf2image` 仍 `Merged 2 ELF sections`），
+但产出的 ELF 仍是 29 KB——`--gc-sections` 把所有没被引用的段全丢了。结论：**链接器不是障碍，
+"谁引用 blob"才是**；下一步是适配层给出真实入口（`esp_wifi_init` 路径），而不是继续调容量。
 
 复现命令：
 
@@ -380,6 +382,18 @@ for a in libnet80211 libpp libcore; do
   $NM --undefined-only ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a | awk '{print $NF}' | sort -u
 done | grep -v ':$' | sort -u > /tmp/all_undef.txt   # 去掉 `member.o:` 这类成员头
 comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgcc 内建）
+
+# 装载段体积（不是对象文件大小！）
+mkdir -p /tmp/blobobjs && cd /tmp/blobobjs
+for a in libcore libpp libnet80211; do
+  ~/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-ar x \
+    ~/esp/esp-idf/components/esp_wifi/lib/esp32s31/$a.a
+done
+~/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-readelf -S *.o |
+  awk '/PROGBITS|NOBITS/ {sz=strtonum("0x"$6); n=$2;
+       if (n ~ /^\.text/) t+=sz; else if (n ~ /^\.rodata/) r+=sz;
+       else if (n ~ /^\.data|^\.sdata/) d+=sz; else if (n ~ /^\.bss|^\.sbss/) b+=sz}
+       END {printf "text=%d rodata=%d data=%d bss=%d\n", t, r, d, b}'   # 384590/102518/5775/19646
 ```
 
 未做的部分（ch25 范围）：真实链接需要 `riscv32-esp-elf` 工具链环境 + esp_adapter 骨架，
