@@ -3195,3 +3195,21 @@ blob cb_slot[0x2f011aa8]=0x0
 
 按价值排序，下一轮优先做**功能判定**而不是命名：在 IDF 侧读 `0x2f011aa8`（blob 静态段地址两侧一致），
 非 0 就用那个指针查名字并反推注册路径；仍为 0 则说明分歧点在更早的 init 分支。
+
+### "基址错位"假设：**重定位存在 ⇒ 无错位**
+
+担心的是：blob 代码里那些硬编码绝对地址若打在我们自己的 `.bss` 上，就说明 `.iram_blobs` 加载基址偏了，
+读到的"blob 自己的 ctx"其实是 app 内存残渣。
+
+**已证伪**：`/tmp/blobobjs/*.o` 里带**重定位记录**——
+
+```text
+esf_buf.o   RELOCATION RECORDS:  00000000 R_RISCV_HI20 .LANCHOR0
+hal_ampdu.o:                     00000102 R_RISCV_HI20 .LANCHOR0
+hal_coex.o:                      00000004 R_RISCV_HI20 g_osi_funcs_p
+```
+
+blob 的静态数据引用是**符号 + 重定位**，由**我们的链接器**解析到最终地址；落在 `.bss`
+（0x2f0118d0..0x2f01d570）是合并后的正确位置。`nm` 看不到名字是因为它们是 `.LANCHOR0` 一类的局部符号。
+
+⇒ 段布局不是问题，`0x2f013d30` / `0x2f011aa8` 的读数可信。
