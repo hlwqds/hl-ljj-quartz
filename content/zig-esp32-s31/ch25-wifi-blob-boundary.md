@@ -3526,3 +3526,16 @@ INITCFG feature_caps=0x1a1 sta_pm=1 espnow=7 hetb=3 dumpsig=0 priv=0 rmac=0 magi
 S31 头文件定义了 `SOC_PM_SUPPORT_MODEM_PD`，但**没有** `SOC_PM_MODEM_PD_BY_SW`，也没有
 `SYSCON_WIFI_RST_EN_REG` / `MODEM_RESET_FIELD_WHEN_PU` ⇒ 该函数体（清 FORCE_PD → modem 复位脉冲 →
 清 FORCE_ISO）**在 S31 上被编译掉**。与二分结论一致（它不清 `MAC_ST`）。
+
+### NVS 轨迹：blob 读 108 字节的键，返回 `0x1102`（NOT_FOUND）
+
+```text
+nvs get_blob calls=15 last_want=108 last_rc=4354
+```
+
+`4354 = 0x1102` = **`ESP_ERR_NVS_NOT_FOUND`**（不是长度错误）⇒ 该键在全新 NVS 里本就不存在，
+IDF 在同样空白的 NVS 上也会得到同一返回码 ⇒ **不是分歧点**。
+
+顺带修了一个真实隐患：`nvs_ram.max_blob` 原来是 **64**，而 `esp_phy_calibration_data_t` 是 **1904 字节**
+——PHY 校准数据**根本存不下**。已提到 **2048**，`max_slots` 从 32 降到 8（静态 16 KiB）。
+改完重测自旋**不变**，所以它不是当前卡点，但这个容量 bug 是真实存在的。
