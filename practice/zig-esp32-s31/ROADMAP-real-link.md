@@ -483,6 +483,24 @@ rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sd
 也就是说 **rc=258 不是 osi 表被拒**，而是 init 更后面的阶段（`wifi_api_lock` 或
 `.LANCHOR1` 里的状态机检查）返回的。
 
+**逐阶段走 init（2026-11-16，定位到 trap）**：从对象的重定位表能读出调用顺序
+（`wifi_osi_funcs_register` → `wifi_api_lock` → `wifi_log` → `pm_funcs_init` → `wdev_funcs_init` →
+`net80211_funcs_init` → `wifi_init_in_caller_task` → …）。探针改成逐个调并打印返回值：
+
+```text
+pm_funcs_init rc=0            （打印 "pp rom version"）
+wdev_funcs_init rc=0
+net80211_funcs_init rc=0      （打印 "net80211 rom version"）
+panic: exception code=4 (load address misaligned) cause=0x30000004
+       mepc=0x40015820 mtval=0xc2 ra=0x400157fc
+```
+
+前三段全过，第四段 `wifi_init_in_caller_task` **在 blob 内部触发 misaligned load**（mepc=0x40015820、
+mtval=0xC2）——那是"通过一个（近）零指针取值"，也就是我们**用零填充的数据符号**
+（`WIFI_EVENT`/`regdomain_table`/`regulatory_data`/`g_mt` 这些是**指针**，不是标量）。
+这是与 rc=258 完全不同的一类失败：**适配层没问题，数据桩不对**。下一步给这些符号真存储
+（`WIFI_EVENT` 给合法字符串、regdomain/regulatory 给零值表），trap 地址让下一轮可验证。
+
 **把 init 的两个 callee 直接问一遍（2026-11-16）**：探针里直接调 blob 的全局符号
 `wifi_osi_funcs_register` 与 `wifi_api_lock` 并打印返回值：
 
