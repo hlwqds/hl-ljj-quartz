@@ -717,7 +717,22 @@ wifi-init-probe: tasks recorded=1
 init 只消耗 **3.9 KB** 堆（390 KB 里），`bad_handle=0`，`tasks recorded=1`：blob 建了一个任务
 （PP task）并登记在案。表是**静态对象**（`0x2f017d3c`）——ROM 在槽位里长期持有它，栈上的表会悬空。
 
-**仍未闭环的部分**：init 里创建的任务（PP task 等）在协作式单线程壳里**从未被调度**，
-所以扫描/连接/收包都还没发生；`_semphr_take`/`_queue_recv` 目前"空即失败"而不是阻塞。
-下一步是给这层壳加一个可运行的任务表（保存 entry/arg/stack，主循环轮转调用），
-或者把 blob 的收发路径改成"主循环轮询 + 队列非空才回调"。
+**任务体已能跑起来（2026-11-16）**：探针协作式调用一次登记的任务体，第一次就抓到等待点——
+任务立刻进入 `_queue_recv(queue=0x2f018820, blocking=0xffffffff)`，而我们的 `recv` 当时
+"空即失败"，306 次钩子调用瞬间烧完。改成**合作式让出**（`TIME_BLOCKING` 时调
+`Hooks.on_idle`，上限 64 次再重查）并加**钩子预算 + 最近 8 次事件环**之后：
+
+```text
+wifi-init-probe: task blocked -> yielded to idle hook
+wifi-init-probe: esp_wifi_init_internal rc=0
+wifi-init-probe: INIT OK, arena free=385264/389120 B, bad_handle=0, blocking_refused=2
+wifi-init-probe: tasks recorded=1
+wifi-init-probe: running task[0] entry=0x2f00d012 arg=0x00000000
+wifi-init-probe: idle hook called 200 times, task alive and cooperative
+wifi-init-probe: hook calls total=32, blocking_refused=4
+```
+
+日志：`logs/ch25-wifi-blob-task.log`。
+
+**仍未闭环的部分**：让出点还是空的（`on_idle` 只计数），任务等不到帧，所以扫描/关联/收包
+都还没发生。下一步是把 `on_idle` 接到 EMAC 主循环（收包 → 投递到 blob 接收入口）。

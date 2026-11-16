@@ -1077,9 +1077,37 @@ wifi-init-probe: tasks recorded=1
    "已实现集合 ∩ 桩集合 = ∅"。否则新写的钩子会被同名桩静默吃掉——表现为"代码改了但
    `hits` 还在涨"，一个假设白白烧掉一次上板。
 
-**仍未闭环**：init 创建的任务在协作式单线程壳里从未被调度（`_semphr_take`/`_queue_recv`
-目前"空即失败"而不是阻塞），所以扫描、关联、收包都还没发生。下一步是给这层壳加可运行的任务表
-（保存 entry/arg/stack，主循环轮转），或把收发路径改成"主循环轮询 + 队列非空才回调"。
+#### 让任务体真正跑起来（2026-11-16）
+
+init 返回 0 之后，探针做了一件更硬的事：**协作式调用一次登记的任务体**。
+第一次跑就暴露了它的等待点——任务体（`entry=0x2f00d012`）立刻进入
+`_queue_recv(queue=0x2f018820, blocking=0xffffffff)`，而我们的 `recv` 当时"空即失败"，
+于是 306 次钩子调用在瞬间烧完（忙等）。
+
+两个改动把"忙等"变成"让出"：
+
+| 改动                           | 作用                                                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 阻塞等待改成**合作式让出**     | `_semphr_take`/`_queue_recv` 遇到 `TIME_BLOCKING` 时调用注入的 `Hooks.on_idle`（上限 64 次）再重查，让调用方在等待期间去跑主循环的收发 |
+| 钩子调用预算 + 最近 8 次事件环 | `impl.budget` 归零时回调打印现场；`impl.events` 记 `(钩子 id, a0, a1)`——就是它把"在等什么"直接说出来了                                 |
+
+板侧结果（`logs/ch25-wifi-blob-task.log`）：
+
+```text
+wifi-init-probe: task blocked -> yielded to idle hook
+wifi-init-probe: esp_wifi_init_internal rc=0
+wifi-init-probe: INIT OK, arena free=385264/389120 B, bad_handle=0, blocking_refused=2
+wifi-init-probe: tasks recorded=1
+wifi-init-probe: running task[0] entry=0x2f00d012 arg=0x00000000
+wifi-init-probe: idle hook called 200 times, task alive and cooperative
+wifi-init-probe: hook calls total=32, blocking_refused=4
+```
+
+注意 `task blocked -> yielded to idle hook` 出现在 **init 期间**：init 自己就会阻塞在信号量上，
+合作式让出对 init 路径同样生效（`rc` 仍是 0，说明语义没被改坏）。
+
+**仍未闭环**：让出点还是空的（`on_idle` 只计数），所以任务等不到帧。下一步是把 `on_idle`
+接到 EMAC 主循环（收包 → 投递到 blob 的接收入口），这也是 ch26 扫描/关联的前置。
 
 ### 25.12.3 Wi-Fi 连接
 
