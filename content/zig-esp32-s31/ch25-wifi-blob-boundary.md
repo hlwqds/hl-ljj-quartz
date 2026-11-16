@@ -2661,3 +2661,19 @@ DIAG: MAC_ST=0x10004000 CLK_CONF1=0x0038e7ff ...
 
 `MODEM_PWR` 整块在 IDF 里**始终为 0**，所以域上电不是它做的。下一步：在 IDF 侧再加 dump
 `HP_SYS_CLKRST`（`0x20587000..`，`modem_conf` 在 `0x205871E0`）与 PMU 寄存器，与我们的值逐字对比。
+
+### 顺着 `POWER_ST` 追：两条被排除的路径 + 一处对齐
+
+1. **`esp_wifi_bt_power_domain_on()` 在 S31 上是空函数**：它解除 `RTC_CNTL_DIG_PWC_REG` 的
+   `WIFI_FORCE_PD`、脉冲 `SYSCON_WIFI_RST_EN`、解除 `RTC_CNTL_DIG_ISO_REG` 的 `WIFI_FORCE_ISO`——
+   但整段在 `#if SOC_PM_MODEM_PD_BY_SW` 里，而 **S31 的 `soc_caps.h` 只定义
+   `SOC_PM_SUPPORT_MODEM_PD`，没有 `SOC_PM_MODEM_PD_BY_SW`** ⇒ 那段被编译剔除。
+   "我们漏了 RTC_CNTL 的掉电解锁"**不成立**。
+2. **标定数据不是差异**：IDF 跑过之后 `phy_init` NVS 分区（flash `0xf000`，4 KB）**整块 0xFF（空）**
+   ⇒ IDF 也是当场标定。
+3. **`wifi_bt_common_module_enable()` 在 S31 上 = `modem_clock_module_enable(PERIPH_PHY_MODULE)`**，
+   deps 正是我们手写的那批时钟位。
+
+**一处对齐**：IDF 的 `LPCON+18` 在 start 期间是 **`0x7`**（bit0/1/2），之后回到 `0x1`；我们此前写
+`0b1111`（多开 bit3 `clk_lp_timer`）。已改为 `0b0111` 并上板——`POWER_ST` 仍为 0、自旋照旧，
+所以 bit3 不是原因，但对齐本身是对的。
