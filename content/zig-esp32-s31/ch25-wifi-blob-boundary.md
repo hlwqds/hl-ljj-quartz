@@ -1776,9 +1776,30 @@ wifi-init-probe: restore ROM mtvec=0x2f801703
 swap#6 in_task=false hooks=7      ← 任务拿到 CPU 后仍然没有下文
 ```
 
-也就是说"tick 被我们截获"这条假设**单独不足以解释**：把向量还回去之后任务仍然不让出。下一步要在
-**ROM 向量生效**的前提下再采一次样（需要另一套采样机制），确认任务此刻的 PC 是否仍是那个 ROM
-轮询辅助函数。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+也就是说"tick 被我们截获"这条假设**单独不足以解释**：把向量还回去之后任务仍然不让出。
+
+### 链式转发：init 段确实前进了
+
+下一步是把两者**合起来**——保留自己的 `mtvec` 采样，但把**别人的中断链式转发**给 ROM 的入口。
+`trapDispatch` 改成返回"是否转发"，入口加一条链式路径：恢复 `ra`/`t1..t5`/`a0..a7`/被中断的 `sp`，
+然后 `jr rom_mtvec`（`t0`/`t6` 当临时寄存器）。
+
+板侧结果很说明问题：**init 段出现了此前从未见过的调用**，
+
+```text
+chain-to-ROM mode, rom_mtvec=0x2f801703
+trace semphr_give a0=0x2f01e020 a1=0x00000000
+trace queue_recv a0=0x2f01d980 a1=0xffffffff
+trace recv_probe a0=0x00000000 a1=0x00000008
+swap#5 in_task=true hooks=124
+```
+
+但 `swap#6`（任务拿到 CPU）之后 **2 ms 采样器一次都没触发**——40 s 里本该上万次。也就是说
+**中断路径在那一刻彻底死了**，最可能的原因是 blob 在任务上下文里**自己装了 `mtvec`**（或屏蔽了中断）。
+这解释了为什么"任务不让出"在换了向量之后依然存在：不是没人给它 tick，而是我们的观测手段先失效了。
+
+下一步：在 swap 前后各读一次 `mtvec` 确认；若确实被改写，采样必须换成不依赖 `mtvec` 的手段
+（在 ROM 的 tick 处理路径上挂钩子，或用 SYSTIMER 独立源在 CLIC 层抢占）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
