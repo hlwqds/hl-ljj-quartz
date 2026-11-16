@@ -443,6 +443,13 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**`wifi_init_config_t` 已镜像（2026-11-16）**：`init_config.zig` 里 `extern struct` 逐字段同序，
+ilp32 下 comptime 断言钉死 **size 160、`osi_funcs`@0、`feature_caps`@128、`magic`@152**；内嵌
+`wpa_crypto_funcs_t` 也镜像（2×u32 + 11 个函数指针 = **52 字节**，`aes_wrap`@44/`aes_unwrap`@48
+用 C 的 `_Static_assert` 在真实头文件上验证过，不是猜的）。`magic` 是 **`0x1F2F3F4F`**
+（`esp_wifi.h:191`，9 位十六进制、末尾 F）——写成 `0x1F2F3F4` 是另一个数，blob 会**返回失败而不是
+崩**，这种错误最难联想，所以常量和注释里都抄了头文件原文行号。
+
 **表已填好 52 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
 create/delete/take/give、互斥（含递归）create/delete/lock/unlock、队列
 create/delete/send/recv/send_to_front/send_to_back/msg_waiting、自旋锁 create/delete，以及
