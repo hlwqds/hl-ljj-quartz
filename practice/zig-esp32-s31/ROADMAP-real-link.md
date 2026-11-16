@@ -396,7 +396,7 @@ comm -23 /tmp/all_undef.txt /tmp/all_def.txt | wc -l    # 208（含 24 个 libgc
 | ---- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=7 failed=0`；缺前置退出码 2 并打印修复命令                                    |
 | R4.2 | matrix W 行由生产日志自动更新（E/C 行保留人工状态）               | **已完成 2026-11-16**：`tools/s31-production/baseline/update_matrix.py` 只改 W1–W3 状态列（其余行是历史转述，机器改写会变假证据），剥掉 `rcv_nxt` 等易变值；`--check` 进 `check-all.sh`，gate 通过后自动刷新；W4（无 DHCP 降级）需另一个场景，保持人工                                 |
-| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 560 B、IROM 305 696 B（余量 415 200）、DROM 70 768 B（余量 650 128）；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end` |
+| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 576 B、IROM 305 696 B（余量 415 200）、DROM 70 796 B（余量 650 100）；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end` |
 
 ## 执行顺序
 
