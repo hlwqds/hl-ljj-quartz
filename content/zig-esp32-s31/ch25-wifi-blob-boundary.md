@@ -2420,3 +2420,19 @@ irq-sample #14336 .. mepc=0x2f009206 mac=0x00fff000 b13=1 b14=1
 
 所以正确表述是：**`wDevCtrl+49` 是一个单字节位图，第 `ifx` 位表示接口 `ifx` 的某个"就绪/使能"状态**；
 `ic_interface_enabled(0)=0` 只说明**该位当前为 0**，不能直接推出引擎状态（它可能被我们的桩污染，见下节）。
+
+### 修掉一个真实的链接 bug：101 个 ROM 数据符号被做成了空函数桩
+
+`components/wifi-blobs/link/zz_stubs.c` 原本把 `stub-symbols.txt` 里的**每个**符号都生成
+`void <sym>(void) {}`。但其中 **101 个是 ROM RAM 里的数据指针**（`rom_syms.ld` 以
+`PROVIDE(name = 0x2f0xxxxx)` 提供），例如 `g_chm`、`g_ic_ptr`、`g_lmac_cnt_ptr`、`wDevCtrl_ptr`、
+`pp_wdev_funcs`、`trc_ctl_ptr`、`xphyQueue`、`regdomain_table`……
+
+桩是 `.text` 里的**强定义**，会压过 `PROVIDE`（后者只对未定义符号生效）——于是 **blob 读这些"指针变量"时
+拿到的是"一个空函数的地址"**，而不是 ROM RAM 里的真指针。这等于让 blob 的整个 PP/WDEV/CHM 状态层指向垃圾。
+
+修法：`gen-blob-stubs.py` 解析 `rom_syms.ld`，把这 101 个数据符号排除（桩数 185 → 84）。
+
+上板结果：`esp_wifi_init_internal rc=0`、`register_chipv7_phy rc=0`、无 panic，但**自旋照旧**
+（`mac=0x00fff000`，`mepc` 仍是 `0x2f0091fe/0x2f009206`）。所以这是**必须修的正确性问题**，
+但不是当前卡点的原因——至少现在 blob 的状态层拿到的是真指针，后续观察才可信。
