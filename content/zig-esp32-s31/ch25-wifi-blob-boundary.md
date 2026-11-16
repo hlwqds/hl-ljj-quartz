@@ -142,7 +142,19 @@ PROBE after_phy_enable rc=1 mac_st=0x0000e000
 ```
 
 ⇒ 单独调 `esp_phy_enable` **既不清 MAC_ST、还会崩**（它必须在 IDF 的 init 序列上下文里调）。
-清位那一步在 `esp_wifi_init_internal` **内部**，需要别的手段二分。
+
+**二分判定（IDF `wifi_init.c` 插两处读数，测完已还原）**：
+
+```text
+PROBE2 before_power_domain_on  mac_st=0x0000e000
+PROBE2 after_power_domain_on   mac_st=0x0000e000    ← power_domain_on 不清
+PROBE2 before_init_internal    mac_st=0x0000e000
+PROBE2 after_init_internal     mac_st=0x00000000    ← 清位在这里
+```
+
+⇒ **清位发生在 blob 的 `esp_wifi_init_internal` 内部**；我们的调用返回 0 却没清，
+说明**内部走了不同分支**。而 `MAC+0xCAC` 的写者图谱里**没有任何一处写 0 到 bits 15:13**，
+所以那三位是被**间接**清掉的（例如 MAC 软复位/时钟门控脉冲）。
 
 ## 25.1 「全 Zig」到底卡在哪
 
