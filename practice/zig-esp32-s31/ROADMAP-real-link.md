@@ -443,6 +443,12 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**装表机制**：`g_osi_funcs_p` 不是我们定义的符号——`esp32s31.rom.pp.ld:340` 把它钉在
+**`0x2f07ff44`**（ROM 保留 RAM 的一个 4 字节槽位，地址在我们 SRAM 上界 `0x2F07AFC0` 之上）。
+blob 读的是那个槽位，所以填好表还不够，**必须把表地址写进槽位**；`osi.install()` 负责写入并
+返回原值供核对，非 riscv32 下是 no-op（主机用例已钉）。驱动还会校验 `_version=9` 与
+`_magic=0xDEADBEAF`，这两个值已在 `osi.empty` 里填好。
+
 **`wifi_osi_funcs_t` 的 Zig 镜像已生成（2026-11-16）**：字段表由 IDF 头经我们自己的
 `sdkconfig.h` 预处理后自动生成（esp32s31 下 **128 个字段**，`_version` 首、`_magic` 尾），
 ilp32 的 `@sizeOf == 512` 与首尾偏移用 comptime 断言钉死——交叉编译 blob 实验时会真的跑一遍
