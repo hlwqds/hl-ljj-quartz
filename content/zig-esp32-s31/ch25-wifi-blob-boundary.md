@@ -92,21 +92,35 @@ flowchart TD
 | ROM 的 PP worker（`ppTask` `0x2f800fc0`）     | 自己的栈 + 16 轮 `swapContext`               | 同上                       |
 | ROM 的定时回调（`g_timer_func` `0x4003012e`） | 装到 ROM 表 ext#9，被 trap 调用 **4096+ 次** | 同上                       |
 
-### 已排除的假设
+### 已排除的假设（23 条，全部有实测）
 
-| 假设                   | 否掉方式                                 |
-| ---------------------- | ---------------------------------------- |
-| tick handler 没跑      | 调用 4096+ 次，自旋不变                  |
-| PP 任务没建            | `pp_task_hdl` 非空                       |
-| MAC 在复位里           | `rst_wifimac`(bit9)=0                    |
-| 复位脉冲是机制         | 脉冲前后 `MAC_ST` 都是 `0xE000`          |
-| 时钟没给               | `CLK_CONF1=0x0038e7ff`、`ICG=0x64646400` |
-| `ctx[14]`/`b14` 是闸门 | 强制 b14=1（含 init 前）成功标志仍全 0   |
-| `ctx[15]` 是闸门       | 强制 ctx[15]=1 后 wrapper 仍未被调用     |
-| 段错位/别名            | blob `.o` 带重定位，地址由链接器解析     |
-| `cb_slot=0` 是分歧点   | 镜像内无写者，两边起点都是 0             |
-| 漏掉第二个任务         | `tasks recorded=1`                       |
-| 建任务失败可回退       | pdFAIL → init `rc=257`                   |
+| 假设                           | 否掉方式                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------- |
+| tick handler 没跑              | `g_timer_func` 装到 ext#9，调用 **4096+ 次**，自旋不变                                |
+| PP 任务没建                    | `pp_task_hdl` 非空                                                                    |
+| 合作式调度饿死任务             | 泵 8 轮（blob 任务）/ 16 轮（`ppTask`）全无变化                                       |
+| 软件定时器没人 fire            | 14 个回调全部 force-arm 并 fire（`fires=14`），无变化                                 |
+| MAC 在复位里                   | `rst_wifimac`(bit9)=0                                                                 |
+| 复位脉冲是机制                 | 脉冲前后 `MAC_ST` 都是 `0xE000`（**待重验**：依赖"寄存器写生效"这一当时未验证的前提） |
+| 时钟没给                       | `CLK_CONF1=0x0038e7ff`、ICG 与 IDF 一致                                               |
+| `ctx[14]`/`b14` 是闸门         | 强制 b14=1（含 init 之前）三个成功标志仍全 0                                          |
+| `ctx[15]` 是闸门               | 强制 ctx[15]=1 后 wrapper 仍未被调用                                                  |
+| 段错位/别名                    | blob `.o` 带 `R_RISCV_HI20 .LANCHOR0` 重定位，由我们的链接器解析                      |
+| `cb_slot=0` 是分歧点           | 镜像内无写者，两边起点都是 0                                                          |
+| 漏掉第二个任务                 | `tasks recorded=1`                                                                    |
+| 建任务失败可回退               | `_task_create` 返回 pdFAIL → init `rc=257`                                            |
+| ROM 表 entry 9 是 tick handler | **IDF 侧也是空**                                                                      |
+| 应用侧表 init 前有 9           | IDF 只注册了 `int_no=2/3`                                                             |
+| `wifi_init_config_t` 不同      | 逐字段实测**完全一致**（含 `magic=0x1F2F3F4F`）                                       |
+| `power_domain_on` 清位         | S31 上 `SOC_PM_MODEM_PD_BY_SW` 未定义 ⇒ 编译期空操作                                  |
+| clock_tree 开 MODEM_APB        | S31 上 `SOC_CLOCK_TREE_MANAGEMENT_SUPPORTED` 未定义 ⇒ 空操作                          |
+| SYSCON 逐域 ICG 没写           | 写 `0x64646400` 读回一致，`MAC_ST` 仍不清                                             |
+| LPCON 逐域 ICG 没写            | 写 `+0x20 = 0x66660000`（wifipwr=6）读回一致，仍不清                                  |
+| `set_bb_wdg`（IDF 第三步）没做 | 补上后无变化                                                                          |
+| `SOC_PLL_SOURCE_CG` 没开       | 补上 `modem_conf=0x3d` 后无变化                                                       |
+| NVS 校准数据缺失               | `_nvs_get_blob` 返回 `0x1102`（NOT_FOUND），两边同样空白                              |
+
+**当前唯一剩下的软件面候选**：通用 osi 钩子的**语义**（`_queue_recv` 的 `portMAX_DELAY` vs 我们的有界自旋）。
 
 ### ★ IDF 侧对照（决定性）
 
