@@ -3803,7 +3803,22 @@ IDFCNT qsend=1 qrecv=2 clken=1 rstmac=0
 | `_wifi_clock_enable`  | 1     | 2     | 我们多 1 次                            |
 | **`_wifi_reset_mac`** | **0** | **1** | **IDF 在 init 里根本不调它，我们调了** |
 
-⇒ **最有价值的差异是最后一行**：**IDF 的 init 期间从不调用 `_wifi_reset_mac`，我们调了一次**。
-（同一个 blob 的调用决策 ⇒ 说明我们的 init 把 blob 带到了不同分支，或 `_wifi_reset_mac` 被别处触发。）
+**⚠ 更正**：上一版把"IDF 的 **init 窗口**计数"与"我们**整个运行期**的计数"直接比，**口径不同**。
+加了 init 窗口快照后，同口径结果是：
 
-⇒ 下一步：定位**谁**在我们这边调了它（`note(22, …)` 已有打点），并看**去掉/延后**后 `MAC_ST` 是否在 init 后变 0。
+```text
+我们的 INITWIN: qsend=1 qrecv=0 rstmac=0 clken=0
+IDF 的 IDFCNT : qsend=1 qrecv=2 rstmac=0 clken=1
+```
+
+| 钩子                     | IDF（init 窗口） | 我们（init 窗口） | 判读                                               |
+| ------------------------ | ---------------- | ----------------- | -------------------------------------------------- |
+| `_queue_send`            | 1                | **1**             | ✅ 一致                                            |
+| `_wifi_reset_mac`        | 0                | **0**             | ✅ 一致（**此前的"差异"是窗口假象**）              |
+| `_queue_recv`            | 2                | **0**             | 差异（窗口边界/任务是否在窗口内跑）                |
+| **`_wifi_clock_enable`** | **1**            | **0**             | **真差异：IDF 在 init 里开了 WiFi 时钟，我们没开** |
+
+⇒ **目前唯一同口径下的行为差异**：**IDF 的 init 会调用 `_wifi_clock_enable` 一次，我们的 init 没有**。
+（我们的 `wifi_clk_en` 共 2 次，都在 init 之外。）
+
+⇒ 既然 blob 是同一份，"init 里不调它"说明**我们的 init 在更早处走了不同分支**，或那次调用被某个钩子返回值挡掉了。
