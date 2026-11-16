@@ -1215,7 +1215,20 @@ wifi-init-probe: calling esp_wifi_start (idle_calls=320)
 （之后没有任何输出，连 idle_calls=1000 都没有）
 ```
 
-也就是说它**一次都没进我们的钩子**——排除"把 `on_idle` 接得更好"这条路线。反汇编也确认
+也就是说它**一次都没进我们的钩子**——排除"把 `on_idle` 接得更好"这条路线。
+
+这条结论后来用更硬的判据复核过（因为 `idle_calls` 只统计**阻塞**路径，若 blob 用**非阻塞** take
+轮询应答，`idle_calls` 同样不涨）。做法是复用钩子预算：`note()` 在 `_semphr_take`/`_semphr_give`/
+`_mutex_lock`/`_queue_recv`/`_queue_send`/`_task_create` 六处都会递减 `impl.budget`，把它设成 1000
+再调 `esp_wifi_start`：
+
+```text
+wifi-init-probe: calling esp_wifi_start (idle_calls=320, hook budget=1000)
+（之后没有 "hook budget exhausted"，预算一次都没被碰）
+```
+
+六个被计数的钩子**一个都没被调用**，所以它不是"轮询我们的非阻塞 take"，而是在 blob 内部
+纯自旋。反汇编也确认
 `wifi_init_completed` 只读一个状态字（不等待），`esp_wifi_start` 先 `_wifi_zalloc`（表 index 93）
 再调 `ieee80211_ioctl`，所以卡点在 ioctl/状态机内部的忙等。
 
