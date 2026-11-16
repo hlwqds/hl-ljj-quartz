@@ -741,8 +741,13 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 初始 `sp` 必须 `alignBackward`（`alignForward` 会越过区间踩坏 arena 块头）；arena 只接受自然对齐请求。
 日志：`logs/ch25-wifi-blob-sched.log`。
 
-**仍未闭环的部分**：`on_idle` 与任务栈就位，但 EMAC 收发还没接上
-（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`），扫描/关联仍未发生。
+**调度器让 blob API 答话（2026-11-16）**：`on_idle` 改成"主/任务上下文互相让出"后，
+`reg_rxcb rc=0`、`get_config_channel rc=0`、`internal_tx rc=0x3007`（Wi-Fi 域错误：射频未启动）。
+顺带修掉 `_task_get_current_task` 返回单字节假对象导致 `mtval=0x102` 的 fault（假对象改成
+256 B 清零缓冲）。任务体**不能**在 `esp_wifi_start` 之前手动跑（会在回调派发处解引用未初始化上下文）。
+
+**当前的墙**：`esp_wifi_start`（blob 符号，`ieee80211_api.o`）忙等任务设标志，全程不经过我们的钩子，
+合作式切换无法介入。两条路线：定时器中断抢占，或找 post 型入口。日志：`logs/ch25-wifi-blob-api.log`。
 
 **下一步的接缝已经用符号表确认（2026-11-16）**：blob 自己导出收发的对外 API，
 所以不需要找内部函数，只要在 `on_idle` 里把 EMAC 与它们接起来：

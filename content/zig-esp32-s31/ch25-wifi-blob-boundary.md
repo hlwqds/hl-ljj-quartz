@@ -1170,8 +1170,54 @@ sched-test: task done, returning to main
 sched-test: PASS
 ```
 
-**仍未闭环**：`on_idle` 与任务栈都就位了，但还没把 EMAC 收发接上
-（`esp_wifi_internal_reg_rxcb` 的回调 + `esp_wifi_internal_tx`），所以扫描/关联仍未发生。
+#### 有了调度器，blob 的 API 就答话了
+
+同一份探针，把 `on_idle` 从"只计数"改成"主上下文与任务上下文互相让出"之后，之前会永久阻塞的
+API 立刻返回：
+
+```text
+wifi-init-probe: reg_rxcb rc=0
+wifi-init-probe: get_config_channel rc=0 primary=0 second=0
+wifi-init-probe: internal_tx rc=0x3007 (64 B)
+```
+
+`0x3007` 是 Wi-Fi 域的错误码（射频未启动），不是协议栈故障——它证明调用**到达了** blob。
+
+顺带修掉一个隐蔽的坑：`_task_get_current_task` 原来返回**一个字节**的假对象，而 blob 会
+`lw s0,12(a0)` 再解引用 `s0`，于是读到相邻 `.bss`（值 `0x102`）后 fault（`mtval=0x102`）。
+假对象改成 256 字节清零缓冲、handle 改成 64 字节，字段读到 0 就走 blob 自己的"空"分支。
+
+#### 任务体不能在 `esp_wifi_start` 之前手动跑
+
+把任务体提前跑起来会崩在 blob 内部的回调派发处：
+
+```asm
+40015b8e: lw a5,4(s0)     # s0+4 是回调函数指针
+40015b90: mv a0,s0        # 上下文当参数
+40015b92: jalr a5
+...
+4001783a: lw s0,12(a0)    # 被调方读 ctx+12 = 0x102 → 再解引用 → misaligned fault
+```
+
+也就是说任务体期待 **start 状态机**先把它的上下文建好。探针改成只**建立**任务上下文，让第一次
+阻塞的 API 调用把控制权交过去。
+
+#### 当前的墙：`esp_wifi_start` 自己忙等
+
+`esp_wifi_start` 是 blob 符号（在 `ieee80211_api.o` 里，不是 IDF 的 C 层）。调它之后板侧**再无任何
+日志**，也没有 panic——它在等任务设置某个标志，而且是**忙等**，一次都不经过我们的钩子，所以合作式
+让出无从介入。
+
+两条可选路线：
+
+1. **定时器中断里抢占**：把"切换上下文"放进中断，忙等期间也能把 CPU 交给任务；
+2. **找到 post 型入口**：让 start 走"投递消息 + 等待应答"（会经过 `_semphr_take`），
+   合作式切换就能介入。
+
+日志：`logs/ch25-wifi-blob-api.log`。
+
+**仍未闭环**：EMAC 收发（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`）与
+start 状态机；扫描/关联仍未发生。
 
 ## 事实来源
 
