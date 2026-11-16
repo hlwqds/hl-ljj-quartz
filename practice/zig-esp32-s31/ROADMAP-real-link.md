@@ -233,8 +233,15 @@ socket 层要发的段变成帧。
 证据：`logs/ch22-socket-loss{,-host}.log`。本机无 root，所以这是**lab 侧确定性丢弃**，
 不是网络丢包。
 
-余下：真实 RST 未测、两条连接的公平性未测；生产 `net-wire` 还没改用 socket 层
-（R2.2d 的收口）。
+**R2.2d 已完成（2026-11-16）**：生产 `net-wire` 的 TCP 改由 socket 层驱动——
+`components/net-sockets/src/api.zig` 统一入口、`firmware/build.zig` 给 wire 组接上 `net_sockets`；
+探针用 `Table.connect()` 建客户端 fd，`tcp.Conn` 管线上真相，SYN-ACK 学 `peer_iss` 后按偏移去重镜像，
+应用 64 B 经 `Socket.send` → `txPeek` → 帧发出、ACK 覆盖后 `drainTx`，仍以 RST 收尾。
+板级 `wire: checks passed=7 failed=0`（新增 socket established / send accepted / tx acked 三项），
+日志 `s31-firmware/logs/e2e-net-wire-boot.log`。首次失败是 host 监听器 accept 后立刻 close（带未读
+数据 → 内核回 RST，板侧 `socket tx acked ok=0`），prep 脚本改成读掉字节并停留 2 s。
+
+余下：真实 RST 未测、两条连接的公平性未测。
 
 #### 驱动必须自己维护的三个量（socket 层不校验它们，实测确认）
 
