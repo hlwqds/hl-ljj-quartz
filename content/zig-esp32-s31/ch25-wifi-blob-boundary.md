@@ -108,7 +108,32 @@ flowchart TD
 | 漏掉第二个任务         | `tasks recorded=1`                       |
 | 建任务失败可回退       | pdFAIL → init `rc=257`                   |
 
-**最可能的结论**：卡点不在软件可达面——要么需要真实 PHY/RF 完成，要么需要某个尚未识别的硬件事件。
+### ★ IDF 侧对照（决定性）
+
+把 IDF 的 station 例程插桩后在同一块板上跑：
+
+```text
+PROBE mac_st before_init =0x0000e000  rst=0x00000000 clk1=0x00000000 icg=0x00000000
+PROBE mac_st after_init  =0x00000000
+PROBE mac_st before_start=0x00000000
+PROBE mac_st after_start =0x00ff1000
+```
+
+| 阶段        | IDF                            | 我们                                   |
+| ----------- | ------------------------------ | -------------------------------------- |
+| init 前     | `0x0000E000`                   | `0x0000E000`（一致）                   |
+| **init 后** | **`0x00000000`**               | **仍是 `0x0000E000`** ← **唯一分歧**   |
+| start 后    | `0x00FF1000`（bits 15:13 = 0） | `0x00FFF000`（bits 15:13 = 1，永远忙） |
+
+两条硬结论：
+
+1. **根因精确定位**：IDF 的 `esp_wifi_init_internal` 把 `MAC_ST` 从 `0xE000` 清到 **0**，我们的没有。
+   start 里的 deinit 等待就是要等 `bits[15:13]` 清零——IDF 那边本来就是 0，我们这边是复位值且从未被清。
+2. **命令字 `0xff1000` 不需要"应答"**：IDF 的 start 结束后 `MAC_ST` 就是 `0x00FF1000`（写位在、忙位为 0）
+   并返回 OK。所以"写命令等硬件清忙位"是我们这边的现象，不是硬件语义。
+
+**下一步唯一目标**：找出 IDF 的 init 里把 `MAC_ST` 从 `0xE000` 清到 0 的那一步（候选：`esp_phy_enable`/
+`register_chipv7_phy`——IDF 在 init 里做 PHY 初始化，我们放在 `_phy_enable`）。
 
 ## 25.1 「全 Zig」到底卡在哪
 
