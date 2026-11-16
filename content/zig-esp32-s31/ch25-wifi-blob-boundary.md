@@ -1564,7 +1564,22 @@ wifi-init-probe: idle budget exhausted (20001), halting
 
 `hooks` 始终是 16（没有新的钩子调用）→ **任务侧也在等**：主上下文等 ack、任务等消息，两边互相
 让出、谁都不前进。所以"真等"不是答案——ack/消息的**生产者**本身缺失。已回退成有界让出，并在代码
-里写明这次实测结论，避免下次重复同一条路。于是把最可疑的缺口补上：
+里写明这次实测结论，避免下次重复同一条路。
+
+把 trace 扩到 `semphr_take`/`give` 之后，根因链闭合了：
+
+```text
+trace semphr_take a0=0x2f01dfe0 a1=0xffffffff   # API 等 ack（BLOCKING）
+trace queue_send  a0=0x2f01d940 a1=0x00000006   # 投递消息
+（重复三次）
+trace semphr_give a0=0x00000000 a1=0x00000000   # ← give 的句柄是 NULL
+```
+
+`_semphr_give(NULL)` 在我们的壳里直接 `return 0`（静默丢弃），所以那个 ack **永远不会被 give**：
+API 的 take 超时返回 → 栈上的 24 字节描述符被回收 → 任务派发到过期内容 → 非法指令。
+
+所以真正的根因不是"等待策略"，而是 **blob 用一个空句柄去 give ack**。下一步是找出这个 null 的来源
+（`_semphr_create` 的返回值没被保存？还是某个本该由 init 填的全局？）。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
