@@ -1717,8 +1717,29 @@ irq ena=0x1 alarm=0x0:0x446cc clic=0x1fc00100 mie=0x0 mstatus=0x2009 int_st=0x1
 ```
 
 `int_st=0x1` —— **外设已经把中断拉起来了** ✓，但 CPU 仍不取。`mtvec` 是直接模式（低 2 位=0，
-见 `firmware/src/start.zig:170`），所以不是向量模式的问题；剩下的嫌疑集中在 CLIC 一侧的
-优先级/阈值与 `ATTR` 编码（对照 `soc/esp32s31/include/soc/clic_reg.h` 逐位核对）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+见 `firmware/src/start.zig:170`），所以不是向量模式的问题。
+
+**根因是缺中断矩阵路由**：`ETS_*_INTR_SOURCE` 是**源号**，不是 CPU 输入号；源必须先映射到某个
+CPU 输入。S31 上是 `INTERRUPT_CORE0_TIMERGRP0_T0_INTR_MAP_REG = 0x2058_5000 + 0x64`
+（低 6 位 = 输入号）。补上之后采样立刻工作：
+
+```text
+irq-sample #0 input=25 mepc=0x400490ca
+...（8 次，PC 完全一致）
+```
+
+反汇编 `0x400490ca` 附近很说明问题：
+
+```asm
+400490be  sw   a1, 100(s7)     # 0x10801064 = CLIC ctrl word for input 25
+400490c2  lui  a0, 0x2000
+400490c6  csrs mie, a0         # mie bit 25
+400490ca  auipc ra, 0x1 ; jalr → 0x40049fb2
+```
+
+也就是说 **blob 自己就在配置 TIMG0_T0**（CLIC 输入 25 + `mie` bit25）——它把这颗定时器当自己的 tick
+中断用。另外确认：T0 是**电平**中断，ISR 必须清 `int_clr`（`timg0+0x78` bit0）并重设 alarm，
+否则 `mret` 后立刻重入（第一版没清，看到的是中断风暴）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
