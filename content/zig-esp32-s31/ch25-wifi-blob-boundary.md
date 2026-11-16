@@ -1629,7 +1629,32 @@ alloc(0x18) -> 0x2f01dfb8 ; queue_send(6) ; semphr_take(ack, BLOCKING)
 ```
 
 **整份日志里 panic 出现 0 次**，`esp_wifi_start` 也带着活着的任务进入了它的 IPC 握手。
-抓取窗口停在那次阻塞 take 里——这是下一件要看的事（任务是否应答）。于是把最可疑的缺口补上：
+抓取窗口停在那次阻塞 take 里——这是下一件要看的事（任务是否应答）。
+
+改序之后，seam 探针那几次调用**完整跑通了**（同一份 45 s 日志）：
+
+```text
+trace queue_recv a0=0x2f01d940 a1=0xffffffff   # 任务取消息
+trace semphr_take a0=0x2f01dfe0 a1=0xffffffff
+trace semphr_give a0=0x2f01dfe0 a1=0x00000000  # ← ack 用**有效句柄** give 了
+```
+
+描述符 → 队列 → 任务处理 → ack 这条链**是通的**（句柄 `0x2f01dfe0` 非空，与之前的 `give(NULL)`
+形成对照）。
+
+现在停在下一处：`esp_wifi_start` 自己那次 take——
+
+```text
+calling esp_wifi_start (idle_calls=197)
+trace alloc  a0=0x18 a1=0x2f01dfb8
+trace queue_send a0=0x2f01d940 a1=0x00000006
+trace semphr_take a0=0x2f01dfe0 a1=0xffffffff
+（此后 45 s 无输出；trace 只用了 52/200 行，不是被截断）
+```
+
+消息已经入队（`queue_send` 在 take 之前），但任务在 start 的等待期间**没有再 recv**。下一步是把
+`idleHook` 在 start 期间的实际调用情况记下来（`in_task`/`task_ctx_ready`/`on_idle` 是否被调用），
+这次计数要放在**任务就绪之后**。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
