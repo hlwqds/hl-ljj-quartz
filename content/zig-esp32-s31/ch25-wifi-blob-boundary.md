@@ -1239,12 +1239,16 @@ wifi-init-probe: trace zalloc a0=0x00000018
 wifi-init-probe: trace mutex_lock a0=0x2f01c90c
 wifi-init-probe: trace mutex_lock a0=0x2f01c90c
 wifi-init-probe: trace mutex_lock a0=0x2f01c90c
+wifi-init-probe: trace event_post a0=0x0000002b a1=0x00000010
 （之后没有任何钩子调用，也没有返回）
 ```
 
-所以准确的说法是：**start 先 `zalloc(24 B)` 并三次取 API 互斥锁，然后不再调用任何钩子、
-也从未把消息投进 wifi 队列**——它在自己的状态机里等一个只有任务能推进的状态，而任务此刻正阻塞
-在收消息上（没有消息可收）。这也顺带解释了之前的 0x102 fault：那不是"任务体不能在 start 之前跑"，
+（`event_post` 那一行要先把 `_event_post` 从具名桩换成实现才看得到——桩不走打点。事件 id 43、
+载荷 16 字节，是 Wi-Fi 的 start 事件。）
+
+所以准确的说法是：**start 取完 API 互斥锁、发出 start 事件之后就不再调用任何钩子，也从未把
+消息投进 wifi 队列**——它在自己的状态机里等一个只有任务能推进的状态，而任务此刻正阻塞在收消息上
+（没有消息可收）。这也顺带解释了之前的 0x102 fault：那不是"任务体不能在 start 之前跑"，
 而是任务身份分叉的副作用；身份统一后，任务先跑一轮能干净地阻塞并让回主上下文。
 
 反汇编也确认
