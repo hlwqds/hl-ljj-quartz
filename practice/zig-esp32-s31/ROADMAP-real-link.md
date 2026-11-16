@@ -683,3 +683,34 @@ done
 R1.1 → R1.3 → R1.2 → R1.4 → R2.1 → R2.2 → R2.3 → R2.4 → R3 → R4（R4.1–R4.3 已于 2026-11-16 完成）。
 每个 R 项完成时：板侧日志进 `practice/zig-esp32-s31/logs/`，生产侧同步 `logs/`，
 更新对应章节、README、BRINGUP/ matrix。
+
+**真实 blob init 闭环（2026-11-16）**：`esp_wifi_init_internal` 返回 **0**。三个修复，每个都由故障点
+的反汇编定住：
+
+1. `_wifi_create_queue` 是**独立钩子**（表 index 94，不是 `_queue_create` 的别名）。
+   `pp_create_task` 用 `(len=200, item_size=8)` 调它，桩返回 0 → `257`；接上队列实现后
+   `wifi_init_in_caller_task rc=0`。
+2. **返回对象的第一个字必须是内部队列指针**。`pp_create_task` 紧接着做
+   `lw a5,0(a0)` → 存全局 → 之后 `_queue_send(该字, …)`；我们旧布局首字段是 `item_size`（标量 8），
+   于是下一次 `_queue_send` 拿标量当指针（fault：`lw a3,8(s0)`，s0=4，mtval=0xc）。
+   改成包装体 `{ inner: *Queue }` 后故障消失。
+3. `_wifi_thread_semphr_get` 桩返回 null → init 判成 `257`；实现成"一个全局信号量"后清零。
+
+另外补了**桩填充守卫**：`osi_stubs.fill` 只填仍为 null 的字段，主机用例断言"已实现集合 ∩ 桩集合 = ∅"。
+此前每次新实现的钩子都会被同名桩静默覆盖（改了代码但 `hits` 还在涨），一个假设白白烧掉一次板级运行。
+
+板侧原始输出（`logs/ch25-wifi-blob-init.log`）：
+
+```text
+wifi-init-probe: arena=389792 B
+wifi-init-probe: table=0x2f07aae0 cfg magic=0x1f2f3f4f crypto size=52
+wifi-blob: pp rom version: %s
+wifi-blob: net80211 rom version: %s
+wifi-init-probe: esp_wifi_init_internal rc=0
+wifi-init-probe: INIT OK
+```
+
+**仍未闭环的部分**：init 里创建的任务（PP task 等）在协作式单线程壳里**从未被调度**，
+所以扫描/连接/收包都还没发生；`_semphr_take`/`_queue_recv` 目前"空即失败"而不是阻塞。
+下一步是给这层壳加一个可运行的任务表（保存 entry/arg/stack，主循环轮转调用），
+或者把 blob 的收发路径改成"主循环轮询 + 队列非空才回调"。

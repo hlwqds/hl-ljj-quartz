@@ -1003,6 +1003,13 @@ test success
 27 个来自其它 S31 归档的符号与 39 个纯胶水符号，
 `HostApi` 扩到 126 项（S31 有效）。
 
+> [!success] 已在 `s31-firmware` 侧完成（2026-11-16）
+>
+> 本工程的 `linked_real_blob = false` 结论不变（它刻意不链接 blob）。真实链接与 init
+> 在固件仓的 `components/wifi-blobs` 里推进：105 个 blob 对象全部链进，irom 586 KB、
+> drom 163 KB、`.iram_blobs` 62 KB，`elf2image` 仍两段，且 `esp_wifi_init_internal`
+> 已返回 **0**（详见 25.12.5）。
+
 **判据**：
 
 1. `nm zig-out/bin/app.elf | grep ' U g_osi_funcs_p'` → 无输出（已解析）；
@@ -1020,6 +1027,45 @@ test success
 
 **判据**：`esp_wifi_init_internal` 返回 `0`；`read: counters post=` 出现真实
 事件计数；`g_wifi_osi_funcs_md5` 的检查通过（否则会打印 md5 不匹配的错误码）。
+
+**现状（2026-11-16）**：第一条判据已达成——`esp_wifi_init_internal rc=0`，板侧打印
+`wifi-init-probe: INIT OK`。事件计数与 md5 判据要等任务调度起来才谈得上（见 25.12.5）。
+
+### 25.12.5 真实 blob init 的板级实测（2026-11-16）
+
+这一节记录的是**固件仓 `s31-firmware/components/wifi-blobs`** 的实测，不是本工程的模拟 blob。
+`rc` 从 `257` 一路推到 `0`，每一步都由故障点的反汇编定住，没有一步靠猜：
+
+| rc / 故障                                | 定位过程                                                                              | 修法                                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `257`                                    | `_calloc_internal` 桩返回 null                                                        | 补齐 9 个分配器族钩子                                                       |
+| `258`                                    | `wifi_menuconfig_init` 的 `.L718/.L720` 校验 `magic` 与 `wpa_crypto_funcs.size`       | `size=52`、`version=1`（crypto 结构全零时 size=0）                          |
+| `257`                                    | `pp_create_task` 的 `.L641`：`li a0,200 / li a1,8 / lw a5,376(a5)` = 表 index 94      | `_wifi_create_queue` 是**独立钩子**，接到队列实现（不是 `_queue_create`）   |
+| fault `mtval=0xc`（`lw a3,8(s0)`，s0=4） | 同函数 `lw a5,0(a0)` 把返回对象的**第一个字**当队列句柄存全局，之后传给 `_queue_send` | `_wifi_create_queue` 返回包装体 `{ inner: *Queue }`，首字必须是内部队列指针 |
+| `257`                                    | `hits` 里只剩 `_wifi_thread_semphr_get`                                               | 实现成一个全局信号量                                                        |
+| **`0`**                                  | `esp_wifi_init_internal` 直接返回                                                     | ——                                                                          |
+
+```text
+wifi-init-probe: arena=389792 B
+wifi-init-probe: table=0x2f07aae0 cfg magic=0x1f2f3f4f crypto size=52
+wifi-blob: pp rom version: %s
+wifi-blob: net80211 rom version: %s
+wifi-init-probe: esp_wifi_init_internal rc=0
+wifi-init-probe: INIT OK
+```
+
+两个工程纪律，代价都是"一次板级运行"换来的：
+
+1. **init 只能调一次**。重复初始化在第二次进入时解引用无效指针（`exception code=5`）。
+   分阶段探针（`pm_funcs_init` / `wifi_menuconfig_init` / `ic_create_wifi_task` …）会改状态，
+   只能放在**失败之后**做诊断。
+2. **桩不能覆盖已实现的钩子**。`osi_stubs.fill` 改成只填仍为 null 的字段，并加主机用例断言
+   "已实现集合 ∩ 桩集合 = ∅"。否则新写的钩子会被同名桩静默吃掉——表现为"代码改了但
+   `hits` 还在涨"，一个假设白白烧掉一次上板。
+
+**仍未闭环**：init 创建的任务在协作式单线程壳里从未被调度（`_semphr_take`/`_queue_recv`
+目前"空即失败"而不是阻塞），所以扫描、关联、收包都还没发生。下一步是给这层壳加可运行的任务表
+（保存 entry/arg/stack，主循环轮转），或把收发路径改成"主循环轮询 + 队列非空才回调"。
 
 ### 25.12.3 Wi-Fi 连接
 
