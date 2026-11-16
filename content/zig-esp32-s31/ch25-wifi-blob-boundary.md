@@ -1690,7 +1690,16 @@ swap#6 in_task=false hooks=7      # start 的 take 让出，切到任务
 这解释了为什么主上下文的 `take` 永远等不到 ack——不是 ack 没被给，而是任务根本没回到能 give 的位置。
 
 于是"中断路径"从"以后再说"变成**当前必需的下一步**：只有定时器中断能在任务不让出的情况下抢回
-CPU，用采样 PC 定位它卡在哪。于是把最可疑的缺口补上：
+CPU，用采样 PC 定位它卡在哪。
+
+中断采样的 trap 侧已经做好：**中断分支只采样 `mepc`（前 8 次直接打印）然后 `mret` 返回**——asm 里
+原本就保留了完整的恢复路径，异常仍然停机；另外加了 `hw.enableInterrupts()`（`csrsi mstatus, 8`），
+探针在切到任务前打开全局中断。
+
+板侧结果：**没有任何 `irq-sample` 行**。也就是说 `mstatus.MIE=1` 还不够——**没有任何中断源被武装**
+（定时器没启动、CLIC 输入没使能）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+（S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
+`mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
