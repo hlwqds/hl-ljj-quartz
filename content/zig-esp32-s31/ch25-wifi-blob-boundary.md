@@ -1025,11 +1025,33 @@ test success
 **做什么**：按 IDF 顺序初始化（PHY 上电 → NVS → `esp_event` 循环 →
 `esp_timer` → PM 锁 → `esp_wifi_init_internal`，见 `wifi_init.c` 的调用链）。
 
-**判据**：`esp_wifi_init_internal` 返回 `0`；`read: counters post=` 出现真实
-事件计数；`g_wifi_osi_funcs_md5` 的检查通过（否则会打印 md5 不匹配的错误码）。
+**判据**：`esp_wifi_init_internal` 返回 `0`；`read: counters post=` 出现真实事件计数；
+ROM 自己的注册路径校验通过（`_version == 9`、`_magic == 0xDEADBEAF`，
+`wifi_osi_funcs_register` 返回 0 且槽位由它写入）。
 
-**现状（2026-11-16）**：第一条判据已达成——`esp_wifi_init_internal rc=0`，板侧打印
-`wifi-init-probe: INIT OK`。事件计数与 md5 判据要等任务调度起来才谈得上（见 25.12.5）。
+> [!warning] 不要用 `esp_wifi_internal_osi_funcs_md5_check` 当判据
+>
+> 那个 md5 是**对整张表的字节**求的，包含每个函数指针的**具体地址**。手写的表必然和 IDF 编译出的
+> `g_wifi_osi_funcs` 地址不同，所以**结构完全正确也会报不匹配**——它只适用于"用 IDF 自己编译的
+> 表"。手写表的正确性判据是：ROM 的注册校验通过 + `esp_wifi_init_internal` 返回 0
+> （init 内部会逐字段使用这些指针，走完就证明布局与调用约定都对）。
+
+**现状（2026-11-16）**：前两条已达成——`esp_wifi_init_internal rc=0`、槽位由 ROM 自己注册
+（`wifi_osi_funcs_register rc=0`）。事件计数要等任务拿到真实帧才谈得上（见 25.12.5）。
+
+### 25.12.3 Wi-Fi 连接
+
+**做什么**：依赖 ch17+ch18 联调（链路层与 TCP/IP 可用）。
+
+**判据**：板侧事件队列里出现 `sta_connected`，且 `sink` 打印出真实 BSSID
+（`Event.payload` 的前 6 字节）。在这之前，任何「连上了」的说法都是假的。
+
+### 25.12.4 中断上下文的上行
+
+**做什么**：给 `post()` 加中断屏蔽，让 blob 可以从 ISR 里投递。
+
+**判据**：在 `mstatus.MIE = 1`、一个已知频率的定时器中断里反复 `post()`，
+事件不丢、顺序不乱、`drop_count` 只在队列真满时增长。
 
 ### 25.12.5 真实 blob init 的板级实测（2026-11-16）
 
@@ -1106,22 +1128,18 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 注意 `task blocked -> yielded to idle hook` 出现在 **init 期间**：init 自己就会阻塞在信号量上，
 合作式让出对 init 路径同样生效（`rc` 仍是 0，说明语义没被改坏）。
 
+#### 队列句柄的两种形态（同一条队列，两个句柄）
+
+`pp_create_task` 把**两个**值都存了下来：包装体（`-228(s3)`）和它的首字（全局 `0x2f07ff0c`）。
+所以收/发钩子必须两种都认，否则真实消息一开始流动就会静默错读——包装体被当成 `Queue` 时，
+`item_size` 会读到**指针值**，`cap`/`count` 读到相邻的 `.bss`，不 fault 但会写坏内存。
+
+判别是无歧义的：裸 `Queue` 的首字是 `item_size`（小标量），包装体的首字指向 arena 内部。
+实现里 `unwrapQueue()` 就按这条规则判，并对内部队列做一次自洽检查（`item_size`/`cap` 非 0）。
+主机用例同时驱动裸队列、包装体与越界句柄（后者计数而不是解引用），共 20 个用例。
+
 **仍未闭环**：让出点还是空的（`on_idle` 只计数），所以任务等不到帧。下一步是把 `on_idle`
 接到 EMAC 主循环（收包 → 投递到 blob 的接收入口），这也是 ch26 扫描/关联的前置。
-
-### 25.12.3 Wi-Fi 连接
-
-**做什么**：依赖 ch17+ch18 联调（链路层与 TCP/IP 可用）。
-
-**判据**：板侧事件队列里出现 `sta_connected`，且 `sink` 打印出真实 BSSID
-（`Event.payload` 的前 6 字节）。在这之前，任何「连上了」的说法都是假的。
-
-### 25.12.4 中断上下文的上行
-
-**做什么**：给 `post()` 加中断屏蔽，让 blob 可以从 ISR 里投递。
-
-**判据**：在 `mstatus.MIE = 1`、一个已知频率的定时器中断里反复 `post()`，
-事件不丢、顺序不乱、`drop_count` 只在队列真满时增长。
 
 ## 事实来源
 
