@@ -455,9 +455,23 @@ wifi-init-probe: osi stub _calloc_internal hits=1
 ```
 
 补上分配器族（9 个：`_malloc_internal`/`_zalloc_internal`/`_calloc_internal`/`_realloc_internal`/
-`_wifi_malloc/_wifi_calloc/_wifi_zalloc/_wifi_realloc`）后 rc → **258**（ESP_ERR_INVALID_ARG），
-失败点前移到链接桩 `net80211_printf`/`pp_printf`。**这就是"清单变实测"的价值**：每次只暴露下一个
-真正缺的东西，而不是一次性猜 76 个。
+`_wifi_malloc/_wifi_calloc/_wifi_zalloc/_wifi_realloc`）后 rc → **258**（ESP_ERR_INVALID_ARG）。
+再把 C 变参打印钩子做成 shim（`printf_shim.c` 提供 `net80211_printf`/`pp_printf`/`mesh_printf`/
+`s31_log_write`，只转格式串给 Zig 打印），终于能看到驱动自己说的话：
+
+```text
+wifi-blob: pp rom version: %s
+wifi-blob: net80211 rom version: %s
+wifi-init-probe: esp_wifi_init_internal rc=258
+wifi-init-probe: no stub was called
+```
+
+**结论**：blob 跑到打印 ROM 版本，然后以 `INVALID_ARG` 失败，**没有要任何一个我们的钩子**；
+把 `WIFI_INIT_CONFIG_DEFAULT()` 的默认值全填上（10/32 静态/动态 RX、tx_buf_type=1、32 动态 TX、
+rx_mgmt 0/5、nvs on、beacon 752、mgmt_sbuf 32、espnow 7，取自生成的 sdkconfig.h）rc 仍是 258。
+所以失败发生在 blob 内部、在我们的适配层之前——与"跳过了 IDF C 层的 bring-up
+（`coex_init`、`esp_wifi_power_domain_on`、`esp_phy_init`）"一致。**下一步是补那几步 C 层初始化，
+而不是继续加钩子。**
 
 两个机制细节：探针与常规构建用 comptime `probe.enabled` 分流（常规镜像 167 520 B、两段不受影响）；
 **探针模式必须保持 gc-sections 打开**——第一次构建时它还是关的，整个 blob 闭包被链进来，
