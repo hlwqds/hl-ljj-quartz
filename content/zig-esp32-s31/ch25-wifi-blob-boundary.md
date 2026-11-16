@@ -1284,6 +1284,22 @@ panic: mepc=0x40017846 mtval=0x102 (a0=0x2f01d0f8)
 也就是说这个故障来自 blob 自己的消息处理路径，指向缺失的 **PHY/coex bring-up**（start 状态机负责
 建那个上下文），不是调度器。
 
+#### PHY bring-up 的第一次尝试：调用不返回
+
+按 IDF 的顺序（PHY 先于 wifi 任务）在任务跑起来之前调用库自己的入口：
+
+```zig
+register_chipv7_phy(&phy_init_data.params, &cal_data /*1894 B 清零*/, 0 /*PHY_RF_CAL_PARTIAL*/)
+```
+
+`params` 是从 `$IDF/components/esp_phy/esp32s31/phy_init_data.c` 导出的真实 128 字节表
+（用 sdkconfig 的 `CONFIG_ESP_PHY_MAX_TX_POWER=20` 展开 `LIMIT(...)` 宏）。板侧结果是一个**新的
+失败模式**：调用**既不返回也不 fault**，日志停在 `internal_tx` 之后，既没有 `rc=` 行也没有 panic。
+
+这说明它依赖更早的步骤——调制解调器电源域（`esp_wifi_power_domain_on` 等价物）与 PHY enable，
+以及目前仍是**零值桩**的 24 个 `est_PHY_*` 标定表。换句话说 PHY 这条线不是"再调一个函数"，
+而是要先补电源域/标定，再回来调它。
+
 **仍未闭环**：EMAC 收发（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`）与
 start 状态机；扫描/关联仍未发生。
 
