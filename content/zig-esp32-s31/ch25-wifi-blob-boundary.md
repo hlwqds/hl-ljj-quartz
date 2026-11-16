@@ -3657,3 +3657,22 @@ if (!s_is_phy_calibrated) esp_phy_load_cal_and_init();
 
 ⇒ **我们的 `_phy_enable` 从来没有打开 `MODEM_ADC_COMMON_FE` / `MODEM_PRIVATE_FE` / `I2C_ANA_MST`**
 （只写了 CLK_CONF1 的 fe/wifibb 位与 ICG 图）。这是 `_phy_enable` 里唯一还没对齐的部分。
+
+### `_phy_enable` 的时钟依赖核对：**已全部覆盖**
+
+| 依赖                  | IDF 落点                                                               | 我们                             |
+| --------------------- | ---------------------------------------------------------------------- | -------------------------------- |
+| `MODEM_ADC_COMMON_FE` | CLK_CONF1 `fe_apb`(15) + `fe_80m`(13)                                  | ✅                               |
+| `MODEM_PRIVATE_FE`    | CLK_CONF1 `fe_160m`(14) + `fe_dac`(21) + `fe_pwdet`(19) + `fe_adc`(20) | ✅                               |
+| `SOC_PLL_SOURCE_CG`   | `HP_SYS_CLKRST.modem_conf = 0x3d`                                      | ✅                               |
+| `I2C_ANA_MST`         | `MODEM_LPCON.clk_conf.clk_i2c_mst_en`（+0x18 **bit2**）                | ✅（我们写 0x4→0x7 含 bit0/1/2） |
+
+⇒ **`_phy_enable` 的时钟依赖已与 IDF 对齐**，不是缺失的那一步。
+
+### 软件面已对齐清单
+
+config、ICG（SYSCON+LPCON）、CLK_CONF1/依赖位、`phy_wifi_enable_set`、`set_bb_wdg`、
+`register_chipv7_phy`（FULL）、中断注册、任务、定时器 —— 全部对齐，而 **`esp_wifi_init_internal` 依旧不清 `MAC_ST`**。
+
+⇒ 剩余空间只剩两种：① blob 内部某个我们喂的**数据**（NVS 的 108 字节键在两边都是 NOT_FOUND，已排除）；
+② **硬件面**（PHY/RF 的真实就绪状态）。这与路线图 R3.2「需要真实 AP / 真 RF」一致。
