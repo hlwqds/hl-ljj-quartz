@@ -1158,6 +1158,12 @@ esp_wifi_internal_reg_rxcb(0, &rxCb)   // 注册收帧回调
 | 切换函数是普通函数          | 进了任务、打印一行、再无下文（保存的帧基址与 `ret` 弹出位置差 N 字节） | 改成 `callconv(.naked)`；Zig 不允许直接调 naked 函数，故 `@export` 成 `s31_swap_context` 再经 `@extern` 间接调用 |
 | 初始 `sp` 用 `alignForward` | 静默踩坏相邻 arena 块头（越过区间最多 15 字节）                        | 栈向下增长，必须 `alignBackward`                                                                                 |
 | arena 只接受自然对齐请求    | 16 字节对齐的 16 KiB 申请直接失败                                      | 申请 8 字节对齐，栈顶在 `initContext` 里自己对齐                                                                 |
+| 帧用 `usize` 写             | 64 位主机上 13 个字写成 96 字节、越过 64 字节帧（rv32 上碰巧正确）     | 帧显式用 **32 位字**；`@export` 与 asm 按目标门控，`initContext` 进主机用例                                      |
+
+最后一行是"把 `sched.zig` 拉回覆盖率门禁"的收益：原本想整文件排除（理由是"rv32 汇编主机跑不了"），
+但 `initContext` 是纯 Zig——主机用例断言帧在区间内、16 字节对齐、`s0..s11` 为 0、`ra` 非 0，
+顺手把上面那个 96 字节越界抓了出来。只有 asm 按目标门控（无条件 `@export` 会强制在主机上
+codegen RV32 汇编，主机测试直接 SIGSEGV 且无输出）。
 
 板侧自检（`logs/ch25-wifi-blob-sched.log`）：
 
