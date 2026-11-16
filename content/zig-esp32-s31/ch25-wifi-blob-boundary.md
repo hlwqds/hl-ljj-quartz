@@ -1861,6 +1861,27 @@ irq-sample #2304 input=25 mepc=0x2f009206
 **`_phy_enable` 指向 `stub8`（空函数）**。也就是说 blob 通过 osi 表请求"打开 PHY"时，我们什么都没做
 ——PHY 的时钟/电源自然不会起来，`MODEM_BASE+0x4CAC` 的握手位也就永远不会自清。
 
-修复路径：把 `_phy_enable` 换成真实实现（`register_chipv7_phy(...)` 已有可调用的签名，配合 IDF
-`esp_phy_enable` 的 `MODEM_LPCON` 时钟门序列），重跑探针，观察 [15:13] 是否自清、
-`esp_wifi_start` 是否返回。**这比继续追调度器/中断更值得先做。**
+**静态证据（不需要上板）**：blob 通过 ROM RAM 的 `g_osi_funcs_p`（`0x2F07FF44`）取 osi 表，再按
+固定偏移取函数指针。在 blob 的 `.o` 上用 `objdump -dr` 找出所有"先 `lw reg, %lo(g_osi_funcs_p)`
+再 `lw fn, OFF(reg)`"的模式，把 `OFF` 映射回 `osi.zig` 的字段名：
+
+| idx                    | 钩子                                                                                  | 被引用次数                 |
+| ---------------------- | ------------------------------------------------------------------------------------- | -------------------------- |
+| 2 / 3 / 4              | `_set_intr` / `_clear_intr` / `_set_isr`                                              | 28 / 17 / 29               |
+| 53                     | **`_phy_enable`**                                                                     | 4                          |
+| 56 / 57 / 58 / 59 / 60 | **`_timer_arm` / `_timer_disarm` / `_timer_done` / `_timer_setfn` / `_timer_arm_us`** | 164 / 336 / 537 / 289 / 88 |
+| 62                     | **`_wifi_clock_enable`**                                                              | 19                         |
+
+（映射自检：idx 44 = `_free` 264 次、idx 93 = `_wifi_zalloc` 231 次，与直觉一致。）
+
+也就是说这些空桩不是边缘 API，而是 blob 的**主路径**——`_timer_*` 那一族被引用上千次（ESP 的
+ets_timer 语义），`_phy_enable` 也在其中。"PHY 没上电 → 握手位永不自清"因此从推断变成了
+**有静态证据支撑的因果链**。
+
+修复路径两条，从便宜的试起：
+
+1. **去掉 `PHY_RF_CAL_NONE`**（改走 `PHY_RF_CAL_FULL`）——当初跳过标定是因为中断关着、怕标定等待；
+   现在中断已经开着，理由不成立，而 blob 很可能正是**靠标定完成**才清那三位；
+2. **把 `_phy_enable` 真实化**：PHY 时钟位在 `MODEM_SYSCON`（`0x20109C00`）的 `clk_conf1`，
+   ROM 侧的等价物是 `phy_open_fe_bb_clk`（`0x2f80131c`）；`_timer_*` 五件套则必须应用侧自己实现
+   （S31 的 ROM 没有 `ets_timer_*`），挑一条空闲定时器（T0 已被 blob 的 tick 和采样器占用）。
