@@ -2260,3 +2260,30 @@ block/unblock：
 镜像里 9 处访问的结论一致（唯一清位那处清的也是 17..19）。
 
 "等 [15:13] 变 0"等的是**纯硬件状态**，静态层面已无可查的软件路径。
+
+### 极性判据到手：`is_lmac_idle()=1` 而 bits 13..15 也是 1 ⇒ **1 = 空闲**
+
+ROM 导出 `is_lmac_idle = 0x2f800da4`（`esp32s31.rom.pp.ld:58`）。在 start 之前同时读它与 `0x20104CAC`：
+
+```text
+wifi-init-probe: is_lmac_idle=1 mac=0x0000e000
+wifi-init-probe: after ic_mac_init: is_lmac_idle=1 mac=0x0000e000
+```
+
+ROM 自己的"LMAC 是否空闲"返回 **1（空闲）**，寄存器里 bits 13..15 也正好是 **1**。两条独立来源一致：
+**这三位是"空闲"标志，不是"忙"标志。**
+
+于是自旋要**反过来读**：
+
+```asm
+while ((REG[0x20104CAC] & 0xE000) != 0) { }   # 等 [15:13] 变成 0
+```
+
+等的是"**不再是空闲**"——blob 在 **启动 MAC**（等引擎变活跃），不是等它停下。`g_mac_deinit_*` 只是
+blob 自己的变量名，不能当语义证据（这条判据正好推翻了之前"deinit 等静止"的读法）。
+
+同时试了 ROM 的 `ic_mac_init()`（`0x2f800d9c`）：调用前后 `is_lmac_idle` 仍为 1、`mac` 仍 `0x0000e000`，
+自旋照旧——"叫一次 ROM 的 MAC init"不足以让引擎真正跑起来。
+
+**方向因此明确**：要让 `[15:13]` 变 0（LMAC 变活跃），需要真正的 MAC 启动序列（`ic_mac_init` +
+使能 TX/RX + DMA 环建立），而不是任何"停止/复位"动作。
