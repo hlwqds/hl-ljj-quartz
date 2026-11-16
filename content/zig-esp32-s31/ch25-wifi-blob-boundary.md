@@ -2471,3 +2471,32 @@ wifi-init-probe: wDevCtrl=0x2f01085c pp_wdev_funcs=0x2f01d3c8
    `chm_change_channel` 去 deinit"这条因果**不成立**。
 2. `wDevCtrl = 0x2f01085c`、`pp_wdev_funcs = 0x2f01d3c8` 都是 **DRAM 真指针** ✓——正面验证了
    "解除 101 个数据符号桩化"的修复生效。
+
+### ★ 修桩后流程真的前进了：`_phy_enable(2)` 就在自旋之前
+
+修桩后的 trace 在任务上下文里给出完整序列：
+
+```text
+trace wifi_clk_en a0=0x0038e7ff
+trace phy_enable  a0=0x00000002      ← 以前从未出现
+trace coex_enable a0=0x00000000
+trace wifi_reset_mac
+trace mutex_lock
+trace event_post  a0=0x0000002b a1=0x00000010   ← event 43 / bits 0x10
+trace timer_disarm
+[进入自旋]
+```
+
+**候选 2 因此复活**：早先"`_phy_enable` 在自旋前从未被调用"是在**修桩之前**观测的；修桩后 blob 走得更远，
+确实调了它。
+
+于是按 IDF 的真实顺序改造：探针 init 阶段**不再**注册 PHY，改由 `_phy_enable(modem)` 首次调用时做
+（新增 `Hooks.on_phy_enable` 注入点，探针持有 `phy_init_data`/`cal_data`）：
+
+```text
+register_chipv7_phy SKIPPED at init (交给 _phy_enable)
+_phy_enable(modem=0) -> register_chipv7_phy rc=0
+irq-sample #19456 .. mepc=0x2f009206 mac=0x00fff000
+```
+
+注册在钩子里成功（rc=0），**自旋照旧** → "PHY 注册时机"不是卡点原因，候选 2 在**正确顺序**下再次排除。
