@@ -1333,9 +1333,20 @@ wifi-init-probe: phy_get_rf_cal_version returned
 wifi-init-probe: calling phy_rf_init        ← 仍然挂起
 ```
 
-所以**顶层调制解调器时钟门不够**。剩下的候选在 PHY 自己的寄存器文件里（I2C master 完成标志 /
-标定完成），也就是说需要把 I2C 模拟主控与 RF 块也配上时钟——`DR_REG_I2C_ANA_MST_BASE`
-（`0x2010F800`）那一组。
+再把 `MODEM_LPCON_CLK_CONF_REG`（`0x2010F018`）的 bit0..3（WIFIPWR / COEX / I2C_MST / LP_TIMER）
+一起打开，结果更说明问题：
+
+```text
+wifi-init-probe: MODEM_LPCON_CLK_CONF 0x4 -> 0xf
+wifi-init-probe: phy_get_xtal_freq returned
+wifi-init-probe: phy_get_rf_cal_version returned
+wifi-init-probe: calling phy_rf_init        ← 仍然挂起
+```
+
+写之前读到 **`0x4`** —— 也就是说 I2C 模拟主控的时钟**本来就是开的**。所以剩下的不是"缺时钟位"，
+而是 `phy_rf_init` 内部的 PHY 握手（RC 标定 / RF 寄存器编程），它需要 RF/BB 块真正上电并稳定
+（函数内部的 `phy_open_fe_bb_clk`、`phy_i2c_*` 时序），或者等一个只能从 PHY 自己的寄存器窗口读到的
+完成标志。下一步是把 `phy_rf_init` 的 23 个被调函数按同样方式逐个二分。
 
 > 顺带纠正两处我自己的说法：S31 **有**调制解调器寄存器头（在 `soc/esp32s31/include/modem/`，
 > 不是 `register/soc/`）：`MODEM_BASE=0x20100000`、`MODEM_PWR_BASE=0x2010D000`、
