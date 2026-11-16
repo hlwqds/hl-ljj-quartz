@@ -1761,7 +1761,24 @@ dump 该 ROM 段并反汇编，是一个"读某外设寄存器 +28 的 [23:16] �
 ```
 
 即 `(*(u32*)(((idx + 0x2038A) << 12) + 28) >> 16) & 0xFF`。任务在反复调用它——**在轮询某个外设的
-状态字段**。下一步就是找它的调用者（谁在循环里调它）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+状态字段**。下一步就是找它的调用者（谁在循环里调它）。
+
+顺着"谁在等 tick"这条线又做了一个实验：**把 `mtvec` 还给 ROM**。理由是我们覆盖了 ROM/bootloader
+装的中断向量，而 blob 自己在 init 里就把 TIMG0_T0 配成 tick——我们的 handler 只采样不处理，
+ROM 的 tick ISR 就永远不跑。
+
+实现：`start.zig` 在覆盖前保存旧 `mtvec`（实测 **`0x2f801703`**，ROM 地址），探针在切到任务前
+写回它并打开中断。板侧结果：
+
+```text
+wifi-init-probe: restore ROM mtvec=0x2f801703
+...
+swap#6 in_task=false hooks=7      ← 任务拿到 CPU 后仍然没有下文
+```
+
+也就是说"tick 被我们截获"这条假设**单独不足以解释**：把向量还回去之后任务仍然不让出。下一步要在
+**ROM 向量生效**的前提下再采一次样（需要另一套采样机制），确认任务此刻的 PC 是否仍是那个 ROM
+轮询辅助函数。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
