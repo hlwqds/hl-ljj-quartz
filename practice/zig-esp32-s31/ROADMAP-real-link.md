@@ -443,6 +443,13 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**返回值约定照 IDF 的参考实现对齐（2026-11-16）**：`components/esp_wifi/esp32s31/esp_adapter.c`
+就是逐字段的参考——信号量/互斥/队列/任务是 **FreeRTOS 风格（成功=1、超时=0）**，而 `_event_post`
+是 **esp_event 风格（成功=0、失败=-1）**，两套相反。`OSI_FUNCS_TIME_BLOCKING`（0xffffffff）在 IDF
+里表示无限等；我们是单线程 + 关中断，**阻塞即死锁**，所以有意偏离：返回 0 并累加
+`blocking_refused` 计数器，让偏离可见而不是挂住。没有事件循环时 `eventPost()` 返回 -1 并计数，
+使依赖事件的 init 明确失败。
+
 **osi 原语第一块已实现（2026-11-16）**：`components/wifi-blobs/src/osi_impl.zig` 给了分配器
 （首次适配 + 切分 + 前后合并，缓冲区由调用方给）、信号量（计数器；单线程 + 关中断下"阻塞 take"
 退化为立即失败，等价 timeout，避免死锁）、互斥（本执行模型下是空操作，如实记录）、队列
