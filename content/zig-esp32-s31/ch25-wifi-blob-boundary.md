@@ -1969,5 +1969,20 @@ irq-sample #5120 mepc=0x2f009204 mac=0x00fff000 b13=1 b14=1
 步骤自然永远不前进。下一步就是把这五个钩子实现出来（挑一条空闲硬件定时器 + 一个 CLIC 输入，
 到期回调 `setfn` 存的 `fn(arg)`；`_timer_arm` 单位 ms、`_timer_arm_us` 单位 µs）。
 
+**实现之后上板，这条候选也被排除了。** 五个钩子实现成协作式软件定时器（16 槽，`serviceTimers()`
+在每个让出点推进）。但第一次跑出的"fires=0"**不可判读**——那时对定时器没有任何观测：`hook_ids`
+只有 16 项、`note_id_max` 还是 14、探针的 `traceNote` 只放行 id 0/1/4/5/13/14，新加的 id 根本打不出来。
+补齐观测（`hook_ids` 20 项、`note_id_max=19`、放行 16..19、`host_tests` 的 `implemented.len` 71→77）
+后重跑才拿到数据：
+
+```text
+trace timer_setfn a0=0x2f01452c a1=0x400334ee     # blob 确实注册了回调，共 14 次
+trace timer_arm   : 0 次
+trace timer_fire  : 0 次
+```
+
+结论：**blob 在自旋前注册了 14 个回调，但一次都没 arm**——"定时器被桩 → 调度不推进"不是这个自旋的
+原因（我们的实现本身是被调用的，`setfn` 14 次）。
+
 下一步的判别器就是这一行心跳：在 `esp_wifi_start` 之前把模拟域拉起来后，`mac` 的 bits 12..19
 变成 0 → 自旋会消失；仍为 `0x00fff000` → 换下一组位再试。
