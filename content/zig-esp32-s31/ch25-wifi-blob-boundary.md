@@ -1208,6 +1208,17 @@ wifi-init-probe: internal_tx rc=0x3007 (64 B)
 日志**，也没有 panic——它在等任务设置某个标志，而且是**忙等**，一次都不经过我们的钩子，所以合作式
 让出无从介入。
 
+**证据（2026-11-16）**：在 idle 钩子里每 1000 次让出打一行、并在调用前打一行，板侧结果：
+
+```text
+wifi-init-probe: calling esp_wifi_start (idle_calls=320)
+（之后没有任何输出，连 idle_calls=1000 都没有）
+```
+
+也就是说它**一次都没进我们的钩子**——排除"把 `on_idle` 接得更好"这条路线。反汇编也确认
+`wifi_init_completed` 只读一个状态字（不等待），`esp_wifi_start` 先 `_wifi_zalloc`（表 index 93）
+再调 `ieee80211_ioctl`，所以卡点在 ioctl/状态机内部的忙等。
+
 两条可选路线：
 
 1. **定时器中断里抢占**：把"切换上下文"放进中断，忙等期间也能把 CPU 交给任务；
