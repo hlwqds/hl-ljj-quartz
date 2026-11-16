@@ -746,6 +746,16 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 顺带修掉 `_task_get_current_task` 返回单字节假对象导致 `mtval=0x102` 的 fault（假对象改成
 256 B 清零缓冲）。任务体**不能**在 `esp_wifi_start` 之前手动跑（会在回调派发处解引用未初始化上下文）。
 
+**PHY 这条线的现状（2026-11-16）**：`register_chipv7_phy`（libphy.a，`esp_private/phy.h:45`）
+用 IDF 的真实 128 字节参数表 + 零值 1894 B 标定缓冲调用，**挂起且不 fault**。两次细分测量排除了
+两个常见猜测：它开头访问的 `0x20109c18`/`0x20100800` **读得通**（不是未上电域导致的总线挂起）；
+它的 5 个前序函数（`phy_get_romfunc_addr`/`phy_force_txrx_off`/`phy_freq_module_resetn`/
+`phy_dis_hw_set_freq`/`phy_i2c_master_reset`）单独调用**全部返回**。所以挂在主体——经 ROM 函数表的
+标定路径，最可能在等 PHY 应答（本固件 `MIE=0`）。下一步二选一：**开中断并让 trap 对中断返回**，
+或补**电源域/时钟**（`esp_wifi_bt_power_domain_on`，`esp_phy/src/phy_init.c:453`；
+S31 缺 `rtc_cntl_reg.h`/`syscon_reg.h`，地址要从 TRM 或 blob 反推）。
+参数表可再生成：`python3 scripts/gen-phy-init-data.py`（S31 上界 0x54/84）。
+
 **当前的墙（已用逐行追踪修正过一次）**：`esp_wifi_start`（blob 符号，`ieee80211_api.o`）
 **确实**会调我们的钩子——`zalloc(24 B)` + 三次 `mutex_lock`，之后不再调用任何钩子、也从未把消息
 投进 wifi 队列：它在自己的状态机里等一个只有任务能推进的状态，而任务正阻塞在收消息上。
