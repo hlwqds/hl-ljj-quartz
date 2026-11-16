@@ -1873,8 +1873,8 @@ osi 表的 **`_phy_enable` 指向 `stub8`（空函数）**。但要注意——�
 （映射自检：idx 44 = `_free` 264 次、idx 93 = `_wifi_zalloc` 231 次，与直觉一致。）
 
 也就是说这些空桩不是边缘 API，而是 blob 的**主路径**——`_timer_*` 那一族被引用上千次（ESP 的
-ets_timer 语义），`_phy_enable` 也在其中。"PHY 没上电 → 握手位永不自清"因此从推断变成了
-**有静态证据支撑的因果链**。
+ets*timer 语义），`_phy_enable` 也在其中。但**静态引用只证明"它们会被调用"，不证明因果**：
+其中 `_phy_enable` 一项已被上板否证（自旋前根本没被调用），`\_timer*\*` 也在实现后排除。
 
 修复路径两条，从便宜的试起：
 
@@ -1905,6 +1905,24 @@ irq-sample #256 .. #1792 mepc=0x2f009206
 ```
 
 也就是说任务在调用 `_phy_enable` **之前**就已经进自旋了——这个钩子仍然必须补，但不是当前卡点的解药。
+
+### 自旋函数正名：这是 **MAC deinit**，不是"等 PHY 上电"
+
+ROM 符号表（`esp32s31.rom.pp.ld:417-419` / 我们自己的 `rom_syms.ld:216-218`）给出了这三个全局的名字：
+
+| 地址         | 符号                 |
+| ------------ | -------------------- |
+| `0x2f07fd30` | `g_mac_deinit_count` |
+| `0x2f07fd2d` | `g_mac_deinit_rxing` |
+| `0x2f07fd2c` | `g_mac_deinit_txing` |
+
+对上前面的反汇编就一目了然了：`0x2f009190` 先把 `g_mac_deinit_count++`，再把 `0x20104CAC` 的
+**bit14 写进 `g_mac_deinit_rxing`、bit13 写进 `g_mac_deinit_txing`**，然后调用 `0x2f00254e` 发起
+停止，最后**等 TX/RX 的"仍在活动"位（[15:13]）自清**。
+
+所以这段不是"等 PHY 上电"，而是 blob 在 `esp_wifi_start` 期间**走了一次 MAC 的 deinit/复位流程**，
+在等 TX/RX 真正静止。剩下的问题是：为什么 TX/RX 停不下来（谁还在活动），以及 `0x2f00254e` 具体写了
+什么。
 
 ### 自旋函数的完整结构
 
@@ -1986,3 +2004,13 @@ trace timer_fire  : 0 次
 
 下一步的判别器就是这一行心跳：在 `esp_wifi_start` 之前把模拟域拉起来后，`mac` 的 bits 12..19
 变成 0 → 自旋会消失；仍为 `0x00fff000` → 换下一组位再试。
+
+### 下一步的两条具体线索（都有符号支撑）
+
+1. **`wifi_rf_phy_enable`（`0x2f800cf4`）/ `wifi_rf_phy_disable`（`0x2f800cf0`）**
+   （`esp32s31.rom.net80211.ld:65-66`）：IDF 的 `esp_phy_enable()` 正是走这一对。我们此前的
+   "手工 bring-up" 只调了 `register_chipv7_phy` + 时钟/FORCE_ON，**从没调过它**。在 start 之前
+   （或 `_phy_enable` 钩子里）主动调一次 `wifi_rf_phy_enable`，看 MAC deinit 的 [15:13] 是否自清。
+2. **给 `0x2f00254e` 命名**：`/tmp/blobobjs/*.o` 自带符号表；把 `.iram_blobs` 段内偏移
+   `0x2f0091fe − 0x2f0000b0 = 0x914E` 附近那段指令序列拿去字节匹配，命中的 `.o` 用 `nm` 就能同时
+   拿到函数名与邻居符号——"deinit 等的是谁"当场就有答案。
