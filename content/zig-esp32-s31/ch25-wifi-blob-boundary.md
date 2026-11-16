@@ -2821,3 +2821,22 @@ CFG: task_core=0 beacon_max=752 mgmt_sbuf=32 feature_caps=0x1a1 sta_pm=1 espnow=
 **当前状态**：宿主侧能对齐/能实现的都已到位（时钟、ICG、config 逐字段、`coex_init`、中断原语），自旋依旧。
 剩下的方向是 `_phy_enable`/`_wifi_clock_enable` 的**语义深度**（IDF 还会 `phy_wifi_enable_set(1)`、
 `modem_clock_module_icg_map_init_all()` 等），或某个尚未被观察到调用的钩子。
+
+### 把 `CLK_CONF1`/`FORCE_ON` 推迟到 start 阶段（照 IDF 的相位）：**行不通**
+
+IDF 的 `after-esp_wifi_init` 里 `CLK_CONF1 = 0`（Wi-Fi 时钟要到 start 才开），而我们一直在 init 就写
+`0x38e7ff`。于是试了"init 不写、交给 `_wifi_clock_enable`"：
+
+```text
+wifi-init-probe: CLK_CONF1 SKIPPED at init (交给 _wifi_clock_enable)
+wifi-init-probe: SYSCON_FORCE_ON SKIPPED at init
+（日志直接停住：连 calling esp_wifi_start 都没到，无 panic）
+```
+
+**结论**：`FORCE_ON` 必须**早于** PHY 的 FE/BB 时钟写序列，否则那条序列直接 stall（与"清 force_on 会让
+`phy_open_fe_bb_clk` 卡死"是同一件事）。"相位对齐 IDF"在我们的裸机 bring-up 上不成立——IDF 能等，是因为
+它有别的上电路径。
+
+**还没试的真实差异**：IDF 的 `esp_phy_enable_wrapper` 是 `esp_phy_enable(PHY_MODEM_WIFI); phy_wifi_enable_set(1); ...`，
+而 **`phy_wifi_enable_set` 定义在 `libphy.a`**（`esp_phy_init.h:288` 只有声明）。若 libphy 按这个标志门控，
+我们的 `_phy_enable` 就少了一步。
