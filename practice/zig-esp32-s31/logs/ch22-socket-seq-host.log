@@ -1,0 +1,8 @@
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 37510)
+sent=4096
+read=64
+rst sent
+connected ('10.42.0.240', 40000) local=('10.42.0.1', 37516)
+sent=4096 elapsed_s=0.001
+received=65536 expected=65536 mismatches=0 rx_elapsed_s=0.107 rx_rate_Bps=611884 total_elapsed_s=0.110
+closed

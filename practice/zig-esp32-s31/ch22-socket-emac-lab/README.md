@@ -168,6 +168,44 @@ received=65536 expected=65536 mismatches=0 rx_elapsed_s=2.110 rx_rate_Bps=31067 
 是这次丢弃的代价而不是数据面变慢；主机**仍旧逐字节全对**，说明重传载荷来自 `tx_buf`
 而不是可再生图案。**快重传路径仍未被验证**。这是 lab 侧模拟的丢包，**不是**网络丢包。
 
+## 顺序服务两个客户端：fd 回收与复用（已实测）
+
+`-Dserves=2` 让 lab 在一条连接收尾后**复位驱动状态并重新 listen**，而不是停机。
+第一条连接用 RST 收尾（`tools/rst_client.py`），第二条用完整 64 KiB（`tools/verify_client.py`）：
+
+```bash
+zig build -Dserves=2 -Dtarget=riscv32-freestanding-eabihf \
+  -Dcpu=generic_rv32+m+a+c+f+zicsr+zifencei -Doptimize=ReleaseSmall
+```
+
+板侧（`../logs/ch22-socket-seq.log`）：
+
+```text
+tcp: accepted fd=1
+ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0
+ch22: connection done n=1 reason=rst fd=1 port=37510 iss=0x20262222
+ch22: listen again for client 2 (iss=0x30262222)
+tcp: accepted fd=1                     ← 同一个 fd，槽位被复用
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=52198 throughput_Bps=1255527
+ch22: connection done n=2 reason=fin fd=1 port=37516 iss=0x30262222
+```
+
+主机侧（`../logs/ch22-socket-seq-host.log`）：第一条 `read=64` 后 `rst sent`，第二条
+`received=65536 mismatches=0`。
+
+**关键点：fd 复用只发生在 RST 收尾之后。** 走 FIN 路径时子 socket 停在 TIME_WAIT，
+`Table.alloc` 会跳过它，第二个客户端拿到的是 **fd=2**（实测过：`accepted fd=1` → `accepted fd=2`）。
+想看到复用必须等 2MSL，或用 RST 立刻把槽位释放——这也是为什么本节的场景是"RST 然后 FIN"。
+
+两个踩出来的坑（都写进了代码注释）：
+
+- **游离 RST 会把 listen 打成 closed**：连接结束后上一条连接的 RST 还可能重发，如果
+  `cfd == null` 时也把它喂给 `conn`，`listen` 状态会被直接打成 `closed`，之后再也接不了
+  新客户端（症状：第二个客户端 `No route to host`，因为板子已经不再应答 ARP）。现在
+  `cfd == null` 时只让握手 ACK 通过，RST/FIN/数据一律只计数不处理。
+- **逐条打印会拖死轮询**：游离段可能上百条，每条打两行会把串口和 200 µs 的 RX 轮询挤掉，
+  连 ARP 都来不及回。改成计数器（`stray_segments`），收尾时汇总。
+
 ## 熵源冒烟：LP TRNG（TLS 的前置）
 
 R2.3 要真实熵，所以先确认 TRNG 出数。地址与序列**照抄本机 IDF**

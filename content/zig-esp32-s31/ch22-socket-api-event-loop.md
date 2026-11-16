@@ -1500,11 +1500,16 @@ closed
       （`sent=4096` / `read=64` / `rst sent`，`read=64` 证明 RST 打断的是一条在传数据的连接）。
       实现上把 RST/FIN/SYN 改成**无条件镜像**：去重条件 `rs.seq == mirrored` 对控制段不成立，
       靠 `RST|ACK` 落进 `dup` 分支只是运气。
-- [ ] RST 后的 fd 回收/复用：本轮只证明 socket 进 `closed`（槽位按 `isOpen` 视为释放），
-      没有再连一次去实证同一 fd 被复用
-- [ ] 真实公平性（两条连接）：**本 lab 结构上做不到**——`main.zig` 只有一份 `tcp.Conn` 与
-      一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务；要做需改成"每连接一份 Conn"
-      的驱动（RX 按 src_port 路由、每连接自己的 Bases/ISS）
+- [x] RST 后的 fd 回收/复用（2026-11-16）：`-Dserves=2` 顺序服务两个客户端。
+      第一条用 RST 收尾，子 socket 立即 `closed`；第二条 accept 拿到**同一个 fd=1**。
+      第二条收满 65536 字节且主机 `mismatches=0`。
+      日志：`logs/ch22-socket-seq.log`、`logs/ch22-socket-seq-host.log`。
+      注意：走 FIN 路径时子 socket 停在 TIME_WAIT，`alloc` 会跳过它，第二个客户端拿到 fd=2
+      （同样实测过）。复用只在 RST 立刻释放槽位之后出现。
+- [ ] 并发公平性（两条连接同时灌数据）：**本 lab 结构上做不到**——`main.zig` 只有一份
+      `tcp.Conn` 与一个已 accept 的 `cfd`，第二个客户端进 backlog 无人服务。顺序服务已验
+      （上一条），并发需要"每连接一份 Conn"的驱动（RX 按 src_port 路由、每连接自己的
+      Bases/ISS），是独立切片
 - [x] 丢包重传（lab 模拟）：`-Ddrop-tx=5` → `retransmit`（RTO）→ 主机 `mismatches=0`；
       **不是**网络丢包（本机无 root，iptables/netem 用不了）
 - [ ] 时钟源接入（TIMG0/mtime）与"是否引入 tick 中断"的决策

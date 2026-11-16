@@ -93,6 +93,41 @@ var peer_rst = false;
 var first_send_us: u64 = 0;
 var last_state: tcp.State = .closed;
 var arp_refresh_us: u64 = 0;
+/// 已经完整服务过的客户端数（`-Dserves=N` 时 >1）。
+var served: usize = 0;
+/// 上一个连接用过的 fd：下一次 accept 拿到的 fd 若与它相同，就是槽位复用。
+var last_fd: ?u8 = null;
+var last_remote_port: u16 = 0;
+var last_iss: u32 = iss;
+/// 不属于任何已 accept 连接的段（上一条连接的残留 RST 等）：只计数，不逐条打印。
+var stray_segments: u32 = 0;
+
+/// 一条连接结束后的状态复位：socket 子 fd 由 socket 层自己置 closed，
+/// 驱动这边把 Conn/Bases/阶段标志全部回到初值，然后重新 `listen` 等下一位客户端。
+fn resetConnection() void {
+    if (cfd) |fd| last_fd = fd;
+    last_remote_port = host_port;
+    last_iss = conn.iss;
+    cfd = null;
+    conn = .{};
+    bases = .{ .local_iss = 0, .peer_iss = 0 };
+    peer_iss_known = false;
+    mirrored = 0;
+    drained = 0;
+    queued = 0;
+    rx_got = 0;
+    rx_mismatch = 0;
+    rx_again = 0;
+    rx_phase_done = false;
+    last_window_advertised = 0;
+    tx_data_seen = 0;
+    app_done = false;
+    fin_sent = false;
+    peer_rst = false;
+    first_send_us = 0;
+    last_state = .closed;
+    host_port = 0;
+}
 
 const Stats = struct {
     sends: u32 = 0,
@@ -107,6 +142,29 @@ const Stats = struct {
     peek_cyc: u64 = 0,
 };
 var stats: Stats = .{};
+
+/// 一条连接收尾后的去向：还有配额就复位并重新 listen（fd 会被 socket 层释放，
+/// 下一次 accept 若拿到同一个编号就是复用），否则停机。
+/// 返回 true 表示"继续主循环"。
+fn nextOrHalt(reason: []const u8) bool {
+    if (cfd == null) {
+        // 没有 accept 过任何东西：这不是一条"服务完成的连接"，别消耗配额。
+        stray_segments += 1;
+        return true;
+    }
+    served += 1;
+    log.line("ch22: connection done n={d} reason={s} fd={?d} port={d} iss=0x{x:0>8}", .{
+        served, reason, cfd, host_port, conn.iss,
+    });
+    if (served >= build_options.serves) return false;
+    resetConnection();
+    conn.listen(iss +% @as(u32, @intCast(served)) *% 0x1000_0000);
+    // 新连接的基址必须跟着新 ISS 走：`bases.local_iss` 是"数据流第一个字节"的序号（ISS+1）。
+    bases = .{ .local_iss = conn.iss +% 1, .peer_iss = 0 };
+    log.line("ch22: listen again for client {d} (iss=0x{x:0>8})", .{ served + 1, conn.iss });
+    sendArpRequest();
+    return true;
+}
 
 fn cycNow() u32 {
     return asm volatile ("csrr %[ret], mcycle"
@@ -331,7 +389,18 @@ fn handleTcp(l4: []const u8, now_us: u64) void {
     const seg = tcp.parse(l4) catch return;
     if (seg.hdr.dst_port != listen_port) return;
 
-    if (seg.hdr.flags.syn and !seg.hdr.flags.ack) {
+    const is_syn = seg.hdr.flags.syn and !seg.hdr.flags.ack;
+    if (!is_syn and host_port != 0 and seg.hdr.src_port != host_port) {
+        // 上一条连接的残留段（例如强拆后的 RST 重发）：不属于当前连接，丢掉。
+        return;
+    }
+    if (!is_syn and cfd == null) {
+        if (seg.hdr.flags.rst or seg.hdr.flags.fin or seg.payload.len > 0) {
+            stray_segments += 1;
+            return;
+        }
+    }
+    if (is_syn) {
         host_port = seg.hdr.src_port;
         // 对端 ISS + 1 = 对端数据流第一个字节（SYN 不占这个偏移）
         bases.peer_iss = seg.hdr.seq +% 1;
@@ -575,7 +644,7 @@ pub export fn main() noreturn {
                 if (cfd) |fd| tbl.socks[fd].state.name() else "none",
                 if (cfd) |fd| tbl.socks[fd].rx_len else 0,
             });
-            hw.halt();
+            if (nextOrHalt("rst")) continue else hw.halt();
         }
 
         if (fin_sent and (conn.state == .time_wait or conn.state == .closed)) {
@@ -587,7 +656,7 @@ pub export fn main() noreturn {
                 cycToUs(stats.act_cyc),    cycToUs(stats.peek_cyc), cycToUs(stats.poll_cyc), stats.poll_idle,
                 cycToUs(stats.handle_cyc),
             });
-            hw.halt();
+            if (nextOrHalt("fin")) continue else hw.halt();
         }
 
         if (hw.elapsedUs(start_us) > 90_000_000) {

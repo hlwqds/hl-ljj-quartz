@@ -1,0 +1,60 @@
+ch22-socket-emac-lab | form B (socket layer on a real EMAC link)
+yt8531: rgmii 0x00f1->0x00dd
+link: t=2600ms bmsr=0x796d ssr=0xbc40
+ch22: listen :40000 (fd=0) iss=0x20262222 plan bytes=65536
+tcp: state=LISTEN
+arp: host mac learned
+tcp: SYN from :37510 seq=0xb1678bc7
+tcp: state=SYN_RCVD
+tcp: accepted fd=1
+tcp: state=ESTABLISHED
+ch22: rx window update free=256 rx_got=256
+ch22: rx window update free=256 rx_got=512
+ch22: rx window update free=256 rx_got=768
+ch22: rx window update free=256 rx_got=1024
+ch22: rx window update free=256 rx_got=1280
+ch22: rx window update free=256 rx_got=1536
+ch22: rx window update free=256 rx_got=1792
+ch22: rx window update free=256 rx_got=2048
+ch22: rx window update free=256 rx_got=2304
+ch22: rx window update free=256 rx_got=2560
+ch22: rx window update free=256 rx_got=2816
+ch22: rx window update free=256 rx_got=3072
+ch22: rx window update free=256 rx_got=3328
+ch22: rx window update free=256 rx_got=3584
+ch22: rx window update free=256 rx_got=3840
+ch22: rx window update free=256 rx_got=4096
+ch22: peer RST seq=0xb1679bc8 state_before=ESTABLISHED
+tcp: state=CLOSED
+ch22: peer RST -> closed mirrored=4096 drained=1024 sock_state=closed rx_len=0
+ch22: connection done n=1 reason=rst fd=1 port=37510 iss=0x20262222
+ch22: listen again for client 2 (iss=0x30262222)
+tcp: state=LISTEN
+tcp: SYN from :37516 seq=0x0e176637
+tcp: state=SYN_RCVD
+tcp: accepted fd=1
+tcp: state=ESTABLISHED
+ch22: rx window update free=256 rx_got=256
+ch22: rx window update free=256 rx_got=512
+ch22: rx window update free=256 rx_got=768
+ch22: rx window update free=256 rx_got=1024
+ch22: rx window update free=256 rx_got=1280
+ch22: rx window update free=256 rx_got=1536
+ch22: rx window update free=256 rx_got=1792
+ch22: rx window update free=256 rx_got=2048
+ch22: rx window update free=256 rx_got=2304
+ch22: rx window update free=256 rx_got=2560
+ch22: rx window update free=256 rx_got=2816
+ch22: rx window update free=256 rx_got=3072
+ch22: rx window update free=256 rx_got=3328
+ch22: rx window update free=256 rx_got=3584
+ch22: rx window update free=256 rx_got=3840
+ch22: rx window update free=256 rx_got=4096
+ch22: socket complete bytes=65536 queued=65536 elapsed_us=52198 throughput_Bps=1255527
+ch22: socket recv bytes=4096/4096 mismatches=0 again=19 rx_free_after=256
+ch22: FIN sent
+tcp: state=CLOSING
+tcp: state=TIME_WAIT
+ch22: halt state=TIME_WAIT mirrored=4096 drained=65536 skip_dup=0
+ch22: cost sends=139 loops=33227 asm_us=9677 tx_us=744 act_us=20526 peek_us=8467 poll_us=6699113 poll_idle=33115 handle_us=9787
+ch22: connection done n=2 reason=fin fd=1 port=37516 iss=0x30262222
