@@ -734,8 +734,15 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 
 日志：`logs/ch25-wifi-blob-task.log`。
 
-**仍未闭环的部分**：让出点还是空的（`on_idle` 只计数），任务等不到帧，所以扫描/关联/收包
-都还没发生。下一步是把 `on_idle` 接到 EMAC 主循环（收包 → 投递到 blob 接收入口）。
+**两根栈的上下文切换（2026-11-16，`sched-test: PASS`）**：直接调 blob 的对外 API
+（`esp_wifi_internal_reg_rxcb`）会阻塞等任务应答，而任务体永不返回——同一根栈上无法共存。
+新增 `src/sched.zig`：保存/恢复 `(sp, ra, s0..s11)`，主上下文调 API、任务体在自己栈上跑。
+三个坑：切换函数必须 **naked**（普通函数前导会让帧基址与 `ret` 差 N 字节，表现为"打印一行就卡死"）；
+初始 `sp` 必须 `alignBackward`（`alignForward` 会越过区间踩坏 arena 块头）；arena 只接受自然对齐请求。
+日志：`logs/ch25-wifi-blob-sched.log`。
+
+**仍未闭环的部分**：`on_idle` 与任务栈就位，但 EMAC 收发还没接上
+（`esp_wifi_internal_reg_rxcb` 回调 + `esp_wifi_internal_tx`），扫描/关联仍未发生。
 
 **下一步的接缝已经用符号表确认（2026-11-16）**：blob 自己导出收发的对外 API，
 所以不需要找内部函数，只要在 `on_idle` 里把 EMAC 与它们接起来：

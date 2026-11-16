@@ -1138,8 +1138,40 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 实现里 `unwrapQueue()` 就按这条规则判，并对内部队列做一次自洽检查（`item_size`/`cap` 非 0）。
 主机用例同时驱动裸队列、包装体与越界句柄（后者计数而不是解引用），共 20 个用例。
 
-**仍未闭环**：让出点还是空的（`on_idle` 只计数），所以任务等不到帧。下一步是把 `on_idle`
-接到 EMAC 主循环（收包 → 投递到 blob 的接收入口），这也是 ch26 扫描/关联的前置。
+#### 两根栈：API 与任务体不能共用一根栈
+
+下一个实验暴露了硬约束。在 `on_idle` 之外直接调 blob 的对外 API：
+
+```zig
+esp_wifi_internal_reg_rxcb(0, &rxCb)   // 注册收帧回调
+```
+
+板侧没有任何后续日志——`reg_rxcb` 阻塞在"等任务应答"上，而任务体还没跑（它一旦跑就永不返回）。
+**同一根栈上两者无法共存**：先调 API 就没人跑任务，先跑任务就回不到调用点。
+
+于是加了最小上下文切换（`s31-firmware/components/wifi-blobs/src/sched.zig`）：保存/恢复
+`(sp, ra, s0..s11)`，主上下文继续调 API、任务体在自己的栈上跑，阻塞时切回主上下文。三个坑都
+由失败的上板结果定住：
+
+| 坑                          | 现象                                                                   | 修法                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 切换函数是普通函数          | 进了任务、打印一行、再无下文（保存的帧基址与 `ret` 弹出位置差 N 字节） | 改成 `callconv(.naked)`；Zig 不允许直接调 naked 函数，故 `@export` 成 `s31_swap_context` 再经 `@extern` 间接调用 |
+| 初始 `sp` 用 `alignForward` | 静默踩坏相邻 arena 块头（越过区间最多 15 字节）                        | 栈向下增长，必须 `alignBackward`                                                                                 |
+| arena 只接受自然对齐请求    | 16 字节对齐的 16 KiB 申请直接失败                                      | 申请 8 字节对齐，栈顶在 `initContext` 里自己对齐                                                                 |
+
+板侧自检（`logs/ch25-wifi-blob-sched.log`）：
+
+```text
+sched-test: task iteration 0 (yielding)
+sched-test: main resumed after round 0 (main_sp=0x2f07ac50 task_sp=0x2f01ba40)
+sched-test: task iteration 0 resumed
+...
+sched-test: task done, returning to main
+sched-test: PASS
+```
+
+**仍未闭环**：`on_idle` 与任务栈都就位了，但还没把 EMAC 收发接上
+（`esp_wifi_internal_reg_rxcb` 的回调 + `esp_wifi_internal_tx`），所以扫描/关联仍未发生。
 
 ## 事实来源
 
