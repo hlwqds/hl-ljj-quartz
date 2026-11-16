@@ -1738,8 +1738,30 @@ irq-sample #0 input=25 mepc=0x400490ca
 ```
 
 也就是说 **blob 自己就在配置 TIMG0_T0**（CLIC 输入 25 + `mie` bit25）——它把这颗定时器当自己的 tick
-中断用。另外确认：T0 是**电平**中断，ISR 必须清 `int_clr`（`timg0+0x78` bit0）并重设 alarm，
-否则 `mret` 后立刻重入（第一版没清，看到的是中断风暴）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
+中断用。
+
+另外踩到一个**偏移坑**：S31 的 TIMG 是 `int_ena=+0x70`、`int_st=+0x78`、**`int_clr=+0x7C`**
+（`timer_group_reg.h:649/701/727`）。第一版把"清中断"写到了 `+0x78`（状态寄存器），于是电平中断
+永远不清 → 中断风暴 → 8 次采样全部同一 PC。改成 `+0x7C` 后采样立刻有意义：
+
+```text
+irq-sample #0 mepc=0x400490ca
+irq-sample #1..#7 mepc=0x2f83efd2..0x2f83efde     ← ROM
+```
+
+dump 该 ROM 段并反汇编，是一个"读某外设寄存器 +28 的 [23:16] 字节"的辅助函数：
+
+```asm
+2f83efd2  add  a0, a0, 0x2038A
+2f83efd4  slli a0, a0, 0xc
+2f83efd6  lw   a0, 28(a0)
+2f83efd8  srli a0, a0, 0x10
+2f83efda  zext.b a0, a0
+2f83efde  ret
+```
+
+即 `(*(u32*)(((idx + 0x2038A) << 12) + 28) >> 16) & 0xFF`。任务在反复调用它——**在轮询某个外设的
+状态字段**。下一步就是找它的调用者（谁在循环里调它）。下一步就是自己武装一个周期定时器：`DR_REG_CLIC_BASE = 0x1080_0000`
 （S31 的 CLIC）+ SYSTIMER 目标比较（IDF `esp_timer` 在 S31 上用的就是它），使能对应 CLIC 输入与
 `mie` 位。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
