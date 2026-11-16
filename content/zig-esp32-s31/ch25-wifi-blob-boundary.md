@@ -2889,8 +2889,10 @@ alarm 目标恒为 0、立刻匹配 → 风暴。**已把这段 T1 支持整体�
    当 version/mac，并**读写数组末尾之后 10 字节**（越界）。已改为 `[1904]u8`、清零，并按 IDF 的路径在
    偏移 4 写入 station MAC。
 2. **note id 撞号**：`note(2)` 同时被 `shellSetIntr` 与 `shellMutexLock` 用、`note(4)` 被 `shellSetIsr`
-   与 `shellQueueRecv`、`note(5)` 被 `shellIntsOn` 与 `shellQueueSend`——所以"blob 没调
-   `_set_intr`/`_set_isr`"在 trace 上**无法成立**。已给三个钩子独立 id（**31/32/33**）并补齐 `hook_ids`。
+   与 `shellQueueRecv`、`note(5)` 被 `shellIntsOn` 与 `shellQueueSend`。不过这不构成假阴性：两者的 `a0`
+   是**小整数**（`(src<<8)|num` / 中断号），而真实的 `mutex_lock`/`queue_recv` 行 `a0` 都是指针
+   （`0x2f01d370` 之类），用 `a0=0x0000` 过滤即可确认它们没被调用。仍给三个钩子换成独立 id
+   （**31/32/33**）并补齐 `hook_ids`——**未来防错**，不是纠正。
 
 修完后的读数：
 
