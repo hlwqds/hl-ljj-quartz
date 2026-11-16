@@ -443,10 +443,20 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
+**未实现钩子全部换成具名桩（2026-11-16）**：`osi_stubs.zig` 由字段表生成 **74 个具名桩**，
+每个累加 `hits[i]` 并返回 0（riscv32 上整数/指针返回值都在 a0，ABI 安全）。调用 null 等于跳到
+0x0、只拿到一个 trap 地址；有了桩，`hits[]` 的**顺序**就能告诉我们 blob 先要哪个钩子、期望什么，
+把"哪些钩子真必需"从清单变成实测。`names[i]` 给索引到字段名的映射，`makeTable()` 已把它们全部
+填上——表里**不再有 null**。
+
 **`wifi_init_config_t` 已镜像（2026-11-16）**：`init_config.zig` 里 `extern struct` 逐字段同序，
 ilp32 下 comptime 断言钉死 **size 160、`osi_funcs`@0、`feature_caps`@128、`magic`@152**；内嵌
 `wpa_crypto_funcs_t` 也镜像（2×u32 + 11 个函数指针 = **52 字节**，`aes_wrap`@44/`aes_unwrap`@48
-用 C 的 `_Static_assert` 在真实头文件上验证过，不是猜的）。`magic` 是 **`0x1F2F3F4F`**
+用 C 的 `_Static_assert` 在真实头文件上验证过，不是猜的）。`InitConfig` 的全部偏移另用一份
+**自包含 C 探针**（不 include 任何 IDF 头，只抄字段）在 `riscv32-esp-elf-gcc` 上逐字段
+`_Static_assert`：`wpa`@4、`static_rx_buf_num`@56、`mgmt_sbuf_num`@124、`feature_caps`@128、
+`sta_disconnected_pm`@136、`espnow`@140、`tx_hetb`@144、`dump_hesigb`@148、`privacy`@149、
+`rmac`@150、`magic`@152、总长 160 —— GCC 与 Zig 两套独立工具一致。`magic` 是 **`0x1F2F3F4F`**
 （`esp_wifi.h:191`，9 位十六进制、末尾 F）——写成 `0x1F2F3F4` 是另一个数，blob 会**返回失败而不是
 崩**，这种错误最难联想，所以常量和注释里都抄了头文件原文行号。
 
