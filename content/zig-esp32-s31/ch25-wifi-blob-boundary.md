@@ -2500,3 +2500,19 @@ irq-sample #19456 .. mepc=0x2f009206 mac=0x00fff000
 ```
 
 注册在钩子里成功（rc=0），**自旋照旧** → "PHY 注册时机"不是卡点原因，候选 2 在**正确顺序**下再次排除。
+
+### 补两处观测缺口（都曾误导判断）
+
+1. **`shellMutexUnlock` 没有 `note()`** —— trace 里看不到任何解锁行，容易被误读成"只加锁不解锁"。
+   已补 `note(3, …)`，修后 `mutex_lock`/`mutex_unlock` 成对出现。
+2. **`event_bus.post` 只做 `(base,id)` 严格匹配**，而 IDF 允许用 `ESP_EVENT_ANY_ID`(-1) 注册通配处理器。
+   已加 `id == -1` 匹配 + `undispatched` 计数，并在 `event_post` 的 trace 里一并打印。
+
+板侧读数：
+
+```text
+trace event_post id=43 bits=0x10 handlers=0 undispatched=0
+```
+
+`handlers=0` 是**预期**的（探针不注册处理器），而 event 43 就是 `WIFI_EVENT_WIFI_READY`（给应用的通知）。
+所以"event 43 落空导致状态机不推进"这条**不成立**——它是信息性事件，不需要处理器。
