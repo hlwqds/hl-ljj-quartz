@@ -1593,8 +1593,27 @@ trace semphr_give a0=0x00000000 a1=0x2f00d70c   # a1 = 调用者 ra
 2f00d70c  li   s4, 0         # 返回地址
 ```
 
-即 **blob 自己的 IRAM 任务代码**在 give 时传了 null。下一步是在 blob 对象里按这段字节反查具体函数，
-看它给 `a0` 赋值的那几行——那才是"ack 生产者缺失"的最后一环。于是把最可疑的缺口补上：
+即 **blob 自己的 IRAM 任务代码**在 give 时传了 null。
+
+> **修正**：这个 null 更可能是**症状**而不是根因——take 失败（我们的有界让出返回 0）之后，blob 走
+> 取消/错误路径用一个空句柄 give 掉。真正缺的仍是"任务为什么没有 ack"。
+
+把 `queue_recv`(id 4) 也纳入追踪后，同一份日志里的**顺序**给出了答案：
+
+```text
+take(dfb8) → send(6)      # API 发第一条
+take(dfe0) → send(6)      # 第二条
+take(dfe0) → send(6)      # 第三条
+take(dfe0) → give(NULL)   # API 放弃（take 超时）
+queue_recv(0x2f01d940, BLOCKING)   # ← 任务到这时才第一次进入 recv
+```
+
+两个关键事实：**recv 的句柄与 send 的相同**（`0x2f01d940`，通道没错）；**任务直到 API 放弃之后才
+进入 recv**——也就是说 API 阻塞等待期间，`on_idle` 的上下文切换并没有把任务推进到"处理消息"那一步。
+
+所以剩下的问题收敛成一句：**API 的阻塞等待期间，为什么任务没有被调度到能取走消息？**
+下一步看 `idleHook` 的 `in_task`/`task_ctx_ready` 状态与任务自己的 `spins` 计数
+（很可能任务在自己的有界 recv 里先把 64 次让出烧完了，回到主上下文时已经超时）。于是把最可疑的缺口补上：
 `esp_event_handler_register`/`unregister` 原来是"计数后返回 0"的桩，blob 以为注册成功、处理函数
 却永远不会被调用。新增 `src/event_bus.zig`（8 槽注册表 + `post()` **同步**调用匹配的处理函数，
 单线程壳里没有事件循环，语义写在文件头），并把 `_event_post` 改成派发后再返回成功。
