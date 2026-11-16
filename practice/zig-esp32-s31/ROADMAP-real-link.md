@@ -443,9 +443,15 @@ ClientHello（例如没有共同套件）时发的正是它。
 `zig build` 必须在 `firmware/` 下跑）。常规镜像不引用这些符号，包含进来无副作用：
 构建仍两段、镜像仍 167 520 B、容量门禁 OK。
 
-**表已填好 17 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
-create/delete/take/give、互斥 create/delete/lock/unlock、队列 create/delete/send/recv/msg_waiting；
-其余**故意留 null**（调用即崩，好过静默错值）。`initArena(buf)` 由调用方给缓冲区（裸机上是
+**表已填好 34 个钩子（2026-11-16）**：`makeTable()` 填 malloc/free/free_heap_size、信号量
+create/delete/take/give、互斥（含递归）create/delete/lock/unlock、队列
+create/delete/send/recv/send_to_front/send_to_back/msg_waiting、自旋锁 create/delete，以及
+**中断/任务类 13 个"可观测的空操作"**（`_set_intr`/`_clear_intr`/`_set_isr`/`_ints_on/off`/
+`_is_from_isr`/`_wifi_int_disable/restore`/`_task_yield_from_isr`/`_task_delay`/
+`_task_ms_to_tick`/`_task_get_current_task`/`_task_get_max_priority`）——每个都累加 `impl.calls`
+计数器：blob 若在 init 里调用它们，计数非 0 就说明中断必须真接；一直是 0 则说明 S31 这条 ROM
+路径不需要宿主中断。剩余 **94 个**留 null（`implemented`/`unimplemented` 两张清单由
+`makeTable()` 实际赋值的字段生成，主机用例断言 34+94=128，清单不会与表漂移）。`initArena(buf)` 由调用方给缓冲区（裸机上是
 `[_heap_start, _heap_end)`）。主机用例除了逐字段非空检查，还用 C 调用约定**经表指针**跑通
 分配/信号量/队列往返，签名或 cast 写错会在 x86_64 上炸而不是上板才发现。
 
