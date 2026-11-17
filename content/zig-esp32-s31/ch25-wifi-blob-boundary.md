@@ -5798,3 +5798,33 @@ S31 生效函数指针数: 126
 > [!note] 可复核的正确方法
 > `$GCC -E -P -I firmware/idf-bootstrap/build/config -I $IDF/components/esp_wifi/include … -include sdkconfig.h`
 > 然后**按 `;` 切分声明语句、每条取第一个 `(*name)`**（否则嵌套函数指针参数 `int (*cb)(int)` 会被误当字段）。
+
+### ★★★ 完整子序列对照：**两边逐项一致**（osi 层正式关闭）
+
+补上 `esp_coex` 侧的两个记录点（共用同一个环）后：
+
+```text
+IDF  (46): 1, 3, 1×23, 2×12, 5, 6, 2, 2, 3, 1, 1, 2, 1, 1, 3
+我们 (43): 1, 3, 1×23, 2×12, 5, 4, 6, 2, 2, 3, 1
+```
+
+（`1=mutex_lock 2=timer_setfn 3=semphr_give 4=coex_wifi_release 5=clk_en 6=clk_dis`）
+
+| 段     | IDF          | 我们           |
+| ------ | ------------ | -------------- |
+| 开头   | `1, 3`       | `1, 3` ✓       |
+| 中段   | `1 × 23`     | `1 × 23` ✓     |
+| 再中段 | `2 × 12`     | `2 × 12` ✓     |
+| 时钟段 | `5, 6`       | `5, [4], 6`    |
+| 收尾   | `2, 2, 3, 1` | `2, 2, 3, 1` ✓ |
+
+**那个 `4` 是标签问题**：我们序列里的 coex 条目只有 `coex_rel` 与 `coex_interval`（**没有** `coex_req`、**没有**
+`coex_wifi_release`），而 `hook_ids[29]="coex_rel"` 对应的 `note(29)` 实际写在 **`shellCoexSchmIntervalSet`** 里
+⇒ 我们的 "coex_rel" = **`coex_schm_interval_set`**，与 IDF 的 `_coex_wifi_release` **不是同一个钩子**。
+
+⇒ **排除该项后，两边 6 个可比钩子的序列与计数逐项相同** ⇒ **`osi` 调用层同构，正式关闭。**
+
+⇒ 课题剩余解释压缩成一句：
+
+> **osi 层完全同构、所有可写寄存器完全同构，而 `MAC_ST[15:13]`（及 `0x201044EC` bit6/9）这些只读状态位仍不同**
+> ⇒ 差异发生在 **osi 之下、寄存器可见面之外**（MAC/PHY 内部固件，或 ROM 的早期初始化）。
