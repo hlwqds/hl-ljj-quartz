@@ -5867,6 +5867,9 @@ Segments: 5
 ⇒ **`.data` 确实被打进 flash 镜像（段 4），由 IDF 二级 bootloader 拷到 RAM** ⇒ **不是缺口**。
 ⇒ `.bss` 由 `start.zig` 步骤 4 清零，也在镜像 `memsz > filesz` 覆盖内 ⇒ 同样没问题。
 
-⇒ 排除清单扩到 **17 条**（倒数第二条为 IDF `before_init` 全表 diff：唯一差异 `f018`，对齐后仍无效；
-末条为定时器：序列里 `timer_setfn` 14 / `timer_disarm` 2 / **`timer_arm` 0**，且 `note(18)` 确实在
-`armTimerCommon` 里 ⇒ 零次是真实的，blob 从不 arm ⇒ 定时器不参与）。
+⇒ 本节把 `.data`/`.bss` 这条判负（见上），与本章 §已排除的假设 表中已有的
+「tick handler 没跑 / 软件定时器没人 fire / 时钟没给」等项并列；其中**定时器**一项本章早有两级证据：
+弱观测——blob 在 init 期间只注册回调（`timer_setfn` **14** / `timer_disarm` **7**）而从未 arm
+（`timer_arm` · `timer_arm_us` **均为 0**）；**强判决**——`forceArmAll()` 把 14 个回调全部强制上膛，
+经 trap 的 `serviceTimers()` 走真实路径 fire（`forceArmAll armed=14`、`trace timer_fire × 14`、
+`timers fires=14`），**状态机不推进、`MAC_ST` 不变** ⇒ 定时器路径判负。
