@@ -5096,3 +5096,48 @@ IDF 在 **start 之前**这三位就已经是 0，那时板子还没发过任何
 > ① 烧 IDF app 会覆盖板上的 Zig 探针镜像 ⇒ 实验后刷回；
 > ② 同板对比前**两边都擦 NVS 分区**（`nvs get_blob calls=15` 就是痕迹）；
 > ③ 每条 dump 带**递增序号 + 时间戳**，缺号能看出流程没走到那一步。
+
+### ★★★★★ 定位成功：**`wifi_clock_enable` 就是清位者**（IDF 侧 osi adapter 插桩）
+
+按主线做法：在 IDF 的 S31 osi adapter（`components/esp_wifi/esp32s31/esp_adapter.c`）三个低频 wrapper 里
+各加两行 `MAC_ST` printf，用现成的 `/tmp/idf-station-probe` 重建、烧板、抓串口。
+
+```text
+PROBE mac_st before_init=0x0000e000 rst=0x00000000 clk1=0x00000000 icg=0x00000000
+PROBE MAC_ST before clock_en=0x0000e000
+PROBE MAC_ST after  clock_en=0x00000000     ← ★★★ 就在这里清的
+PROBE MAC_ST before clock_dis=0x00000000
+PROBE MAC_ST after  clock_dis=0x00000000
+PROBE mac_st after_init=0x00000000
+PROBE MAC_ST before reset_mac=0x00000000
+PROBE MAC_ST after  reset_mac=0x00000000
+PROBE mac_st after_start=0x00ff1000
+```
+
+⇒ **`MAC_ST` 从 `0xE000` 变 `0` 的唯一一步是 `wifi_clock_enable` → `wifi_module_enable()`。**
+⇒ `reset_mac` 之后**没变**（仍 0）⇒ **`rst_wifimac` 与这三位无关**，这解释了为什么手动脉冲一直无效。
+
+### 但把它的整条链复刻过来，**仍不清**
+
+`wifi_module_enable` 的汇编只有 `li a0,5` + 一次 `modem_clock_module_enable(5)`。其内部两件事：
+
+1. `modem_clock_module_icg_map_init_all()`（逐 domain 的 ICG 图）
+2. `modem_clock_device_control(WIFI_CLOCK_DEPS, true)`（7 个 device 各 `configure()`）
+
+复刻了 2 的全部 7 个 device（含**从未写过的** `0x205871E0 = 0x3D`，即 `SOC_PLL_SOURCE_CG`）⇒ `MAC_ST` 仍 `0xE000`。
+
+### ★ 机制差异：IDF 写 **ICG 的每个子字段**，我们**整寄存器覆盖**
+
+`0x20109C0C`（`clk_conf_power_st`）是**多个 ICG 子字段共用**的：
+
+```c
+modem_syscon_ll_set_wifi_icg_bitmap(hw, b)      → hw->clk_conf_power_st.clk_wifi_st_map      = b;
+modem_syscon_ll_set_modem_apb_icg_bitmap(hw, b) → hw->clk_conf_power_st.clk_modem_apb_st_map = b;
+```
+
+⇒ IDF **逐字段 RMW**（`set(domain, config|get)`）；我们是 `icg.* = 0x64646400` **整寄存器覆盖**，
+把其他子字段（`clk_modem_apb_st_map` / `clk_modem_periph_st_map` / `clk_bt_st_map` / `clk_modem_fe_st_map` …）
+**一起写成了常数撞上的值** ⇒ 单字段可能没错，但整域 ICG 握手配不起来。
+
+⇒ **下一步（精确）**：查出每个 `set_*_icg_bitmap` 的位段，按"读该字段 → OR 配置值 → 只写回该字段"重写；
+LPCON 侧（`0x2010F020`）同理。**不要再整寄存器赋值。**
