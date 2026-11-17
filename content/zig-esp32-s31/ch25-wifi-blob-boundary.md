@@ -4662,3 +4662,20 @@ wifi-init-probe: MAC_ST before start = 0x0000e000 (spin mask 0xE000)
 
 ⇒ 问题从"调度/语义"彻底推到 **MAC 时钟/复位域**：下一步查 `clken=1` 之后 MAC 时钟是否真送到、
 复位是否已释放（`0x20100800`、`0x20109C18`、MAC 复位寄存器）。
+
+### 那个 ROM 调用是 `ets_delay_us(20)`——「触发 → 等 20 µs → 等硬件清零」
+
+`0x2f80003c` 在链接脚本里 `PROVIDE(ets_delay_us = 0x2f80003c)`（`rom_syms.ld:14`、`s31.ld:200`），
+调用前 `li a0, 20`。所以那段完整语义是：
+
+```asm
+or  a4, a4, 0xFF100000   # 置 MAC_ST 高位（触发）
+sw  a4, 0(a5)
+ets_delay_us(20)         # 等 20 µs
+loop: lw a5, 0(MAC_ST)
+      and a5, a5, 0xE000
+      bnez a5, loop      # ★ 无条件等 bits 13-15 变 0
+```
+
+⇒ **"写触发位 → 等 20 µs → 等硬件把状态位清 0"** 的握手。bits 13–15 **一直不清**
+⇒ **MAC 硬件根本没响应这次触发**（没时钟 / 还在复位 / 没上电）。这与"软件写不掉这三位"完全自洽。
