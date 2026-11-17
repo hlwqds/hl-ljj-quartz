@@ -822,11 +822,11 @@ HCI 包**验证 ATT/GATT。所以缺口不是"写 ch27"，而是 **§27.11「边
 
 **全量 vs 两种闭包的容量账（2026-11-17，同一套 readelf 口径）**：
 
-| 口径                                                                                           | 对象数                             | `.text`     | `.rodata`  | flash 合计  | 说明                                                                         |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------- | ----------- | ---------- | ----------- | ---------------------------------------------------------------------------- |
-| 全量（等价 `--whole-archive`）                                                                 | 158                                | 407 518     | 14 930     | **423 131** | 与现有生产镜像（text 305 696、窗口 720 896）相加 = 713 214 ⇒ 剩 7.7 KB（1%） |
-| 仅 btdm 任务层（根 = `r_btdm_task_init`/`r_btdm_hci_fc_env_init`/`r_btdm_task_enable`）        | 19                                 | 24 056      | 243        | **24 299**  | ⚠ **这只是子闭包，不能当工程量**：`libble_app` 一个对象都没进来              |
-| **BLE 控制器（根 = `r_ble_controller_init` + `esp_ble_register_bb_funcs` + `r_btdm_*` 全组）** | **99**（其中 `libble_app` **78**） | **393 096** | **13 617** | **406 912** | **这才是里程碑的工程量**                                                     |
+| 口径                                                                                                         | 对象数                                                                       | `.text`     | `.rodata`  | flash 合计  | 说明                                                                         |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ----------- | ---------- | ----------- | ---------------------------------------------------------------------------- |
+| 全量（等价 `--whole-archive`）                                                                               | 158                                                                          | 407 518     | 14 930     | **423 131** | 与现有生产镜像（text 305 696、窗口 720 896）相加 = 713 214 ⇒ 剩 7.7 KB（1%） |
+| 仅 btdm 任务层（根 = `r_btdm_task_init`/`r_btdm_hci_fc_env_init`/`r_btdm_task_enable`）                      | 19                                                                           | 24 056      | 243        | **24 299**  | ⚠ **这只是子闭包，不能当工程量**：`libble_app` 一个对象都没进来              |
+| **BLE 控制器（根 = `r_ble_controller_init` + `esp_ble_register_bb_funcs` + `r_btdm_*` 全组；四归档全解包）** | **113**（`libble_app` 78 / `libbtdm_common` 19 / `libphy` 14 / `libbtbb` 2） | **404 960** | **14 658** | **420 325** | **这才是里程碑的工程量**（RAM 1 044 B）                                      |
 
 **为什么不能用 19 个对象那行估工作量**（2026-11-17 更正）：进 `libble_app.a` 的门不是 `r_btdm_task_init`，
 而是 IDF 胶水 `components/bt/porting_btdm/controller/ble/src/ble.c:691` 的
@@ -846,8 +846,42 @@ BLE app 侧** ⇒ 只链 19 个对象的结果是"控制器起了但不应答"�
 | `phy_printf` / `phy_param`                                                                           | `libbtbb/bt_bb_v2.o`                                 | 2 个钩子（打印 / PHY 参数表）                                                                                                                                                         |
 | `e_btdm_lp_modem_clock_set`                                                                          | `libbtdm_common/21.o`                                | 1 个钩子（低功耗 modem 时钟）                                                                                                                                                         |
 
-⇒ 与 ch25 的 Wi-Fi 侧相比，**链接脚本那 5 个符号是新的那类工作**（RAM 窗口 + flash 副本），
-其余都是复用既有 shim/钩子。
+⇒ 与 ch25 的 Wi-Fi 侧相比，**链接脚本那 5 个符号是新的那类工作**，其余都是复用既有 shim/钩子。
+
+### 里程碑 1 已达成（2026-11-17）：BLE controller **真的链进两段镜像**
+
+闭包的 113 个对象全部加进 `zig build`（新开关 `-Dbt-blob-dir` / `-Dbt-blob-objs`），实测结果：
+
+| 项               | 值              | 判据                                                                                                          |
+| ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `.flash.text`    | **699 856**     | 窗口 720 896 ⇒ 余 21 040（2.9%）                                                                              |
+| `.flash.rodata`  | **110 816**     | 窗口 720 896 ⇒ 余 610 080                                                                                     |
+| `.iram_blobs`    | 60 224          | SRAM                                                                                                          |
+| `.data` / `.bss` | 12 720 / 40 832 | SRAM 合计约 114 KB / 503 KB                                                                                   |
+| `elf2image`      | **成功**        | `image-info` 恰好 2 条 `DROM, IROM`                                                                           |
+| 控制器在镜像里   | ✔               | 字符串可见 `btdm_hci_trans.c`、`btdm_sleep.c`、`btdm_broker.c`（符号表被 strip，`nm` 会数到 0，别拿它当判据） |
+
+**落地过程中修正了三处静态估计**：
+
+1. **链接期只需要 4 个符号，且 4 个全在 ROM 里**：实际 `lld` 只报
+   `printf`（`r_ble_controller_init` 引用）、`ets_printf`（65+ 处）、
+   `phy_set_chan_freq_sw_start`（`libbtbb/bt_bb_v2.o`）、`abs` ——
+   查 `esp32s31.rom*.ld` 全部命中，是把它们补进 `linker/rom_syms.ld`（280 → 284），**不是写桩**。
+   静态 BFS 里那 10 个之所以多，是因为它不含 libphy/libbtbb 的实际取用关系。
+2. **5 个 `*_btdm` 链接符号用零长度区间即可**：`112.o` 的用法是
+   `memset(&_bss_start_btdm, 0, end-start)`，而本布局里 controller 的 `.bss` 落在常规 `.bss`（`_start` 已清零）、
+   `.data` 的 LMA == VMA（镜像里就是初值）⇒ 把区间定义成 `start == end` 语义等价，
+   **不必另开 RAM 窗口**（见 `s31.ld` 的 `PROVIDE` 块）。
+3. **要收集 BLE 的 `.iram_sleep*` 孤段**：`libble_app` 的 `.iram_sleep_conn.*` / `.iram_sleep_adv.*` /
+   `.iram_single_sleep.*` 不被 `s31.ld` 原有规则匹配，各自成段 ⇒ `elf2image` 报
+   `Invalid segment count 27 (max 16)`。并入 `.iram_blobs` 后恢复。
+
+新增文件：`components/bt-blobs/link/bt_stubs.c`（`__assert_func` / `sprintf` / `phy_printf` /
+`rtc_clk_xtal_freq_get` / `e_btdm_lp_modem_clock_set`，后两者的签名由归档调用点反查：
+`e_btdm_lp_modem_clock_set` 调用前 `li a0,0`、`rtc_clk_xtal_freq_get` 无参返值）。
+
+**`wr_btdm_osal_*` 不需要我们实现**：51 个全部由 `libbtdm_common` 自身定义（`nm` 未定义交集为 0），
+IDF 里那份 `btdm_osal_freertos.c` 不是这条链的提供者。⇒ 运行期不会冒出"50 个 OSAL 函数"的工作量。
 
 **HCI 传输层归属与两种模式的取舍（2026-11-17 核对）**：`hci_transport_init` **不在任何归档里**，是 IDF 的 C 源，
 且有**两份**同名实现——
