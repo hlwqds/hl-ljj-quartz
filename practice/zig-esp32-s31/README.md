@@ -85,10 +85,10 @@
    **① `--summary all`** 才会打印用例数（不加时命中缓存只显示 `run test cached`，**看起来像没跑**）；
    **② 独立 `--cache-dir`** 强制真正执行，否则缓存命中同样不给计数。
 
-   2026-11-18 校验和快路径落地后全量实测：**20 个带 `test` step 的工程、1312 项用例、0 失败**
+   2026-11-18 校验和快路径落地后全量实测：**20 个带 `test` step 的工程、1315 项用例、0 失败**
    （ch15 10 · ch16 55 · ch17 21 · ch18 70 · ch18-ping 90 · ch19 138 · ch19-udp 49 ·
-   ch20-handshake 116 · ch20-tcp 27 · ch21-cwnd 151 · ch21-cong 21 · ch22-socket 28 ·
-   ch22-emac 174 · ch23-tls 234 · ch23-http 32 · ch24 27 · ch25 15 · ch26 20 · ch27 20 · ch28 14）。
+   ch20-handshake 116 · ch20-tcp 27 · ch21-cwnd 152 · ch21-cong 21 · ch22-socket 28 ·
+   ch22-emac 175 · ch23-tls 235 · ch23-http 32 · ch24 27 · ch25 15 · ch26 20 · ch27 20 · ch28 14）。
 
 ## 约定
 
