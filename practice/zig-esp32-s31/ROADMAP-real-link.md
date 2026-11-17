@@ -934,7 +934,20 @@ HCI 传输三件套**，其中 2b 的工作量远大于"10 个符号"。
 | **2c1. OSAL 其余**        | `eventq_*`（7）、`event_*`（7）、`callout_*`（9）、`intr_alloc/free`、`rand`/`srand`、`read_efuse_mac`、`ets_delay_us`、`get_time_forever`                                                                                                                                          | 被调到时在我们的强实现里打日志                                               |
 | **2d. HCI 字节**          | 3 个 `hci_driver_ops` + 12 字节 `hci_driver_packet_t` + 发 `HCI Reset`/`Read Local Version`                                                                                                                                                                                         | **板侧日志里有 HCI 事件字节**，无需任何对端设备                              |
 
-**9 个 IDF-C-only 函数**（全部**不在归档**，`r_` 变体也没有）：
+**9 个 IDF-C-only 函数**（照 IDF 原文逐条读过后，**只有 1 个是硬活**）：
+
+| 函数                                                                       | 实际内容                                                                                                                                                                                                            | 估工                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `btdm_log_init` / `btdm_external_init` / `btdm_coex_init` / `btdm_lp_init` | 都是 `return 0`（coex 在 `CONFIG_SW_COEXIST_ENABLE` 关时直接 `ESP_OK`；lp 的两个分支都不进）                                                                                                                        | 空实现                                                          |
+| `ble_controller_scan_duplicate_config`                                     | 调的是 **NimBLE host 侧**的扫描去重过滤（`ble_vhci_*`，**既不在归档、归档也从不引用**）⇒ controller-only 构建没有 host                                                                                              | 空实现（注释写明理由）                                          |
+| `ble_msys_init`                                                            | 归档符号 `r_esp_ble_msys_init`（**在归档** ✓）+ 5 个 `MYNEWT_VAL(MSYS_*)` 常量                                                                                                                                      | 一次调用                                                        |
+| `btdm_osal_elem_mempool_init`                                              | 按 `ElemNum` 从静态池分配；IDF 在池空时会回退动态 malloc，**我们没有回退** ⇒ 要做容量校验并打印 5 个数字                                                                                                            | 中等                                                            |
+| **`btdm_lp_enable_clock`**                                                 | `modem_clock_module_enable(BT / BT_APB)` + **`modem_clock_module_mac_reset(BT)`**（复位 BT MAC）+ `btdm_lp_timer_clk_init`，这些 `modem_clock_*` 是 **IDF C**（`esp_hw_support/modem/modem_clock.c`），**不是 ROM** | **唯一硬活**（CNNT/modem 域时钟门控，与 ch17 的 CNNT 认知同源） |
+
+⚠ **时序**：`btdm_lp_enable_clock` 在 `r_btdm_task_init` **之前**（`bt.c:234` vs `236`）——
+顺序颠倒会让 MAC 刚被复位又被 controller 初始化。
+
+原始清单（保留以便对照）：
 `btdm_log_init` / `btdm_external_init` / `btdm_coex_init` / `btdm_lp_init` / `btdm_lp_enable_clock` /
 `btdm_osal_elem_mempool_init` / `ble_osal_elem_calc` / `ble_msys_init` / `ble_controller_scan_duplicate_config`。
 
