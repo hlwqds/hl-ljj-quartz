@@ -4487,3 +4487,23 @@ panic 0
 （`xQueueReceive(portMAX_DELAY)` 永不返回 0），blob 于是把"空"当合法答复。
 
 ⇒ 下一个动作：init 成功之后**直接调 `esp_wifi_start`**，让 `idleHook` 在 start 的阻塞里泵任务。
+
+### 判决（负）：`Queue.recv` 改真阻塞后**仍然挂住**
+
+把 `Queue.recv` 的 `portMAX_DELAY` 路径改成真阻塞（不返回 0，放弃上限 50,000,000 次），
+并把 `idle` 预算从 20,000 放大到 4,000,000：
+
+```text
+wifi-init-probe: INITWIN qsend=1 qrecv=2 rstmac=0 clken=1 semcreate=2 semnull=0
+wifi-init-probe: INIT OK, arena free=315192/353376 B, bad_handle=0, blocking_refused=4
+wifi-init-probe: pump round 0 before: … recv=5 send=4 delay=1
+wifi-init-probe: trace queue_recv a0=0x2f0213c0 a1=0xffffffff
+wifi-init-probe: idle budget exhausted (4000001), halting
+panic 0
+```
+
+⇒ 握手仍然成功，但主上下文**走不到 `esp_wifi_start`**：`recv=5 send=4 delay=1` 说明还在消息泵里，
+而 PP 任务在空队列上永久阻塞。
+
+⇒ 结论：**只改 `recv` 的语义不够**。缺的是"谁该被调度"——主上下文此刻应该在跑 `esp_wifi_start`，
+而探针还停在 init 之后那段手动泵里。**下一个动作是让控制流真的到 `esp_wifi_start`**。
