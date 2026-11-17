@@ -3837,3 +3837,20 @@ IDF 的 IDFCNT : qsend=1 qrecv=2 rstmac=0 clken=1
 （我们的 `wifi_clk_en` 共 2 次，都在 init 之外。）
 
 ⇒ 既然 blob 是同一份，"init 里不调它"说明**我们的 init 在更早处走了不同分支**，或那次调用被某个钩子返回值挡掉了。
+
+### tick 驱动的任务泵：**在 init 期间会 panic**（`mepc=0xffffffa0`）
+
+把泵挂到 trap 的 input-25 分支（带重入保护）、从 `sched.start` 后就武装：
+
+```text
+panic: exception code=1 (instruction access fault)
+panic: mepc=0xffffffa0 mtval=0xffffffa0
+panic: ra=0xffffffa0 a0=0x2f014bb4 a1=0x2f014ba8
+（采样在 #512 就停了）
+```
+
+⇒ **任务在 init 阶段还不能被泵**：上下文尚未初始化到"可安全恢复"的状态，在 ISR 里 `swapContext` 会崩。
+已回滚，基线恢复。
+
+**正确做法**：泵的开关要放到 **`esp_wifi_init_internal` 返回之后**（即 start/自旋期间）——那才是 IDF 里
+blob 任务与 `esp_wifi_start` 真正并发的时间窗。**这条还没试**。
