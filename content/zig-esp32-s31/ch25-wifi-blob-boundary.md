@@ -5235,3 +5235,47 @@ CLKDMP[before-start] icg=0x64646400  clk_conf1=0x0038e7ff  hp1e0=0x3d   ← 被�
 ⇒ "内容已对齐但 `MAC_ST` 仍不清"这条结论**成立**。下一步二选一：
 ① 把 PHY 段挪到 start 之后，让 `before-start` 保持 `after-init` 的值，做**干净对照**；
 ② 或抓 `wifi_module_enable()` 的**调用轨迹**（环形缓冲版）。
+
+### ★★★★★ 环形缓冲轨迹：**清位的是 `dev=7` = `MODEM_CLOCK_WIFI_MAC`**
+
+用**非打印环形缓冲**（`device_control` 里只写数组、不 printf，避开临界区崩溃）：
+
+```text
+TRC dump n=14 done=1
+TRC 0 dev=2 en=1 mac_b=0000e000 mac_a=0000e000
+TRC 1 dev=3 en=1 mac_b=0000e000 mac_a=0000e000
+TRC 2 dev=5 en=1 mac_b=0000e000 mac_a=0000e000
+TRC 3 dev=6 en=1 mac_b=0000e000 mac_a=0000e000
+TRC 4 dev=7 en=1 mac_b=0000e000 mac_a=00000000   ← ★ 就是这一步清的
+TRC 5 dev=8 en=1 mac_b=00000000 mac_a=00000000
+TRC 6 dev=9 en=1 mac_b=00000000 mac_a=00000000
+```
+
+设备编号（`modem_clock_impl.h:48-70`）：
+
+| idx   | 枚举                | configure                                   |
+| ----- | ------------------- | ------------------------------------------- |
+| 2     | `SOC_PLL_SOURCE_CG` | `HP_SYS_CLKRST.modem_conf = 0x3D`           |
+| 3     | `COEXIST`           | LPCON ICG 位图                              |
+| 5     | `WIFI_APB`          | `clk_conf1` 位                              |
+| 6     | `WIFI_BB_44M`       | `clk_conf1` 位                              |
+| **7** | **`WIFI_MAC`**      | **`clk_conf1.clk_wifimac_en = 1`（bit 0）** |
+| 8     | `WIFI_BB`           | `rst_wifibb` 脉冲 + BB 时钟组               |
+| 9     | `WIFI_BB_80X1`      | `clk_conf1` 位                              |
+
+⇒ **清位动作 = 写 `clk_conf1` 的 bit 0（`clk_wifimac_en`）**，而它是设备循环里的**第 5 个**。
+
+### 判决（负）：**严格照这个顺序重写，`MAC_ST` 仍不清**
+
+```text
+wifi-init-probe: MAC_ST after init = 0x0000e000     # 仍不清
+panic 0
+```
+
+⇒ **同样的写、同样的顺序、同样的底色（`clk_conf1` 写前都是 `0`），IDF 清、我们不清。**
+
+⇒ 寄存器/写序层面已穷尽。剩下的唯一解释是**调用时机**：`_wifi_clock_enable` 在 init 序列中的**相对位置**
+可能与 IDF 不同（`clken=1` 两边一致，但位置未必）。
+
+⇒ 下一步（最后一条）：在钩子里记录"当前 `event_count`"（我们已有），与 IDF 侧同一钩子的值对比——
+不同则是时机差；相同则说明还有别的前置状态。
