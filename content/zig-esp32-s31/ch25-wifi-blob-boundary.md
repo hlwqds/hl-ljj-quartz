@@ -4367,3 +4367,45 @@ panic: mepc=��SP-ROM:esp32s31-20251218
 ```
 
 ⇒ 故障地址被横幅覆盖。要拿到必须把 panic 信息**先缓存、稍后再打**，或换独立通道。
+
+### ★★★ 崩溃根因：`g_osi_funcs_p` 为 NULL（`lw a5,64(a5)` 从 0x40 读）
+
+把 panic 输出改成**先打三元组**（长标签行会被 ROM 横幅截断）后拿到现场：
+
+```text
+!! 2f00d726 40 3801        # mepc=0x2f00d726  mtval=0x40  mstatus=0x3801
+```
+
+反汇编 `0x2f00d71e` 正是 `ppTask` 的入口：
+
+```asm
+2f00d712: lw a5,-188(s0)   # a5 = g_osi_funcs_p   (0x2f07ff44)
+2f00d71a: lw a0,-236(a4)   # a0 = s_pp_task_create_sem (0x2f07ff14)
+2f00d71e: lw a5,64(a5)     # ★ osi_funcs[16] = _semphr_give  ← a5 是 NULL ⇒ 读 0x40
+```
+
+⇒ **`mtval=0x40` = 64 = `osi_funcs[16]` 偏移**，基址是 0。
+
+⇒ 根因：**`g_osi_funcs_p`（ROM 槽位 `0x2F07FF44`）在 init 之前是 NULL**。`osi.install()` 在生产代码里
+**从未被调用**，表由 `esp_wifi_init_internal` 自己注册。
+
+### 验证：先装槽位，崩溃消失
+
+```text
+wifi-init-probe: slot installed prev=0x0 now=0x2f0206c0
+（panic 0 次）
+wifi-init-probe: trace semphr_give a0=0x00000000 a1=0x2f00d73c
+wifi-init-probe: trace queue_recv a0=0x00000000 a1=0xffffffff
+```
+
+⇒ `prev=0x0` 证实槽位原本是空。装好后 `ppTask` 不崩了，**真的调到了我们的钩子**。
+
+⇒ 第二个问题：`queue_recv` 句柄是 **0**——因为是在 init **之前**泵的，`pp_create_task` 还没跑，队列不存在。
+
+### 结论：`ppTask` 不能在 init 之前泵（两条独立理由）
+
+1. `g_osi_funcs_p` 还是 NULL ⇒ 入口第一条 `lw` 就 fault；
+2. 它的队列还没被 `_wifi_create_queue(200, 8)` 建出来 ⇒ 即使不崩也阻塞在空队列上。
+
+⇒ 正确做法：**泵 blob 自己 `_task_create` 出来的那个真任务**（队列已存在时），而不是另起合成上下文跑它的入口。
+这正是 `_task_create` 要补的能力——现在它只记录，不运行。
