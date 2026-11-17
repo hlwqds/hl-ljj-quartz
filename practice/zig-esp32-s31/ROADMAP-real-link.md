@@ -947,6 +947,45 @@ HCI 传输三件套**，其中 2b 的工作量远大于"10 个符号"。
 ⚠ **时序**：`btdm_lp_enable_clock` 在 `r_btdm_task_init` **之前**（`bt.c:234` vs `236`）——
 顺序颠倒会让 MAC 刚被复位又被 controller 初始化。
 
+#### init / enable 两条链（照 IDF 原文抄全，2026-11-17）
+
+**init**（`cfg` 用 `config.defaults()`，`elem` 用 `prepareMempool`）：
+
+| 序  | 调用                                                                                                         | 归属                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| 1   | `btdm_osal_elem_mempool_init(&elem)`                                                                         | 我们（容量校验）                                                                    |
+| 2   | `btdm_log_init` → `btdm_external_init` → `btdm_coex_init`                                                    | 我们（都 `return 0`）                                                               |
+| 3   | `btdm_lp_enable_clock(&cfg.btdm)`                                                                            | **唯一真硬件**；先空实现 + 大声日志                                                 |
+| 4   | `r_btdm_task_init(&cfg.btdm)`                                                                                | 归档 ✓                                                                              |
+| 5   | `btdm_lp_init`                                                                                               | 我们（`return 0`）                                                                  |
+| 6   | `r_btdm_hci_fc_env_init`                                                                                     | 归档 ✓（`UC_BT_CTRL_CONN_FC_ENABLE` 在 `btdm_user_cfg.h:108` **硬编码为 1**，必调） |
+| 7   | `ble_stack_init(cfg)` = `esp_ble_controller_init(cfg)` + `r_base_stack_initEnv()` + `r_conn_stack_initEnv()` | 后两个是**归档符号** ✓                                                              |
+| 8   | `hci_transport_init(mode)`                                                                                   | 我们（3 个函数指针）                                                                |
+
+其中 `esp_ble_controller_init` 内部 = `esp_register_ext_funcs(&ext_funcs_ro)` →
+`cfg->ble.rtc_freq = 32000`（**它自己会改写**；我们直调 `r_ble_controller_init` 就得自己填）→
+`esp_ble_register_bb_funcs()`（归档 ✓）→ **`r_ble_controller_init(&cfg.ble)`**（归档 ✓）→
+`ble_controller_scan_duplicate_config()`（host 侧，跳过）→ `ble_msys_init()`（归档 `r_esp_ble_msys_init` ✓）。
+
+⚠ `esp_register_ext_funcs` 虽是归档符号，但它的参数 `ext_funcs_ro` 是 **NimBLE host** 的符号
+（归档里只有 `esp_register_ext_funcs`/`esp_unregister_ext_funcs`，**没有 `ext_funcs_ro`**）
+⇒ **跳过并打一行日志**；只有后续事件送不出来时才回头查。
+
+**enable**（注意 `r_btdm_task_enable` 在**这一步**、不在 init 步——只做 init 的话
+controller 任务永不启动，HCI 不会有回包）：
+
+| 序  | 调用                                                                     | 归属                                    |
+| --- | ------------------------------------------------------------------------ | --------------------------------------- |
+| 1   | `btdm_lp_reset(true)`                                                    | 我们                                    |
+| 2   | `btdm_coex_enable()`                                                     | 我们（软件共存关 ⇒ 0）                  |
+| 3   | `ble_stack_enable()` = `r_base_stack_enable()` + `r_conn_stack_enable()` | **归档 ✓**                              |
+| 4   | `r_btdm_hci_fc_enable()`                                                 | 归档 ✓                                  |
+| 5   | **`r_btdm_task_enable()`**                                               | 归档 ✓（controller 任务在此才真正启动） |
+
+**关于 `btdm_lp_enable_clock` 的策略**：先按**空实现 + 大声日志**试 —— HCI Reset /
+Read Local Version 是**软件层**的命令，未必需要射频时钟；只有 controller 一碰 MAC 寄存器就
+fault 时，再去实现 CNNT/modem 域门控。
+
 原始清单（保留以便对照）：
 `btdm_log_init` / `btdm_external_init` / `btdm_coex_init` / `btdm_lp_init` / `btdm_lp_enable_clock` /
 `btdm_osal_elem_mempool_init` / `ble_osal_elem_calc` / `ble_msys_init` / `ble_controller_scan_duplicate_config`。
