@@ -5747,3 +5747,32 @@ fn shellMallocInternal(size: usize) callconv(.c) ?*anyopaque {
 这已是本课题**第三次**因"标签/表项错位"产生的假线索（前两次：ring 起点错位、`note` id 与 `hook_ids` 错位）。
 
 ⇒ 要做对：计数器挂在我们**同样标注**的表项上，或更稳 —— **两侧都按"表下标"计数**，不靠名字。
+
+### ⚠ 一次假警报：**不能用文本解析比对 `wifi_os_adapter.h` 字段序**
+
+用新加的 `osi.indexOf()` 验证"我们的 128 字段镜像与 IDF 头是否同序"，对头文件做正则提取：
+
+```text
+IDF 128 个函数指针 / 我们 127 个（去掉 _version）
+首个分叉 @53: IDF=_phy_common_clock_enable  我们=_phy_update_country_info
+（后续整体错位 2 项）
+```
+
+⇒ 表面像"我们的表从第 53 项起整体错位 2 位"——**但这是假警报**。
+
+该头文件有 **9 处 `#if`**，其中至少 3 处按目标裁剪，含 **S31 专属**字段：
+
+```c
+#if CONFIG_IDF_TARGET_ESP32S31
+    int (* _coex_configure_preemption_end_cb)(bool is_register, int(*cb)(uint32_t));
+#endif
+```
+
+⇒ **纯文本解析取到的是"所有分支全算"的顺序**，必然与实际 S31 生效顺序不同。
+这正是 `osi.zig` 注释里早就写过的坑（"**不要**用文本解析"）—— 我这次又踩了一遍。
+
+**独立证据表明布局是对的**：`INITWIN … clken=1` ⇒ blob 调 `_wifi_clock_enable` 时**确实落到了我们的
+`shellWifiClockEnable`**；若从第 53 项起错位 2 位，那次调用会落到别的槽位，`clken` 就不会是 1。
+
+⇒ **正确做法**：用 `riscv32-esp-elf-gcc -E -P` 带真实 `sdkconfig.h` 预处理再取字段（命令在 `osi.zig` 注释里）。
+⇒ 结论：**布局无需修改**；`indexOf()` 仍有用（读的是我们自己的结构，无裁剪问题），但**不能与未预处理的头文件比对**。
