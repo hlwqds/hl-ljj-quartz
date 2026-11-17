@@ -3951,3 +3951,36 @@ if (p == null) { null_give += 1; return 0; }   // 空句柄的 give 被丢弃
 ⇒ 如果 `*(0x2f07ff14)` 在我们这边是 **null**，**这次 give 就被丢掉** ⇒ 等它的那一侧永远不醒。
 
 ⇒ 下一步（很具体）：在探针里读 **`*(0x2f07ff14)`**，并查 `null_give` 计数是否 > 0。
+
+### ★★ 决定性读数：`s_pp_task_create_sem = 0x0`，且有 1 次空句柄 give 被丢弃
+
+在自旋点读 ROM 全局与 give 计数：
+
+```text
+romglob s_pp_task_create_sem=0x0
+semphr give_total=4 null_give=1
+```
+
+⇒ **`ppTask` 首条动作要 give 的那个信号量是 NULL**，而我们的 `shellSemphrGive` 对空句柄**直接丢弃并返回 0**
+⇒ 那 1 次 `null_give` 就是它。
+
+⇒ 这条链闭合了一半：
+
+1. `pp_task_hdl` 非空 ⇒ PP 任务**被创建了**；
+2. 但 **`s_pp_task_create_sem`（0x2f07ff14）是 NULL** ⇒ "PP 任务已起来"的通知**发不出去**。
+
+### `pp_create_task` 的前半段（`pp.o` 反汇编）
+
+```asm
+12: lw   s5,52(g_wifi_menuconfig)
+1e: lw   a5,168(a5)      # osi_funcs[42] = _task_get_max_priority
+2a: jalr a5
+30: lw   a5,pp_task_hdl
+36: beqz a5,.L640         # hdl 为空才跳到 .L640
+56: lw   a5,152(a5)      # osi_funcs[38]
+5a: jalr a5
+5c: .L640: lw a5,s_wifi_queue ; beqz a5,.L641
+```
+
+⇒ 下一步：① 查 `osi_funcs[42]`（`_task_get_max_priority`）我们是否真实现、返回值多少；
+② 继续反汇编 `.L640` 之后，找 `sw a5,0(s_pp_task_create_sem)` 的位置与前置条件。
