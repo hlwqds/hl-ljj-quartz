@@ -4342,3 +4342,28 @@ panic: exception code=5 (load access fault) cause=0x30000005
 这也解释了"真阻塞 + 泵 PP worker"为何让 init 挂死——`take` 等一个永远来不了的 `give`。
 
 已回滚，基线恢复。
+
+### 排除：`tp`（x4）不是崩溃原因
+
+`swapAsm` 只保存/恢复 `ra` + `s0..s11`（64 字节帧），**从不保存/设置 `tp`（x4）**——
+若 `ppTask` 用 tp 相对寻址，tp=0 就会 `load access fault`，这是首要嫌疑。
+
+实验：给包装入口一个清零的 4 KB TLS 区并 `mv tp` 之后再转 `ppTask`。
+
+```text
+（"ppEntry(no-tp)" 仍未打印）
+panic: exception code=5 (load access fault)
+（仍 182 次 panic）
+```
+
+⇒ **设 tp 无效**，tp 不是（唯一）原因。
+
+### 遗留：`mtval` 拿不到
+
+`trap.zig` 的 panic 行本应打 `mepc=… mtval=… mstatus=…`，但 ROM 启动横幅**插进同一行**：
+
+```text
+panic: mepc=��SP-ROM:esp32s31-20251218
+```
+
+⇒ 故障地址被横幅覆盖。要拿到必须把 panic 信息**先缓存、稍后再打**，或换独立通道。
