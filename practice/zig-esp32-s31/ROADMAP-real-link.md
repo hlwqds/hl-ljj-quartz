@@ -854,7 +854,7 @@ BLE app 侧** ⇒ 只链 19 个对象的结果是"控制器起了但不应答"�
 
 | 项               | 值              | 判据                                                                                                          |
 | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
-| `.flash.text`    | **699 856**     | 窗口 720 896 ⇒ 余 21 040（2.9%）                                                                              |
+| `.flash.text`    | **699 920**     | 窗口 720 896 ⇒ 余 20 976（2.9%）                                                                              |
 | `.flash.rodata`  | **110 816**     | 窗口 720 896 ⇒ 余 610 080                                                                                     |
 | `.iram_blobs`    | 60 224          | SRAM                                                                                                          |
 | `.data` / `.bss` | 12 720 / 40 832 | SRAM 合计约 114 KB / 503 KB                                                                                   |
@@ -920,6 +920,73 @@ BLE app 侧** ⇒ 只链 19 个对象的结果是"控制器起了但不应答"�
 
 ⇒ 里程碑 2 因此分两步：**2a 链接期已达成**（本节上半部分）；**2b 运行期 = 实现这 51 个 + config 结构体 +
 HCI 传输三件套**，其中 2b 的工作量远大于"10 个符号"。
+
+### 里程碑 2 规格（2026-11-17 核对归档与头文件后定稿）
+
+**切片顺序（2026-11-17 修正）**：不能按"config + 任务宿主 → OSAL"排，因为
+`r_btdm_task_init` 内部就调 `wr_btdm_osal_task_create`（弱断言桩），`btdm_osal_elem_mempool_init`
+也要靠 `wr_btdm_osal_malloc` ⇒ **OSAL 必须在任何 init 步骤之前**：
+
+| 切片                      | 内容                                                                                                                                                                                                                                                                                | 判据（可独立核）                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **2c0. OSAL 最小可用**    | `malloc`/`free`、`task_create`/`task_delete`、`time_get` + 出参版 `time_ms_to_ticks`/`ticks_to_ms`、`hw_enter/exit_critical`(+`is_in_critical`)、`sem_init/pend/release/get_count`、`mutex_init/pend/release`；外加 `btdm_osal_elem_mempool_init` 与 `ble_osal_elem_calc` 的 Zig 版 | 能跑 `r_btdm_task_init` 且任务不立刻断言挂掉（强实现里打一行标记日志即可见） |
+| **2b. init 链到 ENABLED** | 按 `bt.c:204-240` 的顺序补 `btdm_log_init`/`btdm_external_init`/`btdm_coex_init`/`btdm_lp_enable_clock`/`btdm_lp_init`，再 `ble_msys_init`/`ble_controller_scan_duplicate_config` + `r_ble_controller_init`                                                                         | 状态机到 ENABLED，`esp_bt_controller_get_status()` 返回 ENABLED              |
+| **2c1. OSAL 其余**        | `eventq_*`（7）、`event_*`（7）、`callout_*`（9）、`intr_alloc/free`、`rand`/`srand`、`read_efuse_mac`、`ets_delay_us`、`get_time_forever`                                                                                                                                          | 被调到时在我们的强实现里打日志                                               |
+| **2d. HCI 字节**          | 3 个 `hci_driver_ops` + 12 字节 `hci_driver_packet_t` + 发 `HCI Reset`/`Read Local Version`                                                                                                                                                                                         | **板侧日志里有 HCI 事件字节**，无需任何对端设备                              |
+
+**9 个 IDF-C-only 函数**（全部**不在归档**，`r_` 变体也没有）：
+`btdm_log_init` / `btdm_external_init` / `btdm_coex_init` / `btdm_lp_init` / `btdm_lp_enable_clock` /
+`btdm_osal_elem_mempool_init` / `ble_osal_elem_calc` / `ble_msys_init` / `ble_controller_scan_duplicate_config`。
+
+**2c1 里两个"不是普通翻译"的**（决定这一片是两天还是两周）：
+
+| 符号                             | 为什么特殊                                                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `intr_alloc` / `intr_free`       | controller 的 BLE/PHY 中断要**真接** CLIC/mtvec。ch25 的 osi 是纯轮询、没有这一层 ⇒ 桩成 no-op 的话 controller 靠轮询推进的概率为零 |
+| `callout_get_ticks` / `time_get` | 背后要有**真实 tick 源**（`mtime`/MCHTIMX）。ch28 功耗子系统里现成的机器定时器路子可以直接接                                        |
+
+⇒ **2c0 之前先做一次技术验证**：板侧打一个 tick、收一次中断，确认这两个基础件可用，再批量写其余。
+
+**C 的依据（已核归档）**：`r_btdm_hci_trans_rx`、`r_btdm_hci_trans_register_tx`、`r_ble_hci_trans_cfg_hs`、
+`r_ble_hci_trans_buf_free` **都在归档里** ⇒ 传输层不用编任何 C；`hci_driver_vhci_ops`/`hci_driver_uart_ops`
+不在归档 ⇒ 用我们自己的 ops 实例（正好符合"字节进日志"的目标）。
+
+**两个会静默出错的指针/ABI 点**：
+
+1. **CMD 与 ACL 的 `data` 含义不同**：`hci_transport_controller_rx` 里
+   `HCI_DRIVER_TYPE_CMD` 分支是 `pkt = (hci_driver_packet_t *)data` ⇒ 传进去的必须是**包结构体**
+   （`.data` 指载荷、`.length` 是载荷长度、`.type = 0x01`），不是裸命令字节；
+   而 `TYPE_ACL` 分支走 `r_ble_hci_trans_hs_acl_tx((struct ble_mbuf *)data)` ⇒ 那是 **mbuf 载荷**。
+   头文件的 `HCI_DRIVER_D2P(data)`（`data - sizeof(hci_driver_packet_t)`）就是这个约定的反函数。
+2. **回程是裸字节**：`hci_transport_controller_le_evt_tx` 算 `len = hci_ev[1] + 2` 后调
+   `driver_ops->hci_driver_tx(EVT, hci_ev, len, LEC2H)` ⇒ 我们收到的是**标准 HCI 事件包**，直接进日志即证据。
+
+**前置状态**：`hci_transport_controller_rx` 与 `..._le_evt_tx` 开头都判
+`esp_bt_controller_get_status() != ENABLED` ⇒ 返回 -1。顺序必须是 **init → 起任务 → 置 ENABLED → 再发命令**。
+
+**config 常量（不用猜，全在 `components/bt/include/esp32s31/include/esp_bt.h`）**：
+
+| 字段                 | 值                                              | 注意                      |
+| -------------------- | ----------------------------------------------- | ------------------------- |
+| `ble.config_magic`   | `BLE_CONFIG_MAGIC = 0x5A5AA5A5`                 | 316 行                    |
+| `ble.config_version` | 见 `BT_CONTROLLER_INIT_CONFIG_DEFAULT()` 默认宏 | 逐字段照抄默认宏          |
+| `btdm.magic`         | `BTDM_CONFIG_MAGIC_VALUE = 0x5a5aa5a5`          | 240 行                    |
+| `btdm.version`       | `BTDM_CONFIG_VERSION = 0x20260127`              | 235 行                    |
+| `ble.rtc_freq`       | **u64，单位 Hz** ⇒ `40_000_000`                 | 填成 40 会让时基差 1e6 倍 |
+| `ble.main_xtal_freq` | **u8，单位 MHz** ⇒ `40`                         | 与上一行单位不同，别混    |
+
+**OSAL 原型的两个 ABI 坑**（`btdm_osal.h`）：
+
+- `wr_btdm_osal_time_ms_to_ticks(uint32_t ms, btdm_osal_time_t *out)` 与
+  `wr_btdm_osal_time_ticks_to_ms(ticks, uint32_t *out_ms)` 是**出参 + 返回错误码**，
+  不是"返回值就是结果" ⇒ 照 `*32` 变体那样写会让调用方的变量永远是垃圾，超时判定全失真。
+- `wr_btdm_osal_malloc(uint32_t size, flags)` 是**两个参数**；`hw_enter_critical()` **返回 ctx**，
+  `hw_exit_critical(ctx)` 要接住（可嵌套）；`task_create` 的 `stack_size` 单位是**字节**。
+
+⇒ **不要照抄 wifi-blobs 的阻塞语义**：那套 `Semphr.take`/`Queue.recv` 在"无限阻塞"时**故意返回失败**
+（单线程壳里避免死锁，见 `osi_impl.zig` 的 `blocking_refused` 计数）。Wi-Fi blob 把"空"当合法答复，
+但 BLE 的 `sem_pend(FOREVER)`/`eventq_get(FOREVER)` 若返回失败会让 controller 走错分支，
+表现为"init 过了、任务也起来了、但永远不发射"。BLE 侧必须**真阻塞**（切到另一根栈）。
 
 **HCI 传输层归属与两种模式的取舍（2026-11-17 核对）**：`hci_transport_init` **不在任何归档里**，是 IDF 的 C 源，
 且有**两份**同名实现——
