@@ -798,10 +798,32 @@ R3 表此前把 R3.3 的风险写成「controller 二进制」，**实际本机�
 它是**故意不带 controller** 写的：§27.5 明说"本章没有 controller，于是把验证拆成三段"，用**注入
 HCI 包**验证 ATT/GATT。所以缺口不是"写 ch27"，而是 **§27.11「边界」那几条判据还没有结论**。
 
+**适配面已实测（2026-11-17，同一套 nm 手法，离线）**——比 ch25 的 Wi-Fi blob 小得多：
+
+| 步骤                                                                  | 剩余未定义                               |
+| --------------------------------------------------------------------- | ---------------------------------------- |
+| `libble_app.a` + `libbtdm_common.a` 的未定义并集                      | 1517                                     |
+| 减去这两个归档自身定义的 7348 个符号                                  | **61**                                   |
+| 减去全部 `esp32s31.rom*.ld` 的 1502 个 ROM 符号                       | **45**                                   |
+| 再减去 `libbtbb.a` 的 186 个定义（`ble_bb_cte_*`/`bt_bb_*` 就在这里） | **12**                                   |
+| 减去 `libphy.a`（172 个定义）                                         | 45 → 45（这 45 个里没有一个落在 libphy） |
+
+⇒ **真正要我们提供的只有 12 个**：
+
+| 类别                       | 数量 | 符号                                                                                                 |
+| -------------------------- | ---- | ---------------------------------------------------------------------------------------------------- |
+| 链接脚本符号（我们自己给） | 5    | `_bss_start_btdm` / `_bss_end_btdm` / `_data_start_btdm` / `_data_end_btdm` / `_data_start_btdm_rom` |
+| libc                       | 3    | `malloc` / `free` / `sprintf`                                                                        |
+| libc 断言                  | 1    | `__assert_func`                                                                                      |
+| IDF / 电源钩子             | 2    | `esp_restart`、`e_btdm_lp_modem_clock_set`                                                           |
+
+也就是说除 5 个链接符号外，**只有 7 个真符号**，其中 3 个是我们已有的 libc 实现、1 个断言桩、
+1 个 `esp_restart`（可指向我们的复位），实质适配 ≈ **2 个**（`e_btdm_lp_modem_clock_set` + 断言）。
+
 ⇒ **R3.3 可在本机推进，零外部硬件**，第一个里程碑（不需要任何 BLE 对端设备）：
 
 1. 沿用 ch25 的"只从 `.a` 里拉需要的对象"手法（`components/wifi-blobs/link/{zz_stubs.c, stub-symbols.txt}`），
-   链 `libble_app.a` + `libbtdm_common.a`（+ 需要时的 `libbredr_app.a`）与 `bt.c` 胶水；
+   链 **`libble_app.a` + `libbtdm_common.a` + `libbtbb.a`**（这三者已覆盖全部 BB/CTE 符号）与 `bt.c` 胶水；
 2. 打开 HCI 传输口（`hci_transport_init(HCI_TRANSPORT_VHCI)`）；
 3. 发 `HCI Reset`（`0x0C03`）与 `HCI Read Local Version Information`（`0x1001`），抓字节流。
 
