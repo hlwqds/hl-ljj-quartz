@@ -16,7 +16,7 @@ tags: [zig, esp32-s31, riscv, rtos, tcpip, series]
 > 读者画像是"写过 C 裸机、用过 FreeRTOS/lwIP、想真正掌握 Zig 与全栈构造"的工程师。系列不假设你读过 Zig 源码，但假设你愿意读汇编、手册与抓包。
 
 > [!warning] 当前状态：第 1–28 章已落地
-> 本页是系列的**路线图 / 总索引**；第 1–28 章均已发布。ch28 是 28A：选槽/回滚/功耗/性能的可离线模型 + 真机验收清单，已编译、烧录并通过 12 条板侧判据（宿主 14 测试）；form C 的 Zig 二级 bootloader 作为 28B 可选支线明确未实现。
+> 本页是系列的**路线图 / 总索引**；第 1–29 章均已发布。ch28 是 28A：选槽/回滚/功耗/性能的可离线模型 + 真机验收清单，已编译、烧录并通过 12 条板侧判据（宿主 14 测试）；form C 的 Zig 二级 bootloader 作为 28B 可选支线明确未实现。
 
 ## 0. 先把坐标钉死：S31 是 RISC-V，不是 Xtensa
 
@@ -243,16 +243,17 @@ flowchart TB
 | 23  | [[ch23-tls-http\|TLS 记录层与 HTTP/1.1]]                           | `std.crypto` 原语、TLS 记录层、HKDF/X25519/AES-GCM、证书 DER、HTTP 解析 | KAT 自检；真实握手待 ch18 真实链路联调             |
 | 24  | [[ch24-mqtt-ota-application-protocols\|MQTT 与 OTA 应用协议]]      | MQTT 3.1.1、QoS、主题、OTA 镜像校验/回滚、应用分层                      | 字节级 KAT 自检；真实 broker/写 flash 待 ch18+ch09 |
 
-### Part VI：Wi-Fi、多协议与产品化（ch25–ch28）
+### Part VI：Wi-Fi、多协议与产品化（ch25–ch29）
 
 这一部分直面"全 Zig"的硬边界：厂商 blob 怎么接、OS 怎么兼容、最后怎么把整栈跑成一个可交付的系统。
 
-| #   | 章节                                                             | 核心内容                                                                                                            | 验收产物                                                 |
-| --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 25  | [[ch25-wifi-blob-boundary\|Wi-Fi blob 边界与 ABI 垫片]]          | `libnet80211/libpp/libcore`（S31 Wi-Fi 7 份里的 3 份）、`esp_phy/libphy`、OSI 函数表、混合/垫片方案                 | 符号依赖清单（可复现）；ABI 垫片 demo；ADR               |
-| 26  | [[ch26-wifi-connection-wpa2-wpa3\|Wi-Fi 连接管理（WPA2/WPA3）]]  | scan/connect 状态机、重连退避、WPA2-PSK（PBKDF2/PTK/MIC）、SAE 可测子集、事件队列                                   | 握手向量与状态机自检；真实连接待 ch18+ch25               |
-| 27  | [[ch27-ble-802154-boundary\|BLE / 802.15.4 边界]]                | controller blob 符号面、HCI/ATT/GATT、802.15.4 FCF、6LoWPAN 无状态解压                                              | HCI/ATT/GATT 字节级 KAT；真实扫描/连接待 controller 链接 |
-| 28  | [[ch28-bootstrap-power-performance\|自举、功耗、性能与综合项目]] | 28A：otadata 选槽、A/B 回滚、light/deep sleep 预算、p50/p95 与频率折算；28B：Zig 二级 bootloader 迁移清单（未实现） | 离线 12 条判据；真机电流/频率/吞吐/回滚清单              |
+| #   | 章节                                                                   | 核心内容                                                                                                                                                       | 验收产物                                                                                |
+| --- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 25  | [[ch25-wifi-blob-boundary\|Wi-Fi blob 边界与 ABI 垫片]]                | `libnet80211/libpp/libcore`（S31 Wi-Fi 7 份里的 3 份）、`esp_phy/libphy`、OSI 函数表、混合/垫片方案                                                            | 符号依赖清单（可复现）；ABI 垫片 demo；ADR                                              |
+| 26  | [[ch26-wifi-connection-wpa2-wpa3\|Wi-Fi 连接管理（WPA2/WPA3）]]        | scan/connect 状态机、重连退避、WPA2-PSK（PBKDF2/PTK/MIC）、SAE 可测子集、事件队列                                                                              | 握手向量与状态机自检；真实连接待 ch18+ch25                                              |
+| 27  | [[ch27-ble-802154-boundary\|BLE / 802.15.4 边界]]                      | controller blob 符号面、HCI/ATT/GATT、802.15.4 FCF、6LoWPAN 无状态解压                                                                                         | HCI/ATT/GATT 字节级 KAT；真实扫描/连接待 controller 链接                                |
+| 28  | [[ch28-bootstrap-power-performance\|自举、功耗、性能与综合项目]]       | 28A：otadata 选槽、A/B 回滚、light/deep sleep 预算、p50/p95 与频率折算；28B：Zig 二级 bootloader 迁移清单（未实现）                                            | 离线 12 条判据；真机电流/频率/吞吐/回滚清单                                             |
+| 29  | [[ch29-modem-wall-postmortem\|modem 之墙：两次独立路径撞同一处的复盘]] | BLE controller 与 IDF 自身的 PHY 都 stall 在同一处私有寄存器区域；含四轮寄存器对拍、`libphy` 可行性测量（一条 `nm` 把两三周改写成一次调用）与 **7 条测量纪律** | IDF 真实 PHY 链入固件（7 对象 + 37 桩 + 0 未定义）；明确的「需 JTAG / vendor 文档」边界 |
 
 ### 阶段门（Gate）
 
