@@ -5217,17 +5217,21 @@ TRACE deps=0x000003ec icg_init_done
 
 ⇒ **只有三个寄存器变化，而这三个我们早就都写了** ⇒ **内容层面完全对齐，`MAC_ST` 仍不清。**
 
-**方法学发现（重要）**：我们的 `before-start` 读数**被探针自己的 PHY 实验污染**：
+**更正：那个 `0x38e7ff` 是故意写的，不是"污染"**（`init_probe.zig:69` 写明"关掉会让 FE/BB 时钟写序列 stall"）：
 
 ```text
 CLKDMP[after-init]   icg=0x64646000  clk_conf1=0x000007ff  hp1e0=0x3d   ← 与 IDF 一致 ✓
 CLKDMP[before-start] icg=0x64646400  clk_conf1=0x0038e7ff  hp1e0=0x3d   ← 被改回去了
 ```
 
-`init_probe.zig:601` 那段 **PHY bring-up 实验** `conf1.* = before | bits;` 在 init 之后又把 `clk_conf1` 写回
-`0x38e7ff`；`icg` 的 `0x64646400` 同理来自别的探针实验。
+| 时点           | `clk_conf1`  | 谁写的                                           | 意义                                         |
+| -------------- | ------------ | ------------------------------------------------ | -------------------------------------------- |
+| `after-init`   | `0x000007FF` | 我们的 `_wifi_clock_enable`（已对齐 IDF）        | 与 IDF 的 enable **逐位相同** ✓              |
+| `before-start` | `0x0038E7FF` | 探针的 PHY/FE 时钟序列（**故意**，关掉会 stall） | 裸机没有 IDF 的 `esp_phy_enable`，只能自己补 |
 
-⇒ **"我们的 `before-start` 与 IDF 不同"这个判读是错的**——`after-init` 才是可比时点，那里三项全对。
+⇒ **"我们的寄存器与 IDF 不同"要按行读**：`after-init` 那行**完全相同**；`before-start` 的差异来自
+"裸机得自己做 PHY 时钟"这件事本身，**不是配置错误**。
 
-⇒ 下一步：去掉探针对这些寄存器的**自身写入**（或把 PHY 实验挪到 start 之后），让 `before-start` 保持
-`after-init` 的值，再看 start 是否还自旋——**那才是干净的对照**。
+⇒ "内容已对齐但 `MAC_ST` 仍不清"这条结论**成立**。下一步二选一：
+① 把 PHY 段挪到 start 之后，让 `before-start` 保持 `after-init` 的值，做**干净对照**；
+② 或抓 `wifi_module_enable()` 的**调用轨迹**（环形缓冲版）。
