@@ -69,9 +69,16 @@
    先 `zig build`，再 `esptool elf2image`，最后 `sh tools/flash.sh <PORT>`；`app_desc`
    必须位于段 #0 开头，烧录前确认 `flash_args` 已生成。
 
-5. **各章 lab 的主机测试**：每章的 lab 都是独立工程，有自己的 `test` step，
-   **不在任何 CI 门禁里**（生产仓的 `check-all.sh` 只覆盖自己那一边）。改动跨章共享的快照
-   （`tcp.zig` / `checksum.zig` / `cong.zig` / `frame.zig`）之后必须逐章跑：
+5. **各章 lab 的主机测试**：每章的 lab 都是独立工程，有自己的 `test` step。
+   生产仓的 `check-all.sh` 只覆盖自己那一边，所以这里单独有门禁：
+
+   ```bash
+   scripts/check-lab-tests.sh            # 跑全部并与基线比对（CI 的 lab-tests job 跑的就是它）
+   scripts/check-lab-tests.sh --update   # 新增用例后重写 practice/zig-esp32-s31/lab-tests-baseline.json
+   ```
+
+   基线是 `lab-tests-baseline.json`（逐工程计数）：**少一条即失败，多一条要求显式 `--update`**，
+   否则新用例不会被门禁保护。手工逐章跑（排查用）：
 
    ```bash
    for b in */build.zig; do

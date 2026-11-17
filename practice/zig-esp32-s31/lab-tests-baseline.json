@@ -1,0 +1,22 @@
+{
+  "ch15-observability-testing-stability": 10,
+  "ch16-stack-architecture-zero-copy": 55,
+  "ch17-ethernet-mac-phy-driver": 21,
+  "ch18-ipv4-icmp-arp-routing": 70,
+  "ch18-ping-emac-lab": 90,
+  "ch19-dhcp-dns-emac-lab": 138,
+  "ch19-udp-dhcp-dns": 49,
+  "ch20-tcp-handshake-emac-lab": 116,
+  "ch20-tcp-state-machine": 27,
+  "ch21-cwnd-emac-lab": 152,
+  "ch21-tcp-congestion": 21,
+  "ch22-socket-api-event-loop": 28,
+  "ch22-socket-emac-lab": 175,
+  "ch23-tls-emac-lab": 235,
+  "ch23-tls-http": 32,
+  "ch24-mqtt-ota-application-protocols": 27,
+  "ch25-wifi-blob-boundary": 15,
+  "ch26-wifi-connection-wpa2-wpa3": 20,
+  "ch27-ble-802154-boundary": 20,
+  "ch28-bootstrap-power-performance": 14
+}

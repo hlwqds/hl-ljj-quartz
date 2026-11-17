@@ -48,6 +48,21 @@ jobs:
       - name: Ensure Quartz builds, check bundle info
         run: npx quartz build --bundleInfo
 
+  lab-tests:
+    # 各章 lab 是**独立工程**，没有别的门禁会跑到它们；这条 job 把用例数钉在
+    # practice/zig-esp32-s31/lab-tests-baseline.json 上，少一条即失败。
+    # 只跑 ubuntu：工程是 POSIX 形态（`--cache-dir`、shell 循环），3-OS 矩阵里跑它没有额外信息。
+    name: chapter labs (host unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Run every lab's host tests and compare with the baseline
+        run: bash scripts/check-lab-tests.sh
+
   publish-tag:
     if: ${{ github.ref == 'refs/heads/v4' }}
     runs-on: ubuntu-latest
