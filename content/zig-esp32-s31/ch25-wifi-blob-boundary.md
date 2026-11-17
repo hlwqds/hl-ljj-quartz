@@ -4858,7 +4858,7 @@ panic: exception code=1 (instruction access fault)
 ⇒ 那次 `instruction access fault`（`mepc = mtval = 0x3d306120`）是**把数据当代码跳**，
 与"上下文记账错位后恢复出被栈残值顶掉的返回地址"一致 ⇒ **修好账本再重做是唯一正路**。
 
-### ★★★★ 时钟六寄存器 × 三时刻读回表 ⇒ **"时钟没开"被排除**
+### ★★★★ 时钟八寄存器 × 三时刻读回表 ⇒ **时钟请求全部生效**（"时钟没开"尚未完全闭合）
 
 | 寄存器           | before-init  | after-init       | before-start     |
 | ---------------- | ------------ | ---------------- | ---------------- |
@@ -4880,3 +4880,33 @@ panic: exception code=1 (instruction access fault)
 
 ⇒ 新差异：`force_on(+08)` 在 after-init 与 before-start 之间从 `0` 变成 `0x1C`（bits 2,3,4），
 **不含 `clk_wifimac_fo`(bit1) 与 `clk_wifibb_fo`(bit0)**——这是唯一还没和 IDF 对齐的时钟位。
+
+> [!warning] 这条结论的两个口子（别当已闭合）
+> ① **`force_on(+08)=0x1C` 是 blob 自己在 init→start 之间写的**（我们的钩子从不碰 +0x08），
+> 而 IDF 侧全程是 0 ⇒ **两边走的是不同的上电路径**，这是已知分歧，不是"已对齐"。
+> ② IDF 侧 `icg`/`force_on` 的 **after-init 值从未实测**；若 IDF 在握手完成后把请求位清掉、
+> 而我们停在 `0x64646400`，那恰好是"握手 FSM 没跑完"的签名。
+> ⇒ 准确说法：**时钟请求全部生效、部分锚点一致**；IDF 侧同表 diff 仍是必做步骤。
+
+### 补上 LPCON 侧 ICG 位图（`0x2010F020`）——写入生效，但 MAC_ST 仍不清
+
+**新发现的差异**：IDF 的 `modem_clock_hal_set_clock_domain_icg_bitmap()`
+（`hal/esp32s31/modem_clock_hal.c:53-64`）对 **SYSCON 侧与 MODEM_LPCON 侧都写**，
+而我们只写了 SYSCON 侧（`0x20109C0C=0x64646400`），**LPCON 侧位图 `0x2010F020` 一直是 0**。
+
+IDF 确切值（`modem_clock_impl.c:371-393` + `pmu_types.h:34-36`）：
+`LP_APB`/`I2C_MASTER`/`COEX`/`WIFIPWR` 四域**全是** `ICG_NOGATING_ACTIVE|ICG_NOGATING_MODEM = 0x6`
+（`ACTIVE=BIT(2)`、`MODEM=BIT(1)`），位段 `[31:28]/[27:24]/[23:20]/[19:16]` ⇒ **`0x66660000`**。
+
+```text
+wifi-init-probe:   lpcon+20_icg=0x66660000     ← 写进去了（原来是 0）
+wifi-init-probe: MAC_ST before start = 0x0000e000
+wifi-init-probe: calling esp_wifi_start (idle_calls=20, tracing hooks)
+panic 0
+```
+
+⇒ **位图写入生效，但 `MAC_ST` 仍是 `0xE000`**。这条也是"补上了、但不够"。
+⇒ 而且"blob 因为 wifipwr 没开才去 force-on"这个解释也站不住（`lpcon+1C_fo` 仍从 `0x4` 变 `0x5`）。
+
+⇒ 到此**时钟侧能对的都对了**（SYSCON ICG / clk_conf1 / LPCON clk_conf / LPCON ICG 四张图全在 IDF 值上），
+`MAC_ST[15:13]` 依旧不动 ⇒ 剩下唯一方向：**IDF init 内部哪一步让这三位归零**（逐 osi 调用点插桩）。
