@@ -4325,3 +4325,20 @@ panic 0
 
 ⇒ 问题收敛成一句话：**`take` 必须真的等到 PP 任务的 `give`**。而"真阻塞 + 泵 PP worker"实测会让 init 挂死
 ⇒ **下一步是查"PP worker 为什么跑不到它的 give"**，而不是继续追信号量本身。
+
+### 判决：进入 `ppTask` **直接崩溃**（`load access fault`）
+
+用包装入口（先打点再转 `ppTask`）建上下文并泵一次：
+
+```text
+（"ppEntry entered" 从未打印）
+panic: exception code=5 (load access fault) cause=0x30000005
+（共 182 次 panic）
+```
+
+⇒ **连包装入口的第一行都没执行到就崩了** ⇒ 崩溃在**上下文/栈切换**这一步，不是 `ppTask` 内部。
+
+⇒ **`ppTask` 在我们的合成栈上根本跑不起来** ⇒ **"泵 PP worker"这条路彻底关闭**。
+这也解释了"真阻塞 + 泵 PP worker"为何让 init 挂死——`take` 等一个永远来不了的 `give`。
+
+已回滚，基线恢复。
