@@ -5141,3 +5141,40 @@ modem_syscon_ll_set_modem_apb_icg_bitmap(hw, b) → hw->clk_conf_power_st.clk_mo
 
 ⇒ **下一步（精确）**：查出每个 `set_*_icg_bitmap` 的位段，按"读该字段 → OR 配置值 → 只写回该字段"重写；
 LPCON 侧（`0x2010F020`）同理。**不要再整寄存器赋值。**
+
+### ★★★★★ IDF 侧 `wifi_clock_enable` 的八寄存器 before/after 快照（决定性 diff 表）
+
+在 IDF 的 `wifi_clock_enable_wrapper` 里加 `dump_clk("BEFORE"/"AFTER ")`（八寄存器 + `0x205871E0` + `MAC_ST` + `dma`），
+重编 station probe、烧板、抓串口。第一次 enable：
+
+| 寄存器                | IDF BEFORE   | IDF AFTER        | 我们（对齐后）                  |
+| --------------------- | ------------ | ---------------- | ------------------------------- |
+| `c04` clk_conf        | `0x00201002` | `0x00201002`     | `0x00201002` ✓                  |
+| `c08` force_on        | `0x0`        | `0x0`            | `0x1C`（blob 在 init→start 写） |
+| `c0C` ICG             | `0x0`        | `0x64646400`     | `0x64646000`（差 zb nibble）    |
+| `c10` rst_conf        | `0x0`        | `0x0`            | `0x0` ✓                         |
+| `c14` clk_conf1       | `0x0`        | **`0x000007FF`** | **`0x000007FF`** ✓              |
+| `f018` LPCON clk_conf | `0x1`        | **`0x00000003`** | **`0x00000003`** ✓              |
+| `f020` LPCON ICG      | `0x0`        | `0x66660000`     | `0x66660000` ✓                  |
+| `205871E0`            | `0x25`       | **`0x3D`**       | `0x3D` ✓                        |
+| **`MAC_ST`**          | `0xE000`     | **`0x00000000`** | **仍 `0xE000`**                 |
+| `dma`（`0x2f800d4c`） | `0`          | **`0`**          | `0`                             |
+
+**三条硬结论**：
+
+1. **`dma` 在 IDF 的 enable 前后都是 `0`** ⇒ **"DMA 环没建"不是这次清位的原因**
+   （早前把忙位归因于 DMA/RF 上电，这条要收窄）。
+2. **IDF 的 `clk_conf1` 只写 `0x7FF`**（我们原来 `0x38E7FF` 多 12 位）；`LPCON+0x18` 只写 `0x3`（我们原来 `0x7`）
+   ⇒ 已按 IDF 收窄。
+3. **八格全对上之后 `MAC_ST` 仍 `0xE000`** ⇒ **清位不是这些寄存器写造成的**。
+
+### 两处我自己的实现 bug（都已修）
+
+1. **ICG 值改到了另一个函数**（第 1090 行 vs 第 1187 行）⇒ `shellWifiClockEnable` 一直写旧值；
+2. **`LPCON clk_conf`（`0x2010F018`）的写入整段被我删掉了** ⇒ 读回一直 `0x4`。
+
+⇒ 所以之前"blob 把 ICG 写回"的判读**撤回**——是我们自己写回去了。
+
+⇒ 下一步（唯一）：在 IDF 侧抓 `wifi_module_enable()` 的**调用轨迹**
+（给 `modem_clock_module_enable` / `modem_clock_device_control` / 各 `configure` 各加一行打点）。
+**寄存器已经对齐，剩下的差异只能在调用上。**
