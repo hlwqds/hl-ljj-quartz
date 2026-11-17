@@ -4259,3 +4259,29 @@ semcreate args: #0=0x00010000  #1=0x00000001
 ⇒ **只能是 `0x40039920` 那条删除路径**。
 
 ⇒ 下一步：找它的**调用者与触发条件**。
+
+### ★★★ 完整序列找到了：**take（等 PP 任务报到）→ delay(1) → delete → 清零**
+
+```asm
+40039900: lw a5,60(a5)        # osi_funcs[15] = _semphr_take
+40039902: jalr a5             # ★ **等 PP 任务 give（报到）**
+40039908: li a0,1
+4003990a: lw a5,156(a5)       # osi_funcs[39] = _task_delay
+4003990e: jalr a5             # delay(1)
+40039914: lw a0,-236(s2)      # s_pp_task_create_sem
+40039918: lw a5,56(a5)        # osi_funcs[14] = _semphr_delete
+4003991a: jalr a5             # 删掉信号量
+40039920: sw zero,-236(s2)    # ★ 清零
+```
+
+⇒ 这是 `pp_create_task` 的正常收尾：建信号量 → 起 PP 任务 → **`take` 等它 give（报到）** → delay(1) → 删除 → 清零。
+
+⇒ **关键**：我们的 `Semphr.take` 在 `time_blocking` 下**只让出 64 次就返回 0**（提前"超时"）⇒ blob 直接
+走到删信号量 + 清零 ⇒ `ppsem = 0` ⇒ PP 任务之后 `give` 一个**已删除**的信号量 ⇒ 被空句柄特例丢弃（`null_give=1`）。
+
+**整条链**：
+
+> **bounded take 提前返回 ⇒ blob 删掉信号量 ⇒ PP 任务的"报到"give 落空 ⇒ 依赖它的状态机不推进。**
+
+⇒ 下一步：`Semphr.take` 改**真阻塞**，**同时**保证阻塞期间 PP 任务能被调度
+（`on_idle` 目前只切 blob 任务，不切 PP 任务）。
