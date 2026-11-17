@@ -120,7 +120,8 @@ UART（改成只打一次后 **1012 µs**，`logs/ch21-cwnd-cost2.log`），所�
 （`logs/ch21-cwnd-loss.log`）。**R2.1a / R2.1b 均已完成**；R2.2a/R2.2b/R2.2c 已完成，**R2.2d 已于 2026-11-16 完成**
 （生产 `net-wire` 的 TCP 已改由 socket 层驱动，见下文同名小节与 `logs/e2e-net-wire-boot.log` 的
 `wire: checks passed=7`），R2.3（TLS）已完成，R2.4（MQTT + OTA）已完成；R4.1–R4.3 于 2026-11-16 收口。
-⇒ **R2 主线全部收口**（`R2.1c` 是可选微优化、未做且不阻塞），**剩余主线只剩 R3（无线边界，需真实 AP / controller 二进制）。**
+⇒ **R2 主线全部收口**（`R2.1c` 是可选微优化、未做且不阻塞），剩余主线是 **R3**：其中 R3.1 卡片上 JTAG 传输通道、
+R3.2 依赖 R3.1，但 **R3.3 不依赖外部条件**（controller 归档本机可得，见下文「R3.3 现状」）。
 
 ### R2.1a 的硬前置（2026-11-15 已完成）：单段 → 有界多段在途
 
@@ -315,11 +316,11 @@ ClientHello（例如没有共同套件）时发的正是它。
 
 ## R3：无线边界
 
-| 项   | 内容                                         | 风险               |
-| ---- | -------------------------------------------- | ------------------ |
-| R3.1 | ch25 blob 边界：真实链接 `libnet80211/libpp` | ABI/内存/SRAM 窗口 |
-| R3.2 | ch26 Wi-Fi 扫描/连接/WPA2/WPA3               | 需要真实 AP        |
-| R3.3 | ch27 BLE / 802.15.4 字节路径                 | controller 二进制  |
+| 项   | 内容                                         | 风险                             |
+| ---- | -------------------------------------------- | -------------------------------- |
+| R3.1 | ch25 blob 边界：真实链接 `libnet80211/libpp` | ABI/内存/SRAM 窗口               |
+| R3.2 | ch26 Wi-Fi 扫描/连接/WPA2/WPA3               | 需要真实 AP                      |
+| R3.3 | ch27 BLE / 802.15.4 字节路径                 | **本机可得，非外部阻塞**（见下） |
 
 ### R3.1 可行性记录（2026-11-16，含真实链接实验）
 
@@ -783,6 +784,30 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 命令：`riscv32-esp-elf-nm --defined-only <解包后的 .o> \| awk '$2=="T"' \| grep -E '^esp_wifi_internal'`。
 这也说明 ch26 的扫描/关联不需要我们实现 MAC——`esp_wifi_internal_ioctl` 一族就是配置入口。
 
+### R3.3 现状（2026-11-17 核对）：controller 二进制**不是**瓶颈
+
+R3 表此前把 R3.3 的风险写成「controller 二进制」，**实际本机就有**：
+
+| 项       | 位置 / 值                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 归档     | `~/esp/esp-idf/components/bt/controller/lib_esp32s31/esp32s31-bt-lib/{libble_app.a (2.19 MB), libbtdm_common.a, libbredr_app.a (2.50 MB)}` |
+| 目标胶水 | `~/esp/esp-idf/components/bt/controller/esp32s31/bt.c`（`r_btdm_task_init` 的调用顺序在此）                                                |
+| 芯片能力 | `SOC_BLE_SUPPORTED=1`、`SOC_BT_SUPPORTED=1`、`SOC_IEEE802154_SUPPORTED=1`、`SOC_ESP_NIMBLE_CONTROLLER=1`                                   |
+
+而 `ch27-ble-802154-boundary.md` **已经写完**（27.1–27.11 齐、自查清单 `[x]`、宿主 20/20）——
+它是**故意不带 controller** 写的：§27.5 明说"本章没有 controller，于是把验证拆成三段"，用**注入
+HCI 包**验证 ATT/GATT。所以缺口不是"写 ch27"，而是 **§27.11「边界」那几条判据还没有结论**。
+
+⇒ **R3.3 可在本机推进，零外部硬件**，第一个里程碑（不需要任何 BLE 对端设备）：
+
+1. 沿用 ch25 的"只从 `.a` 里拉需要的对象"手法（`components/wifi-blobs/link/{zz_stubs.c, stub-symbols.txt}`），
+   链 `libble_app.a` + `libbtdm_common.a`（+ 需要时的 `libbredr_app.a`）与 `bt.c` 胶水；
+2. 打开 HCI 传输口（`hci_transport_init(HCI_TRANSPORT_VHCI)`）；
+3. 发 `HCI Reset`（`0x0C03`）与 `HCI Read Local Version Information`（`0x1001`），抓字节流。
+
+判据沿用 R1 的纪律：**板侧日志 + 主机侧字节捕获成对出现**；HCI Reset / Read Local Version /
+LE Read Buffer Size / 随机地址生成四条过，就证明字节路径通了。
+
 ### R3.1 现状结论（2026-11-17，阶段收口）
 
 **已打通**：osi 适配层 → `esp_wifi_init_internal` 返回 0（`INIT OK`）→ 控制流到达 `esp_wifi_start`。
@@ -807,7 +832,12 @@ ROM `ic_mac_init(0)`、自旋让出、全库 133 个 `.o` 静态搜写、osi 序
 `0x201044EC` 的 bit6/9）**都是只读状态位** ⇒ 差异发生在 osi 之下、寄存器可见面之外
 （MAC/PHY 内部固件状态）。
 
-**要再推进所需**：① JTAG 写监视点（`openocd` 与 `target/esp32s31.cfg` 已在本机，缺 303a USB-JTAG 传输通道）；
+**要再推进所需**：① JTAG 写监视点（`openocd` 与 `target/esp32s31.cfg` 已在本机）。传输通道已实测确认缺失：
+S31 **片上确实有** USB-Serial-JTAG（`SOC_USB_SERIAL_JTAG_SUPPORTED=1`），但本板串口走的是
+**Silicon Labs CP2102N USB-UART 桥**（`/dev/ttyUSB0` → `usb-Silicon_Labs_CP2102N_…`），
+`lsusb` **无 303a 设备** ⇒ 原生 USB 的 D+/D- 没有接到主机（CP2102N 只出 UART，不带 JTAG 信号）。
+要用片上 JTAG 需把 S31 的 USB 引脚引到主机（板上第二个 USB 口或排针 + USB 转接线）；
+
 ② 或 ROM/bootloader 侧情报。
 
 ⇒ **R3.2（ch26 扫描/连接）在 R3.1 解开 `MAC_ST` 之前无法推进**：`esp_wifi_start` 不返回，就没有后续状态机。
