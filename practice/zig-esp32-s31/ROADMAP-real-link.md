@@ -779,3 +779,30 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 
 命令：`riscv32-esp-elf-nm --defined-only <解包后的 .o> \| awk '$2=="T"' \| grep -E '^esp_wifi_internal'`。
 这也说明 ch26 的扫描/关联不需要我们实现 MAC——`esp_wifi_internal_ioctl` 一族就是配置入口。
+
+### R3.1 现状结论（2026-11-17，阶段收口）
+
+**已打通**：osi 适配层 → `esp_wifi_init_internal` 返回 0（`INIT OK`）→ 控制流到达 `esp_wifi_start`。
+
+| 里程碑                                | 证据                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| init 窗口 osi 计数与 IDF **四项全同** | `INITWIN qsend=1 qrecv=2 clken=1 rstmac=0` vs IDF `IDFCNT` 同值                                   |
+| 握手真实成立                          | `null_give=0`（give 落到活信号量）、`qrecv 0→2`、`clken 0→1`                                      |
+| osi 调用序列与 IDF **逐项一致**       | 6 个可比钩子（mutex_lock/timer_setfn/semphr_give/coex_wifi_release/clk_en/clk_dis）序列与计数相同 |
+| osi 表布局**验证正确**                | 预处理后 126/126 逐项相同；`_version` + 126 字段 + `_magic` = 128                                 |
+
+**当前阻塞**：`esp_wifi_start` 自旋在 `while ((MAC_ST & 0xE000) != 0)`，而该三位是**只读硬件忙位**，至今未清。
+
+**已排除 15 条**（详见 ch25）：直写 `MAC_ST`、`0x201044EC` 直写、`rst_wifimac`/`rst_wifibb` 脉冲、
+时钟八寄存器对齐、device 写序、位号修正、真·`clock_disable` 断电周期、`b14`/`b21`、
+ROM `ic_mac_init(0)`、自旋让出、全库 133 个 `.o` 静态搜写、osi 序列对照、`_coex_init` 失败、
+`hal_mac_is_dma_enable` 时序、`.data` 未初始化（镜像段已覆盖）。
+
+**剩余判断**：所有**可写且可观测**的状态都已与 IDF 一致；仍不同的量（`MAC_ST[15:13]`、
+`0x201044EC` 的 bit6/9）**都是只读状态位** ⇒ 差异发生在 osi 之下、寄存器可见面之外
+（MAC/PHY 内部固件状态）。
+
+**要再推进所需**：① JTAG 写监视点（`openocd` 与 `target/esp32s31.cfg` 已在本机，缺 303a USB-JTAG 传输通道）；
+② 或 ROM/bootloader 侧情报。
+
+⇒ **R3.2（ch26 扫描/连接）在 R3.1 解开 `MAC_ST` 之前无法推进**：`esp_wifi_start` 不返回，就没有后续状态机。
