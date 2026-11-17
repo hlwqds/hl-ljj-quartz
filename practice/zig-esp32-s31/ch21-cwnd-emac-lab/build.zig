@@ -23,9 +23,12 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const skip_mdio = b.option(bool, "skip-mdio", "skip the MDIO/PHY scan stage") orelse false;
+    // R2.1c：只跑组帧的分项自计时基准（不需要主机/网线），跑完停机。
+    const bench = b.option(bool, "bench", "run the frame-assembly micro-benchmark and halt") orelse false;
 
     const options = b.addOptions();
     options.addOption(bool, "skip_mdio", skip_mdio);
+    options.addOption(bool, "bench", bench);
 
     const app = b.addExecutable(.{
         .name = "app",

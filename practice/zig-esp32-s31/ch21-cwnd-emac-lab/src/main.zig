@@ -16,6 +16,7 @@
 //! （状态机）里，本文件只做“Action → 以太网帧”和日志。
 
 const std = @import("std");
+const build_options = @import("build_options");
 const hw = @import("hw.zig");
 const log = @import("log.zig");
 const trap = @import("trap.zig");
@@ -423,6 +424,12 @@ fn bringup() void {
 
 pub export fn main() noreturn {
     log.raw("ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)\n");
+    // `-Dbench`：只跑组帧的分项基准（不需要主机/网线），跑完停机。
+    if (build_options.bench) {
+        const bench = @import("bench.zig");
+        bench.runAndLog(.{});
+        hw.halt();
+    }
     bringup();
     cwnd = cong.Cwnd.init(tcp.MSS_ETHERNET, initial_ssthresh);
     // RFC 6928：MSS ≥ 1460 时初始窗口取 10 个 SMSS（而不是 RFC 5681 的 1～2 个）。
