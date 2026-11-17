@@ -5526,3 +5526,20 @@ OSI 139 wifi_clk_en a0=0x0 a1=0x0        ← **`_wifi_clock_enable` 在 139/152 
 与 `0x20109C0C` 内容无关；静态扫描也已证明 blob 从不写 ICG ⇒ **"blob 自己写 ICG"不成立**。
 
 归档：`s31-firmware/logs/ch25-osi-seq-boot.log`（完整 152 条）。
+
+### ★ 闭环：ICG 的 `0x64646400` 是**我们自己写的**（`shellPhyEnable`），且正是 IDF 的值
+
+**① 静态扫描证明 blob 从不写 ICG**：133 个 blob `.o` 全扫 `0x20109C0C` —— **无任何 `.o` 命中**。
+
+**② 那是谁写的？我们自己的 `_phy_enable` 钩子**：
+
+```zig
+fn shellPhyEnable(modem: u32) callconv(.c) usize {
+    const icg: *volatile u32 = @ptrFromInt(0x2010_9C0C);
+    icg.* = 0x6464_6400;      // ← 这里
+```
+
+⇒ `shellPhyEnable` 在 init 期间把 ICG 写成 `0x64646400` —— **正是 IDF 的实测值**
+⇒ **ICG 一直是对的**，"写 `0x64646000` 读回变 `0x64646400`"就是这一步覆盖。
+
+⇒ **ICG 这条线彻底关闭**（blob 不写、我们写的就是 IDF 值）；`queue_send_ok a1=0x64646400` 那条伪线索一并作废。
