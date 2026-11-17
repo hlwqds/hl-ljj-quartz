@@ -5867,4 +5867,6 @@ Segments: 5
 ⇒ **`.data` 确实被打进 flash 镜像（段 4），由 IDF 二级 bootloader 拷到 RAM** ⇒ **不是缺口**。
 ⇒ `.bss` 由 `start.zig` 步骤 4 清零，也在镜像 `memsz > filesz` 覆盖内 ⇒ 同样没问题。
 
-⇒ 排除清单扩到 **16 条**（末条为 IDF `before_init` 全表 diff：唯一差异 `f018`，对齐后仍无效）。
+⇒ 排除清单扩到 **17 条**（倒数第二条为 IDF `before_init` 全表 diff：唯一差异 `f018`，对齐后仍无效；
+末条为定时器：序列里 `timer_setfn` 14 / `timer_disarm` 2 / **`timer_arm` 0**，且 `note(18)` 确实在
+`armTimerCommon` 里 ⇒ 零次是真实的，blob 从不 arm ⇒ 定时器不参与）。

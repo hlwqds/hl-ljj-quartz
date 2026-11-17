@@ -793,10 +793,11 @@ wifi-init-probe: hook calls total=32, blocking_refused=4
 
 **当前阻塞**：`esp_wifi_start` 自旋在 `while ((MAC_ST & 0xE000) != 0)`，而该三位是**只读硬件忙位**，至今未清。
 
-**已排除 16 条**（详见 ch25）：直写 `MAC_ST`、`0x201044EC` 直写、`rst_wifimac`/`rst_wifibb` 脉冲、
+**已排除 17 条**（详见 ch25）：直写 `MAC_ST`、`0x201044EC` 直写、`rst_wifimac`/`rst_wifibb` 脉冲、
 时钟八寄存器对齐、device 写序、位号修正、真·`clock_disable` 断电周期、`b14`/`b21`、
 ROM `ic_mac_init(0)`、自旋让出、全库 133 个 `.o` 静态搜写、osi 序列对照、`_coex_init` 失败、
-`hal_mac_is_dma_enable` 时序、`.data` 未初始化（镜像段已覆盖）、IDF `before_init` 全表 diff（唯一差异 `f018`，对齐后仍无效）。
+`hal_mac_is_dma_enable` 时序、`.data` 未初始化（镜像段已覆盖）、IDF `before_init` 全表 diff（唯一差异 `f018`，对齐后仍无效）、
+定时器（`timer_arm` 零次，且 `note(18)` 在 `armTimerCommon` 里 ⇒ 零次真实，blob 从不 arm）。
 
 **剩余判断**：所有**可写且可观测**的状态都已与 IDF 一致；仍不同的量（`MAC_ST[15:13]`、
 `0x201044EC` 的 bit6/9）**都是只读状态位** ⇒ 差异发生在 osi 之下、寄存器可见面之外
