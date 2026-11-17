@@ -4405,3 +4405,20 @@ wifi-init-probe: trace queue_recv a0=0x00000000 a1=0xffffffff
 
 ⇒ 正确做法：**泵 blob 自己 `_task_create` 出来的那个真任务**（队列已存在时），而不是另起合成上下文跑它的入口。
 这正是 `_task_create` 要补的能力——现在它只记录，不运行。
+
+### 下一步实现清单（根因闭合之后，泵线重开）
+
+泵"合成入口"无效，但**泵 blob 自己 `_task_create` 出来的真实任务**仍然成立，而且接缝都在：
+
+1. **先装表再泵**：`osi.install(&osi_table)` 必须在 `makeTable()` **之后**（表之前是 `undefined`）。
+   目前 `install` 只在主机用例里被调用，**生产路径从未调用**。
+2. **`_task_create` 要能真跑**：`shellTaskCreatePinned` 现在把 `stack_depth` 丢掉，只记
+   `tasks[n] = .{entry, arg}`。要跑真任务得按 `stack_depth` 从 arena 分栈（先确认单位：IDF `xTaskCreate`
+   是字节，ROM 这条 osi 变体可能是字），再 `sched.initContext(ctx, stack, entry, arg)`。
+3. **切走落在阻塞路径里**：`Semphr.take` 与 `Queue.recv` 的阻塞循环里**已经有** `hooks.on_idle`
+   （`osi_impl.zig:172` / `:265`）——把 `on_idle` 从"泵合成上下文"改成"切到下一个可运行的真实任务"即可。
+4. **`Queue.recv` 的返回 0 要撤**：注释自己写了"IDF 语义永不返回 0"，但自旋 `queue_block_spin_limit` 次后
+   仍 `return 0`——blob 会把"空"当合法答复走进错误分支。空队列+永久阻塞必须是**切回来源上下文**。
+5. **记账别覆盖**：`sched.zig` 的 `main_context` 是单一全局，两层交替（main ↔ PP）够用；被泵任务内部再进
+   `on_idle` 时**不能覆盖**它，否则 trampoline 切回时跳错栈。先做两任务交替。
+6. **别顺手改句柄**：`tasks[]` 现在共享一个 `task_dummy` 句柄；握手只认 `s_pp_task_create_sem`。
