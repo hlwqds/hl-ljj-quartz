@@ -4469,7 +4469,8 @@ panic 0
 **修好后**：控制流到达 `esp_wifi_start`，消息泵工作（`send_ok=5 recv_ok=5`）、无 panic。
 
 **仍未解决**：`esp_wifi_start` 未返回；blob 状态机未推进（`MAC_ST` 未清）；`tasks recorded=1`
-说明只建了 PP worker，**没有 Wi-Fi 命令任务**（下一步查 `ic_create_wifi_task` 是否被 blob 调用过）。
+说明 **S31 上 blob 就只建这一个任务**（`ic_create_wifi_task` → `pp_create_task` 是**无条件尾调用**，
+且 pdFAIL 实验证明它就在 init 路径上）——**不是漏建第二个**；`entry=0x2f00d70a` 就是 PP worker。
 
 ### 队列句柄现在是真的（`_wifi_create_queue` 成功）
 
@@ -4765,7 +4766,7 @@ wifi-init-probe: idle budget exhausted (4000001), halting     ← 是 **idleHook
 
 ### 已否掉的清位路径（订正后）
 
-1. 直写 `MAC_ST`（**可写**，但 blob 随后自己 `or 0x0FF10000` 改回，bits 13–15 不受影响）；
+1. 直写 `MAC_ST`：**写 0 不粘**（写后**立即**读回仍是 `0xE000`，机制未明）；而 start 期命令字的 OR 位（bits 12+16–23）**能粘住**（实测 `0x00fff000`）⇒ **寄存器可写性与 bits 13–15 的行为尚未统一解释**。
 2. `rst_wifimac` 脉冲（bit9，20 µs 宽）；
 3. `rst_wifibb` 脉冲 + `clk_conf1=0x17b` + `clk_wifibb_80x1_en`（ADR 实验 9 早已判负）；
 4. ~~让 PP worker 在 start 期间跑~~ —— **未测**（上节误记，已撤回）。
@@ -4811,7 +4812,7 @@ panic: exception code=1 (instruction access fault)
 
 ### 已否掉的清位路径
 
-1. 直写 `MAC_ST`（可写，但 blob 随后 `or 0x0FF10000` 改回；bits 13–15 不受影响）；
+1. 直写 `MAC_ST`：**写 0 不粘**（写后**立即**读回仍是 `0xE000`，机制未明）；而 start 期命令字的 OR 位（bits 12+16–23）**能粘住**（实测 `0x00fff000`）⇒ **寄存器可写性与 bits 13–15 的行为尚未统一解释**。
 2. `rst_wifimac` 脉冲（bit9，20 µs 宽）；
 3. `rst_wifibb` 脉冲 + `clk_conf1=0x17b` + `clk_wifibb_80x1_en`（实验 9，早已判负）；
 4. 从自旋桩里让出 —— **技术前提不具备**（`main_ctx` 只登记一次，从 main 任意点让出会错位：
@@ -4823,3 +4824,15 @@ panic: exception code=1 (instruction access fault)
    何时变 0——这是唯一能直接回答"谁清它"的证据。
 2. 若必须在裸机上做：先让**每个让出点登记自己的 main 帧**，再做自旋让出实验。
 3. 不要再来回试寄存器/脉冲变体（已连试三项全负）。
+
+### ★ 里程碑（更硬的证据）：**init 窗口的 osi 调用计数与 IDF 四项全同**
+
+| 项       | IDF 侧（`IDFCNT`） | 我们（`INITWIN`） |
+| -------- | ------------------ | ----------------- |
+| `qsend`  | 1                  | 1                 |
+| `qrecv`  | **2**              | **2**             |
+| `clken`  | **1**              | **1**             |
+| `rstmac` | 0                  | 0                 |
+
+修复前我们是 `qrecv=0 clken=0`。**现在四项逐项相同** ⇒ **init 阶段的 osi 调用行为与 IDF 完全一致**。
+这比"握手成了"更强，也是同口径、任何人可复核的两组数。
