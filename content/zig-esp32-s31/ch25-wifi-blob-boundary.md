@@ -4242,3 +4242,20 @@ ROMGLOB swq=0x2f021330 ppq=0x2f0203b0 ppsem=0x0    ← ppq 又变回 task_dummy
 
 ⇒ 下一步：让 `_task_create` 返回**每次不同的**句柄（或让 `_task_delete` 对 `task_dummy` 安全无害），
 再看 `pp_create_task` 的分支与 `ppsem`。
+
+### ★★ 判决：`_semphr_create(1,0)` **确实被调用过** ⇒ 值是被之后清掉的
+
+```text
+semcreate args: #0=0x00010000  #1=0x00000001
+```
+
+- `#0 = 0x00010000` ⇒ **max=1, init=0** ⇒ **`(1, 0)`** —— 正是 `pp_create_task` 建块里的调用形态
+  （`li a0,1; li a1,0`）；
+- `#1 = 0x00000001` ⇒ (0,1)，另一个信号量。
+
+⇒ **建块确实执行了** ⇒ `0x4003989e` 的 store 必然写入非 0 值 ⇒ **`s_pp_task_create_sem` 是之后被清成 0 的**。
+
+⇒ 全镜像只有两处写：`0x40039920`（`_semphr_delete` 后 `sw zero`）与 `0x40048f08`（另一个函数，恒写 ≥1）
+⇒ **只能是 `0x40039920` 那条删除路径**。
+
+⇒ 下一步：找它的**调用者与触发条件**。
