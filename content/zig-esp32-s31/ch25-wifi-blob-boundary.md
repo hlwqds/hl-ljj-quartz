@@ -5178,3 +5178,24 @@ LPCON 侧（`0x2010F020`）同理。**不要再整寄存器赋值。**
 ⇒ 下一步（唯一）：在 IDF 侧抓 `wifi_module_enable()` 的**调用轨迹**
 （给 `modem_clock_module_enable` / `modem_clock_device_control` / 各 `configure` 各加一行打点）。
 **寄存器已经对齐，剩下的差异只能在调用上。**
+
+### 判决（负）：在 `modem_clock_device_control` 里 printf ⇒ **重启循环**
+
+按"抓调用轨迹"的思路给 `modem_clock_module_enable` / `modem_clock_device_control` / `configure` 各加 `TRACE` printf，
+重建 + 烧板 + 抓串口：
+
+```text
+TRACE enter modem_clock_module_enable(5)
+TRACE deps=0x000003ec icg_init_done
+（"TRACE device_control done" 0 条、"TRACE configure dev=" 0 条）
+（"PROBE mac_st before_init" 出现 24 次 ⇒ 板子一直在重启）
+```
+
+⇒ **`device_control` 内部（持临界锁 + IRAM 上下文）的 printf 直接把板子搞崩，进入重启循环。**
+
+⇒ 半截信息有用：**`deps = 0x000003EC`** = `WIFI_CLOCK_DEPS` 位图（7 个 device），且 `icg_map_init_all` 能跑完。
+
+⇒ **这条路要用"先记录、后打印"的静态环形缓冲**（在 `device_control` 里只写数组，等 `esp_wifi_init()`
+返回后再统一打印），**不能在里面 printf**。
+
+⇒ IDF 树已还原；板子已刷回 Zig 探针（`INITWIN qsend=1 qrecv=2 clken=1` / `INIT OK` / `calling esp_wifi_start` 正常）。
