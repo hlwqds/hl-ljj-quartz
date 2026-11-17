@@ -4285,3 +4285,25 @@ semcreate args: #0=0x00010000  #1=0x00000001
 
 ⇒ 下一步：`Semphr.take` 改**真阻塞**，**同时**保证阻塞期间 PP 任务能被调度
 （`on_idle` 目前只切 blob 任务，不切 PP 任务）。
+
+### 判决实验：真阻塞 + idleHook 泵 PP worker ⇒ **init 直接挂住**
+
+按"建 → 起任务 → take 等报到"这条链，配套三处改动：
+
+1. `Semphr.take` 在 `time_blocking` 下真阻塞（上限 2,000,000）；
+2. `idleHook` 在 `pp_ctx` 就绪时优先切给 PP worker；
+3. PP worker 上下文在 init 之前建好。
+
+结果：
+
+```text
+wifi-init-probe: PP worker context ready (idleHook will pump it)
+（之后没有任何 INITWIN / post-init 输出 ⇒ init 挂住）
+panic 0
+```
+
+⇒ **PP worker 被切进去了，但始终没有 `give` 那个信号量** ⇒ `take` 永远等不到 ⇒ init 挂死。
+
+⇒ 结合早先"泵 PP worker 时 `hooks` 冻结在 17"：**PP worker 在我们这个环境里跑不到它的 `give`**。
+
+⇒ 两条配套改动都已回滚，基线恢复。
