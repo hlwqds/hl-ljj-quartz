@@ -69,6 +69,21 @@
    先 `zig build`，再 `esptool elf2image`，最后 `sh tools/flash.sh <PORT>`；`app_desc`
    必须位于段 #0 开头，烧录前确认 `flash_args` 已生成。
 
+5. **各章 lab 的主机测试**：每章的 lab 都是独立工程，有自己的 `test` step，
+   **不在任何 CI 门禁里**（生产仓的 `check-all.sh` 只覆盖自己那一边）。改动跨章共享的快照
+   （`tcp.zig` / `checksum.zig` / `cong.zig` / `frame.zig`）之后必须逐章跑：
+
+   ```bash
+   for d in ch20-tcp-handshake-emac-lab ch21-cwnd-emac-lab \
+            ch22-socket-emac-lab ch23-tls-emac-lab; do
+     ( cd $d && zig build test --summary all )
+   done
+   ```
+
+   `--summary all` 才会打印用例数；不加时若命中缓存只显示 `run test cached`，
+   **看起来像"没跑"**。2026-11-18 校验和快路径落地后实测：ch20 116、ch21 151、ch22 174、
+   ch23 234，共 **675 项全过**。
+
 ## 约定
 
 - **只提交源码**：`.zig`、`.c`、`.h`、`CMakeLists.txt`、`sdkconfig.defaults`、链接脚本、
