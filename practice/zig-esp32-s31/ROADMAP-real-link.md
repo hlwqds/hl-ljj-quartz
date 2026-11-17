@@ -945,7 +945,48 @@ HCI 传输三件套**，其中 2b 的工作量远大于"10 个符号"。
 | `intr_alloc` / `intr_free`       | controller 的 BLE/PHY 中断要**真接** CLIC/mtvec。ch25 的 osi 是纯轮询、没有这一层 ⇒ 桩成 no-op 的话 controller 靠轮询推进的概率为零 |
 | `callout_get_ticks` / `time_get` | 背后要有**真实 tick 源**（`mtime`/MCHTIMX）。ch28 功耗子系统里现成的机器定时器路子可以直接接                                        |
 
-⇒ **2c0 之前先做一次技术验证**：板侧打一个 tick、收一次中断，确认这两个基础件可用，再批量写其余。
+**这两个"风险项"其实已经实现了**（2026-11-17 核对 `boards/esp32s31-coreboard/src/`）：
+
+| 需要的能力                                     | 现成装置                                                                                                | 位置             |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------- |
+| 真实 tick 源（`time_get`/`callout_get_ticks`） | `hw.nowUs()`：TIMG0 T0，**1 MHz**（40 分频），带 update-latch 读 hi/lo 的 64 位拼装                     | `hw.zig:81`      |
+| 中断武装 + 路由 + 应答                         | `armT0Interrupt(period_us)` / `routeT0Interrupt(input)` / `ackT0Interrupt(period_us)` / `scanPending()` | `hw.zig:196-230` |
+| ISR 入口                                       | `trap.zig` 的 CLIC 模式处理器（含输入 25 分支、`mepc/mstatus/mtval` 打印）                              | `trap.zig`       |
+
+三个已实测记下的坑（别重踩）：TIMG 的 `int_clr` 在 **+0x7C**（写到 +0x78 会中断风暴）；
+中断矩阵必须先 `routeT0Interrupt()` 否则 CLIC 里永远看不到 pending（源号 ≠ 输入号）；
+`mtvec` 低 2 位是 **CLIC 模式**，转发 ROM 入口会 `instruction access fault`。
+
+⇒ **真正的残余工作**只有一件：`trap.zig` 现在只特判输入 25，而 `intr_alloc/intr_free` 需要
+**按源号的通用分发表**（controller 的 BLE/PHY 中断源要各自映射到 CLIC 输入并注册处理函数）。
+这一件是 2c1 里唯一的新结构。
+
+### ⚠ 切片 E：中断模型（**比 51 个函数更大的那笔账**）
+
+**证据**：`porting_btdm/controller/ble/src/ble.c:38` include 了 `esp_intr_alloc.h`，而 OSAL 的
+`wr_btdm_osal_intr_alloc(src, flags, fn, arg, handle)`（`btdm_osal_freertos.c:1112`）在 IDF 里就是
+`esp_intr_alloc` ⇒ **真实 controller 是中断驱动的**。
+
+**冲突**：我们的生产固件**故意不开中断**（`trap.zig:3`：「本工程不开中断（`mstatus.MIE = 0`、`mie = 0`）」），
+ch17–ch25 的整套协作式单线程壳都建立在这个前提上。
+
+⇒ **结论：BL E 只能走"探针构建"**（像 ch25 的 `wifi-init-probe` 那样），在**那条构建上**开中断并接一个
+最小的 CLIC 分发；生产镜像继续保持不开中断。
+
+| 项     | 做法                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------ |
+| 开中断 | 探针构建里置 `mstatus.MIE`，`wr_btdm_osal_intr_alloc/free` 实现成"往 handler 表登记 + 使能"                        |
+| 分发   | `trap.zig` 现在只特判输入 25 ⇒ 扩成**按 CLIC 输入号查表**（骨架已现成：TIMG0 T0 → 中断矩阵 → 输入 25 → trap 分支） |
+| 大小   | 先 `grep -n esp_intr_alloc ble.c` 确认 LL 到底注册几个中断，再定表大小与是否需要嵌套                               |
+
+**两条连带纪律**：
+
+1. **BLE 探针不要与 Wi-Fi blob 链在同一条构建里** —— 那套 arena/队列是按"无抢占"写的，开中断后会出现
+   新的偶发损坏。
+2. **中断不通，controller 起来了也收不到射频事件** —— 症状与"OSAL 没实现"一样是"不发射"，
+   但根因完全不同。⇒ 没有切片 E，2c0/2b 做完也可能卡在同一现象上。
+
+**因此依赖顺序调整**：`E（中断模型）` 与 `2c0（OSAL 最小可用）` 并行前置 —— 两者都通了，2b 才有意义。
 
 **C 的依据（已核归档）**：`r_btdm_hci_trans_rx`、`r_btdm_hci_trans_register_tx`、`r_ble_hci_trans_cfg_hs`、
 `r_ble_hci_trans_buf_free` **都在归档里** ⇒ 传输层不用编任何 C；`hci_driver_vhci_ops`/`hci_driver_uart_ops`
