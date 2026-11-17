@@ -74,15 +74,21 @@
    （`tcp.zig` / `checksum.zig` / `cong.zig` / `frame.zig`）之后必须逐章跑：
 
    ```bash
-   for d in ch20-tcp-handshake-emac-lab ch21-cwnd-emac-lab \
-            ch22-socket-emac-lab ch23-tls-emac-lab; do
-     ( cd $d && zig build test --summary all )
+   for b in */build.zig; do
+     d=$(dirname "$b")
+     grep -q 'step("test"' "$b" || continue
+     ( cd "$d" && zig build test --summary all --cache-dir "/tmp/labt-$d" ) || echo "FAIL $d"
    done
    ```
 
-   `--summary all` 才会打印用例数；不加时若命中缓存只显示 `run test cached`，
-   **看起来像"没跑"**。2026-11-18 校验和快路径落地后实测：ch20 116、ch21 151、ch22 174、
-   ch23 234，共 **675 项全过**。
+   两个细节都会让"跑过"变成假象，必须照抄：
+   **① `--summary all`** 才会打印用例数（不加时命中缓存只显示 `run test cached`，**看起来像没跑**）；
+   **② 独立 `--cache-dir`** 强制真正执行，否则缓存命中同样不给计数。
+
+   2026-11-18 校验和快路径落地后全量实测：**20 个带 `test` step 的工程、1312 项用例、0 失败**
+   （ch15 10 · ch16 55 · ch17 21 · ch18 70 · ch18-ping 90 · ch19 138 · ch19-udp 49 ·
+   ch20-handshake 116 · ch20-tcp 27 · ch21-cwnd 151 · ch21-cong 21 · ch22-socket 28 ·
+   ch22-emac 174 · ch23-tls 234 · ch23-http 32 · ch24 27 · ch25 15 · ch26 20 · ch27 20 · ch28 14）。
 
 ## 约定
 
