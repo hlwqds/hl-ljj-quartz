@@ -4460,11 +4460,16 @@ panic 0
 ⇒ **`null_give=0` 是关键**：PP 任务的 `give` 这次落到了一个**还活着**的信号量上（以前落在已删除的句柄上被丢弃）。
 ⇒ `take` 拿到 1 → blob 正常走完"删信号量 + 清零" → 状态机继续推进（`qrecv 0→2`、`clken 0→1`）。
 
-### 遗留：init 之后的 blob 任务仍会自旋
+### 遗留（已定位并修好）：任务侧让出切不回主上下文
 
-`tasks recorded=1` 之后探针照旧去跑 `tasks[0].entry`，那个任务在等 `esp_wifi_start` 的消息，
-`hooks` 冻结在 154、`in_task=true`、`idle` 预算耗尽停机。这是**下一个问题**（`start` 之前任务不该被跑），
-与本次修复无关。
+原来卡住的原因不是"任务不该被跑"，而是**记账漏洞**：任务侧 `on_idle` 时 `cur_task` 为空
+（`pump round` 走的是旧 `task_ctx`，不经过 `pumpRealTask`），代码直接 `return` 不切回主上下文
+⇒ 任务空转、主上下文永远回不去。回退到 `task_ctx` 切换后打通。
+
+**修好后**：控制流到达 `esp_wifi_start`，消息泵工作（`send_ok=5 recv_ok=5`）、无 panic。
+
+**仍未解决**：`esp_wifi_start` 未返回；blob 状态机未推进（`MAC_ST` 未清）；`tasks recorded=1`
+说明只建了 PP worker，**没有 Wi-Fi 命令任务**（下一步查 `ic_create_wifi_task` 是否被 blob 调用过）。
 
 ### 队列句柄现在是真的（`_wifi_create_queue` 成功）
 
@@ -4530,3 +4535,24 @@ panic 0
 ⇒ 消息泵在工作（`send_ok=5 recv_ok=5`）、NVS 在被访问、ROM tick 持续运行、**无 panic**。
 
 ⇒ 下一步：看 `start` 是否返回、`MAC_ST` 的使能位（`b16`/`b288`）是否被置起。
+
+### 结构性修正：entry/arg 搬进 `Context`、arena 按自然对齐申请
+
+两个隐患都会在"多任务泵"下咬人：
+
+1. **`pending_entry`/`pending_arg` 是模块级单槽**：round-robin 下"先建 N 个、再逐个启动"会让**所有栈跑最后一个
+   注册的 entry**。改法：`Context` 增加 `entry`/`arg`，`trampoline` 从 `enterAs(ctx)` 指好的目标上下文里读。
+2. **`arena_state.alloc(bytes, 16)` 会失败**：arena 只接受**自然对齐**的请求，第一个块之后全被跳过。
+   改成 `@alignOf(usize)`；栈顶 16 对齐由 `initContext` 的 `alignBackward` 负责。
+
+回归与修复：改完第一次上板**回退到 `esp_wifi_start` 之前**（`hooks` 冻在 154），原因是 `sched.start()`
+没调 `enterAs` ⇒ 自测路径的 `trampoline` 拿不到 entry。补上后恢复。
+
+### ★ 新判读：start 的等待**不走我们的让出原语**
+
+`idle_calls` 停在 **20**（`calling esp_wifi_start` 之后**再没有一条 idle 心跳行**），而 ROM tick 仍在跑。
+
+⇒ `esp_wifi_start` 的等待**不调 `on_idle`** ⇒ 任务在 start 期间**永远不会被泵** ⇒ start 永等。
+
+⇒ 下一步：找到 start 的**真实等待原语**（task notification？哪个 `_queue_recv` 变体？），
+必要时把"泵"挂到 tick ISR 或那个原语上。
