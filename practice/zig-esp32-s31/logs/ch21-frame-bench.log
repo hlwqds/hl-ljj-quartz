@@ -35,25 +35,112 @@ ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
 bench: rounds=200 payload=1460
 bench: asm=14239cyc(177us) fill=6924cyc(86us) cksum=6895cyc(86us) header=420cyc(5us) header_share=2.9%
 bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
+
+boot: ESP-IDF v6.1 2nd stage b�ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 21:42:42
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (98) boot: End of partition table
+I (101) boot: Defaulting to factory image
+I (104) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=019e0h (  6624) map
+I (114) esp_image: segment 1: paddr=00011a08 vaddr=2f000000 size=0006ch (   108) load
+I (120) esp_image: segment 2: paddr=00011a7c vaddr=00000000 size=0e59ch ( 58780) 
+I (137) esp_image: segment 3: paddr=00020020 vaddr=40020020 size=008e8h (  2280) map
+I (139) boot: Loaded app from partition at offset 0x10000
+I (140) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+bench: rounds=200 payload=1460
+bench: asm=15211cyc(190us) fill=6923cyc(86us) cksum=7867cyc(98us) header=421cyc(5us) header_share=2.7%
+bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
+
+sion: v0.0
+I (29) boot: efus�ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 21:42:42
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (98) boot: End of partition table
+I (101) boot: Defaulting to factory image
+I (104) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=01a00h (  6656) map
+I (114) esp_image: segment 1: paddr=00011a28 vaddr=2f000000 size=0006ch (   108) load
+I (120) esp_image: segment 2: paddr=00011a9c vaddr=00000000 size=0e57ch ( 58748) 
+I (137) esp_image: segment 3: paddr=00020020 vaddr=40020020 size=008e8h (  2280) map
+I (139) boot: Loaded app from partition at offset 0x10000
+I (140) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+bench: rounds=200 payload=1460
+bench: asm=13077cyc(163us) fill=6920cyc(86us) cksum=5736cyc(71us) header=421cyc(5us) header_share=3.2%
+bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
+
 # ---- 日志元数据与主机侧标注（非设备输出）----
 # 日期：2026-11-18    板卡：ESP32-S31 CoreBoard-1（N16R16V）    端口：/dev/ttyUSB0 115200 8N1
-# 固件：ch21-cwnd-emac-lab（quartz ed38720a + 本轮工作树）以 `-Dbench` 构建后写 0x10000
-# 采集：python3 tools/capture.py /dev/ttyUSB0 <log> 10（生产仓那份，位置参数形式）
+# 固件：ch21-cwnd-emac-lab（quartz 93086be7 + 工作树）以 `-Dbench` 构建后写 0x10000
+# 采集：python3 tools/capture.py /dev/ttyUSB0 <log> 10（生产仓那份，位置参数）
+# 本文件含**三次**运行，以空行分隔，按时间顺序：
 #
-# 这个基准回答的是 R2.1c 的"到底该优化哪一坨"，**不需要主机/网线**（只碰 CPU 与内存），
-# 所以不会像传输实测那样被"主机端口没放行"挡住。200 轮取平均，载荷 1460 B（满 MSS），
-# offset 逐轮递增；头部是**差值**（整段 − 图案 − 校验和），不是独立测量。
+#   第 1 段：改动前（逐字节读 + 4×u16 展开）
+#     bench: asm=14239 fill=6924 cksum=6895 header=420  header_share=2.9%
+#   第 2 段：加"4 字节对齐则走 32 位车道快路径"但**没有**对齐前导 —— **变慢了**
+#     bench: asm=15211 fill=6923 cksum=7867 header=421  header_share=2.7%
+#   第 3 段：加上 2 字节前导（把段起点从 +34 推到 +36 = 4 字节对齐）后 —— **变快了**
+#     bench: asm=13077 fill=6920 cksum=5736 header=421  header_share=3.2%
 #
-#   asm    = 14239 cyc (177 us)   整段 buildDataFrame
-#   fill   =  6924 cyc ( 86 us)   sender.fill（1460 B 图案）
-#   cksum  =  6895 cyc ( 86 us)   checksum.fillTcp（20 + 1460 B）
-#   header =   420 cyc (  5 us)   差值 ⇒ 占整段 **2.9%**
+# 三次之间的差值（同一块板、同一构建选项、同一份 200 轮基准）：
+#   cksum 6895 → 7867（+14.1%）→ 5736（−16.8% vs 第 1 段）
+#   asm  14239 → 15211 → 13077（−8.2% vs 第 1 段；与 cksum 的减小量 1159 cyc 对得上）
 #
-# ⇒ "三个头预计算"的上界是 **2.9%**（实测，不是估算）；成本几乎正好对半分在 fill 与 cksum
-#   两项上（6924 / 6895），两者都是 O(载荷) 且**已经优化过**：fill 走 4 字节打包写入
-#   （`sender.zig` 注释记着对齐版只快 7%），cksum 已按 4×u16 展开逐字节读。
+# 为什么第 2 段会变慢（这是本次最有价值的一条）：真实数据路径的段起点是
+# `tx_buf(align 16) + tcp_at(34)` ⇒ `+34 ≡ 2 (mod 4)`，快路径的 `% 4 == 0` 判据**从未命中**；
+# 于是那次改动只是给回退路径增加了分支与寄存器压力。第 3 段先按字节吃掉一个 u16 再进快路径才生效。
+# ⇒ 教训：优化"对齐读"这类改动，必须先用一行日志确认它的**分支真的被执行**，
+#   否则测到的是"没生效的改动拖慢了回退路径"。
 #
-# 与真实传输的关系（两个数**不可互换**）：
-#   同目录 `ch21-cwnd.log` 里 `asm_us=11440 sends=50` ⇒ 229 µs/段，与基准的 177 µs/帧 同量级
-#   （基准是紧循环、cache 更热、无 TX 交织，故偏低）。路线图里原先写的"asm ~1.7 ms（45 段）"
-#   （= 37.8 µs/段）与任何一条既有日志都对不上，按**过期数字**处理，已在该节标注。
+# 快路径为什么不交换字节：u32 按小端读入是 b0|b1<<8|b2<<16|b3<<24，代表两个大端 u16
+# （b0<<8|b1 与 b2<<8|b3），其和 = ((b0+b2)<<8)+(b1+b3) ⇒ 把 (b0,b2) 与 (b1,b3) 分别
+# 累进两条 16 位车道即可，**不需要 rev8**（rv32 没有 Zbb，交换反而净亏 —— 这也解释了
+# 路线图里"对齐 4 字节读基本持平"那条旧结论：它针对的是交换做法）。
+#
+# 正确性：生产 `components/net-tcp/src/checksum.zig` 新增两条主机用例 ——
+#   ① 起点 0..8 × 长度 0..200 全组合，与逐字节参考实现逐值相等；
+#   ② 跨非对齐边界的 3 段分片求和与整体相等。7/7 通过。
