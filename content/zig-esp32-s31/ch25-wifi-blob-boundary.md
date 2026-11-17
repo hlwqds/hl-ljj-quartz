@@ -5501,3 +5501,28 @@ OSI 15 coex_interval / 16-17 timer_setfn / 18 timer_disarm / 19 semphr_give
 
 ⇒ 附带一个解释：**`OSI 9 queue_send_ok a1=0x64646400`** —— blob 自己把 `0x64646400` 传出去，
 所以**我们写 `0x64646000` 之后读回变成 `0x64646400` 是 blob 又写了一次**，不是我们写错。
+
+### ⚠ 更正：`wifi_clk_en` 实际在 **139/152** 位（不是 11）
+
+"第 11 位"是**环里最后 64 条窗口内的相对索引**——环只保最后 N 条，而 dump 循环从 `events[0]` 读，
+整体错位了 88。
+
+修正两处：
+
+1. **环 64 → 256**（init 实测 152 条，一次装下；`HookEvent` 12 B ⇒ 3 KB `.bss`）；
+2. **dump 起点改为 `event_count - n`**（环语义是"最后 n 条"）。
+
+修正后：
+
+```text
+wifi-init-probe: OSISEQ n=152 ring=256 base=0
+OSI 0 mutex_create / 1 mutex_lock / 2 calloc / 3 zalloc / 4 alloc / 5 calloc …
+OSI 139 wifi_clk_en a0=0x0 a1=0x0        ← **`_wifi_clock_enable` 在 139/152 位**
+```
+
+⇒ **`wifi_clock_enable` 发生在 init 的接近末尾**（139/152），不是开头。之前"前 20 条里就有"的判读作废。
+
+⇒ 顺带撤一条**伪线索**：`OSI 9 queue_send_ok a1=0x64646400` 里的 `a1` 只是 `note()` 记的参数，
+与 `0x20109C0C` 内容无关；静态扫描也已证明 blob 从不写 ICG ⇒ **"blob 自己写 ICG"不成立**。
+
+归档：`s31-firmware/logs/ch25-osi-seq-boot.log`（完整 152 条）。
