@@ -4101,3 +4101,25 @@ ROMGLOB swq=0x2f021330 ppq=0x2f0203b0 ppsem=0x0
 ⇒ 结合上一条：**blob 的 `pp_create_task`（`0x40039820..0x40039920`）在我们的 init 里从未被调用**。
 
 ⇒ **这就是 init 分歧的最终位置**。下一步：找它的**调用者**，再看那条路径的前置条件。
+
+### `ic_create_wifi_task` → `pp_create_task`：**无条件尾调用**
+
+```asm
+00000000 <ic_create_wifi_task>:
+   0: auipc t1,0x0
+      R_RISCV_CALL pp_create_task
+   4: jr    t1            # ← 尾调用，无任何条件判断
+```
+
+⇒ **只要 `ic_create_wifi_task` 被调用，`pp_create_task` 就必然执行**。
+
+而 pdFAIL 实验里 `_task_create` 返回 0 ⇒ init 返回 **257**，当时的判读是"错误来自 `ic_create_wifi_task`"
+⇒ **说明它在 init 路径上被调用过**。
+
+⇒ **这与"`s_pp_task_create_sem` 的 store 没执行"矛盾**。
+
+**最可能的解释**：把 `0x40039794` 当成 `pp_create_task` 的**链接后地址**这一步**没有验证过**
+（我们的 ELF 无符号表，`.o` 段内偏移 ≠ 链接后地址）。
+
+⇒ 下一步（必须先做）：用 `.o` 的段内偏移 + 段基址算出 `pp_create_task` 的真实链接地址，
+再核对 `0x40039794` 是不是它——否则后面"这段代码没执行"的结论都建立在错误的地址映射上。
