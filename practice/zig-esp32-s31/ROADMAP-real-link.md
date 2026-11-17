@@ -988,6 +988,37 @@ ch17–ch25 的整套协作式单线程壳都建立在这个前提上。
 
 **因此依赖顺序调整**：`E（中断模型）` 与 `2c0（OSAL 最小可用）` 并行前置 —— 两者都通了，2b 才有意义。
 
+#### 切片 E 的实测参数（2026-11-17，不再需要猜）
+
+**controller 只注册 3 个中断**（从归档的 `wr_btdm_osal_intr_alloc` 调用点反查 `a0`/`a1`）：
+
+| 调用点               | `src`   | 枚举名                              | flags |
+| -------------------- | ------- | ----------------------------------- | ----- |
+| `libbtdm_common/7.o` | **124** | `ETS_MODEM_BT_MAC_INTR_SOURCE`      | 0     |
+| `libbtdm_common/9.o` | **127** | `ETS_MODEM_LP_TIMER_INTR_SOURCE`    | 0     |
+| `libble_app/103.o`   | **133** | `ETS_MODEM_BT_MAC_INT1_INTR_SOURCE` | 1     |
+
+⇒ handler 表**只需要 3 项**，但要注意：
+
+| 事实                                                                            | 含义                                                                                           |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `SOC_CPU_INTR_NUM = 32`，而外设源约 168 个                                      | `intr_alloc` 必须做"源 → 空闲 CPU 输入"的分配；查表按 **CPU 输入号**索引，不是源号             |
+| 映射寄存器 `0x2058_5000 + 4 × 源号`，bits[5:0] = 输入号，bits[9:8] = PASS_LEVEL | `hw.routeT0Interrupt` 只写低 6 位、没动 PASS_LEVEL ⇒ TIMG0 T0 能跑**不代表** BT 的电平源也能跑 |
+| `ETS_MODEM_BT_BB_NMI_INTR_SOURCE`（126）是 **NMI** 源                           | 不能按普通中断路由，别塞进同一张表（本次 controller 也没注册它）                               |
+
+#### config 镜像的两个必踩点
+
+1. **`esp_bredr_controller_config_t` 里有 8 个 C 位域**（`esco_ev4_supp : 1` … `dtm_en : 1`）⇒
+   **Zig 没有位域**，不能逐字段镜像：这 8 位当一个 `u8`，或整个 `bredr` 成员用尺寸精确的
+   `[N]u8`（对齐 4）。BLE_ONLY 模式下 `.bredr = {0}` **不代表它不占位**——`btdm` 的偏移由它决定。
+2. **布局不要手算**：用 rv32 的 gcc 编一个只含 `esp_bt.h` 的小程序打印 `sizeof`/`offsetof`
+   （宿主 gcc 指针 8 字节，`offsetof(btdm)` 会整错）。`ble` 里的 `uint64_t rtc_freq` 会引入
+   8 字节对齐填充；4 个 C `bool` 字段用 `u8` 而不是 Zig `bool`（后者遇到非 0/1 字节是 UB）。
+
+**常量**（`esp_bt.h`）：`BLE_CONFIG_VERSION = 0x20241029`、`BLE_CONFIG_MAGIC = 0x5A5AA5A5`、
+`BTDM_CONFIG_VERSION = 0x20260127`、`BTDM_CONFIG_MAGIC_VALUE = 0x5a5aa5a5`。
+取值权威是 `BT_CONTROLLER_INIT_CONFIG_DEFAULT()` 的 **BLE_ONLY 分支**（`esp32s31/include/esp_bt.h:487-561`），逐字段照抄。
+
 ### 弱桩的准确口径与「强覆盖弱」的实测（2026-11-17）
 
 **数字更正**：不是"51 个 OSAL"，而是归档**实际会调用**的 **56 个弱桩**：
