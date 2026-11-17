@@ -113,6 +113,45 @@ bench: rounds=200 payload=1460
 bench: asm=13077cyc(163us) fill=6920cyc(86us) cksum=5736cyc(71us) header=421cyc(5us) header_share=3.2%
 bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
 
+ v0.0
+I (29) boot: efuse bESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 21:42:42
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (98) boot: End of partition table
+I (101) boot: Defaulting to factory image
+I (104) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=019f0h (  6640) map
+I (114) esp_image: segment 1: paddr=00011a18 vaddr=2f000000 size=0006ch (   108) load
+I (120) esp_image: segment 2: paddr=00011a8c vaddr=00000000 size=0e58ch ( 58764) 
+I (137) esp_image: segment 3: paddr=00020020 vaddr=40020020 size=008e8h (  2280) map
+I (139) boot: Loaded app from partition at offset 0x10000
+I (140) boot: Disabling RNG early entropy source...
+ch21-cwnd-emac-lab | form B (EMAC + TCP data plane, cong.Cwnd)
+bench: rounds=200 payload=1460
+bench: asm=14719cyc(183us) fill=6921cyc(86us) cksum=7372cyc(92us) header=426cyc(5us) header_share=2.8%
+bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
+
 # ---- 日志元数据与主机侧标注（非设备输出）----
 # 日期：2026-11-18    板卡：ESP32-S31 CoreBoard-1（N16R16V）    端口：/dev/ttyUSB0 115200 8N1
 # 固件：ch21-cwnd-emac-lab（quartz 93086be7 + 工作树）以 `-Dbench` 构建后写 0x10000
@@ -125,6 +164,8 @@ bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
 #     bench: asm=15211 fill=6923 cksum=7867 header=421  header_share=2.7%
 #   第 3 段：加上 2 字节前导（把段起点从 +34 推到 +36 = 4 字节对齐）后 —— **变快了**
 #     bench: asm=13077 fill=6920 cksum=5736 header=421  header_share=3.2%
+#   第 4 段：再试"原生序累加 + 末尾一次换位"（BSD csum_partial 手法，acc 提到 u64）—— **更慢了**
+#     bench: asm=14719 fill=6921 cksum=7372 header=426  header_share=2.8%
 #
 # 三次之间的差值（同一块板、同一构建选项、同一份 200 轮基准）：
 #   cksum 6895 → 7867（+14.1%）→ 5736（−16.8% vs 第 1 段）
@@ -135,6 +176,13 @@ bench: sink=0x4a4ba (header 是差值：asm - fill - cksum)
 # 于是那次改动只是给回退路径增加了分支与寄存器压力。第 3 段先按字节吃掉一个 u16 再进快路径才生效。
 # ⇒ 教训：优化"对齐读"这类改动，必须先用一行日志确认它的**分支真的被执行**，
 #   否则测到的是"没生效的改动拖慢了回退路径"。
+#
+# 第 4 段为什么更慢（已回退，代码取第 3 段那版）：思路本身是对的 —— 16 位反码和里
+# swap16 等价于乘 256（mod 0xFFFF），所以 Σ_be ≡ swap16(Σ_le)，理论上 4 字节只需
+# 「1 lw + 1 add」。但原生序累加时单个 u32 负载可达 2^32，u32 累加器连"加两次再折"都撑不住，
+# 只能把 acc 提到 **u64**；rv32 上 u64 加法是 add+addc、且占两个寄存器，寄存器压力抵消了
+# 指令数优势 ⇒ 实测 7372 cyc，比车道版的 5736 慢 28%。正确性没问题（7/7 主机用例全过），
+# 是**代价模型**上输了。
 #
 # 快路径为什么不交换字节：u32 按小端读入是 b0|b1<<8|b2<<16|b3<<24，代表两个大端 u16
 # （b0<<8|b1 与 b2<<8|b3），其和 = ((b0+b2)<<8)+(b1+b3) ⇒ 把 (b0,b2) 与 (b1,b3) 分别
