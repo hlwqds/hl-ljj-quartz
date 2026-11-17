@@ -4647,8 +4647,8 @@ wifi-init-probe: MAC_ST before start = 0x0000e000 (spin mask 0xE000)
 ⇒ 但采样到的是**另一个自旋** `0x2f0091fe`，**没有闸门**：
 
 ```asm
-2f0091e6: lui  a3, 0xff1         # 0xFF100000
-2f0091ec: or   a4, a4, a3        # ★ 置 MAC_ST 高位
+2f0091e6: lui  a3, 0xff1         # 0x0FF10000（bits 12 + 16-23）
+2f0091ec: or   a4, a4, a3        # ★ 置 MAC_ST 高位（0x0FF10000）
 2f0091ee: sw   a4, 0(a5)
 2f0091f4: jalr -436(ra)          # 调 ROM 0x2f80003c
 2f0091fe: addi a5, a3, -852      # MAC_ST
@@ -4660,8 +4660,15 @@ wifi-init-probe: MAC_ST before start = 0x0000e000 (spin mask 0xE000)
 ⇒ 顺序是：**置 MAC_ST 高位 → 调 ROM 函数 → 等 bits 13–15 自己清 0**。它们**一直不清**
 ⇒ **MAC 域根本没起来**（时钟没真开 / MAC 还在复位），等的是**硬件**。
 
-⇒ 问题从"调度/语义"彻底推到 **MAC 时钟/复位域**：下一步查 `clken=1` 之后 MAC 时钟是否真送到、
-复位是否已释放（`0x20100800`、`0x20109C18`、MAC 复位寄存器）。
+> [!warning] 不要过度收口
+> 自旋 `0x2f0091fe` **不让出** ⇒ **ROM 的 PP worker 在 `esp_wifi_start` 期间仍然一次都跑不到**。
+> 所以"MAC 域没起来"这个结论**仍带着旧前提**（"任务从未被调度"）。
+> 准确表述：**调度这条线在 init 期间已打通；start 期间的自旋仍不让出 ⇒ PP worker 仍跑不到，
+> 两种可能（硬件没起来 / 任务没跑到）尚未分离。**
+
+⇒ 下一步两条并行：① 查 `clken=1` 之后 MAC 时钟是否真送到、复位是否已释放；
+② 让自旋里**让出**（`0x2f0091f0` 的 `auipc+jalr` 在可写 DRAM `.iram_blobs` 里，可运行时改写成 yield 桩），
+看 PP worker 跑起来后 bits 13–15 清不清。
 
 ### 那个 ROM 调用是 `ets_delay_us(20)`——「触发 → 等 20 µs → 等硬件清零」
 
@@ -4669,7 +4676,7 @@ wifi-init-probe: MAC_ST before start = 0x0000e000 (spin mask 0xE000)
 调用前 `li a0, 20`。所以那段完整语义是：
 
 ```asm
-or  a4, a4, 0xFF100000   # 置 MAC_ST 高位（触发）
+or  a4, a4, 0x0FF10000   # 置 MAC_ST 高位（触发；与 IDF after_start 实测 0x00FF1000 同族）
 sw  a4, 0(a5)
 ets_delay_us(20)         # 等 20 µs
 loop: lw a5, 0(MAC_ST)
@@ -4679,3 +4686,13 @@ loop: lw a5, 0(MAC_ST)
 
 ⇒ **"写触发位 → 等 20 µs → 等硬件把状态位清 0"** 的握手。bits 13–15 **一直不清**
 ⇒ **MAC 硬件根本没响应这次触发**（没时钟 / 还在复位 / 没上电）。这与"软件写不掉这三位"完全自洽。
+
+### 三处口径更正（核对归档日志后）
+
+1. **`lui a3, 0xff1` = `0x0FF10000`**（bits 12 + 16–23），不是 `0xFF100000`——与 IDF `after_start` 实测命令字
+   `0x00FF1000` 同族。**命令写法两边一样，差别只在命令前的 MAC_ST 底色**（IDF=0，我们=`0xE000`）。
+2. **`semcreate=65536` 不是计数器**：`semcreate args: 0x00010000 0x00000001` 说明 blob 调的是
+   `_semphr_create(max=0x10000, initial=1)`；那个 `65536` 是**信号量 max 参数**被误打进 "semcreate" 标签。
+3. **`null_give` 要注明口径**：**泵期间**是 0，**运行末**是 `give_total=6 null_give=1`——
+   `semphr_give a0=0x00000000 a1=0x2f00d73c`（`a1` 是 ROM PP worker 返回地址）就是**迟到的 give 落在已删句柄上**。
+   所以"`null_give` 1→0"只对 **init 窗口内**成立。
