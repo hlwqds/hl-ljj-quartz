@@ -3871,3 +3871,24 @@ swap#3 in_task=true  hooks=162
 
 ⇒ init 窗口 `qrecv=0`（IDF 是 2）的差异**不是"任务没被调度"**，而是**任务跑起来后没有去 `queue_recv`**
 ——即任务在 init 期间走的分支与 IDF 不同。问题因此收窄到"**任务运行时的分支决策**"。
+
+### 判决：真阻塞 + 泵 PP worker = **活锁**
+
+IDF 的 `xSemaphoreTake(sem, portMAX_DELAY)` 是**真等到被 give**。我们把 `Semphr.take` 的无限阻塞改成
+近似无限（上限 2,000,000 次让出），同时把 **ROM 的 PP worker** 挂到自己的栈、从 tick 里泵：
+
+```text
+idle_calls=16000 in_task=false hooks=17
+idle_calls=17000 in_task=false hooks=17
+idle_calls=18000 in_task=false hooks=17
+idle_calls=19000 in_task=false hooks=17
+idle_calls=20000 in_task=false hooks=17
+idle budget exhausted (20001), halting
+```
+
+**`hooks` 从 17 起冻结，`idle_calls` 一路涨到上限** —— 正是旧注释描述过的活锁。
+
+⇒ **blob 任务与 ROM 的 PP worker 都不是那个 ack/消息的生产者**（至少在我们这个构建里都不是）。
+`esp_wifi_init_internal` 等待的 give 来自**别处**（或需要某个我们还没提供的条件）。
+
+⇒ 这也解释了为什么"有界让出"是必要的。两条都已回滚，基线恢复。
