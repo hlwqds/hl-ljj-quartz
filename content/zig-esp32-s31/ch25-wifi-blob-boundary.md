@@ -5724,3 +5724,26 @@ DMASEQ n=14
 
 ⇒ 早前"忙位要等 DMA 环 + RF 前端上电"这条假设**正式排除**；
 `hal_mac_is_dma_enable()` 也不是"LMAC 起来了"的更早信号（IDF 侧同为 0）。
+
+### ⚠ 撤回：「malloc 5 vs 23」**不可比**（数的是不同表项）
+
+在 IDF 的 `wifi_malloc` / `wifi_zalloc_wrapper` / `wifi_calloc` / `mutex_lock_wrapper` 里加计数器：
+
+```text
+HCNT malloc=5 zalloc=6 calloc=6 mutex_lock=28
+```
+
+与我们直方图 `malloc=23 / zalloc=10 / calloc=4 / mutex_lock=25` 相比，`malloc` 差 4.6 倍 —— **看似重大分叉，其实不成立**：
+
+```zig
+// 我们的 note(8, ...)（标签 "malloc"）在 shellMallocInternal 里
+fn shellMallocInternal(size: usize) callconv(.c) ?*anyopaque {
+    note(8, size, 0);          // ← 我们数的是 _malloc_internal
+```
+
+⇒ **IDF 的计数器挂在 `_wifi_malloc`，我们数的是 `_malloc_internal` —— 两个不同表项** ⇒ 这条对比**作废**。
+
+⇒ **教训**：做两侧计数/序列对比前**必须确认是同一个表项**——
+这已是本课题**第三次**因"标签/表项错位"产生的假线索（前两次：ring 起点错位、`note` id 与 `hook_ids` 错位）。
+
+⇒ 要做对：计数器挂在我们**同样标注**的表项上，或更稳 —— **两侧都按"表下标"计数**，不靠名字。
