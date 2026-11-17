@@ -5776,3 +5776,25 @@ IDF 128 个函数指针 / 我们 127 个（去掉 _version）
 
 ⇒ **正确做法**：用 `riscv32-esp-elf-gcc -E -P` 带真实 `sdkconfig.h` 预处理再取字段（命令在 `osi.zig` 注释里）。
 ⇒ 结论：**布局无需修改**；`indexOf()` 仍有用（读的是我们自己的结构，无裁剪问题），但**不能与未预处理的头文件比对**。
+
+### ✅ 用正确方法验证：128 字段镜像**完全正确**
+
+按 `osi.zig` 注释里的正确做法（`riscv32-esp-elf-gcc -E -P` + 真实 `sdkconfig.h` + S31 头路径）取**实际生效**字段序：
+
+```text
+S31 生效函数指针数: 126
+我们的函数指针数:   127（去掉 `_version` 后）
+✅ 前 126 项完全一致
+```
+
+|          | 末 4 项                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------- |
+| IDF(S31) | `_wifi_bb_sleep_retention_attach` / `_detach` / `_wifi_mac_sleep_retention_attach` / `_detach` |
+| 我们     | 同上 4 项 **+ `_magic`**                                                                       |
+
+⇒ 我们的布局 = **`_version` + 126 个函数指针 + `_magic` = 128** —— 与 IDF 的 S31 生效结构**完全一致**。
+⇒ **布局问题彻底排除**（"错位 2 项"确认为文本解析假警报）。
+
+> [!note] 可复核的正确方法
+> `$GCC -E -P -I firmware/idf-bootstrap/build/config -I $IDF/components/esp_wifi/include … -include sdkconfig.h`
+> 然后**按 `;` 切分声明语句、每条取第一个 `(*name)`**（否则嵌套函数指针参数 `int (*cb)(int)` 会被误当字段）。
