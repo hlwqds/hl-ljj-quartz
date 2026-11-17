@@ -880,8 +880,46 @@ BLE app 侧** ⇒ 只链 19 个对象的结果是"控制器起了但不应答"�
 `rtc_clk_xtal_freq_get` / `e_btdm_lp_modem_clock_set`，后两者的签名由归档调用点反查：
 `e_btdm_lp_modem_clock_set` 调用前 `li a0,0`、`rtc_clk_xtal_freq_get` 无参返值）。
 
-**`wr_btdm_osal_*` 不需要我们实现**：51 个全部由 `libbtdm_common` 自身定义（`nm` 未定义交集为 0），
-IDF 里那份 `btdm_osal_freertos.c` 不是这条链的提供者。⇒ 运行期不会冒出"50 个 OSAL 函数"的工作量。
+### ⚠ 更正（2026-11-17）：`wr_btdm_osal_*` **必须我们实现**
+
+上一版这里写的是"51 个全部由 `libbtdm_common` 自身定义 ⇒ 不需要我们实现"，**这是错的**。
+`nm` 显示它们确实是归档内的定义，但类型字母是 **`W`（弱定义）**，反汇编函数体是：
+
+```asm
+00000000 <wr_btdm_osal_task_create>:
+   0:	lui	a0, %hi(.LC0)        # 源文件名
+   ...
+  10:	li	a1, 355              # 行号
+  16:	auipc	ra, %call(wr_btdm_assert)
+```
+
+⇒ **弱断言占位**：调到就 `wr_btdm_assert(file, line, ...)` 挂掉。IDF 的真实实现是另一份 C
+（`components/bt/porting_btdm/controller/btdm_common/src/btdm_osal_freertos.c`，基于 FreeRTOS），
+它在真实构建里**强定义覆盖**这些弱符号。
+
+**教训**：`nm` 只数"有没有定义"不够，**必须看类型字母**——`W`/`V` 意味着"有定义但会被覆盖"。
+
+**这 51 个就是里程碑 2 的真实工作量**（按类）：
+
+| 类别              | 数量 | 函数                                                                                                               |
+| ----------------- | ---- | ------------------------------------------------------------------------------------------------------------------ |
+| callout（定时器） | 9    | `callout_init/deinit/reset/stop/is_active/get_ticks/remaining_ticks/set_arg/mem_reset`                             |
+| event + eventq    | 11   | `event_init/deinit/reset/run/is_queued/get_arg/set_arg`、`eventq_init/deinit/get/put/put_to_front/remove/is_empty` |
+| 临界区            | 3    | `hw_enter_critical / hw_exit_critical / hw_is_in_critical`                                                         |
+| 中断分配          | 2    | `intr_alloc / intr_free`                                                                                           |
+| 内存              | 2    | `malloc / free`                                                                                                    |
+| 互斥              | 4    | `mutex_init/deinit/pend/release`                                                                                   |
+| 信号量            | 5    | `sem_init/deinit/get_count/pend/release`                                                                           |
+| 任务              | 2    | `task_create / task_delete`                                                                                        |
+| 时间              | 5    | `time_get`、`time_ms_to_ticks(32)`、`time_ticks_to_ms(32)`                                                         |
+| 杂项              | 5    | `ets_delay_us`、`get_time_forever`、`rand`、`srand`、`read_efuse_mac`                                              |
+
+可复用既有资产：`components/wifi-blobs/src/osi_impl.zig`（malloc/信号量/互斥/队列的语义与主机用例）、
+`components/wifi-blobs/src/sched.zig`（保存/恢复 sp/ra/s0..s11 的任务切换）、
+`board/src/rng.zig`（TRNG ⇒ `rand`/`srand`）、efuse 出厂 MAC（⇒ `read_efuse_mac`）。
+
+⇒ 里程碑 2 因此分两步：**2a 链接期已达成**（本节上半部分）；**2b 运行期 = 实现这 51 个 + config 结构体 +
+HCI 传输三件套**，其中 2b 的工作量远大于"10 个符号"。
 
 **HCI 传输层归属与两种模式的取舍（2026-11-17 核对）**：`hci_transport_init` **不在任何归档里**，是 IDF 的 C 源，
 且有**两份**同名实现——
