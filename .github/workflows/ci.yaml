@@ -63,6 +63,28 @@ jobs:
       - name: Run every lab's host tests and compare with the baseline
         run: bash scripts/check-lab-tests.sh
 
+  code-site:
+    # AGENTS 的入库义务：改动 practice/ 下任何工程源文件后必须重跑 `npm run code-site`。
+    # 以前这条只靠自觉 —— 2026-11-18 就漏过一次（checksum.zig 改了但代码站没重生成，
+    # 线上浏览器展示的是旧实现）。这条 job 把它变成机器判定：重新生成后必须没有 diff。
+    name: code site matches practice/ sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Regenerate and require an empty diff
+        run: |
+          npm run code-site
+          if ! git diff --quiet -- quartz/static/code; then
+            echo "::error::quartz/static/code 与 practice/ 源文件不一致 —— 跑一次 npm run code-site 并提交"
+            git diff --stat -- quartz/static/code | tail -20
+            exit 1
+          fi
+
   publish-tag:
     if: ${{ github.ref == 'refs/heads/v4' }}
     runs-on: ubuntu-latest
