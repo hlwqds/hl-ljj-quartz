@@ -5543,3 +5543,31 @@ fn shellPhyEnable(modem: u32) callconv(.c) usize {
 ⇒ **ICG 一直是对的**，"写 `0x64646000` 读回变 `0x64646400`"就是这一步覆盖。
 
 ⇒ **ICG 这条线彻底关闭**（blob 不写、我们写的就是 IDF 值）；`queue_send_ok a1=0x64646400` 那条伪线索一并作废。
+
+### ★★★ 修掉一个 instrumentation bug + 实现真·`clock_disable`
+
+**① 标签错位**：`hook_ids` 下标与 clock/coex 里的 `note()` id **系统性错开一位**：
+
+| 函数                        | 原 id | 实际标签           | 改成              |
+| --------------------------- | ----- | ------------------ | ----------------- |
+| `shellWifiClockDisable`     | `21`  | `wifi_clk_en` ❌   | **`22`**          |
+| `shellWifiResetMac`         | `22`  | `wifi_clk_dis` ❌  | **`23`**          |
+| `shellWifiClockEnable` 入口 | 无    | —                  | **补 `note(21)`** |
+| ICG 写入                    | `20`  | `queue_send_ok` ❌ | **`33`**          |
+
+⇒ **之前"OSI 139 `wifi_clk_en`"其实是 `clock_disable`**；修正后是 `OSI 137 wifi_clk_en` → `OSI 140 wifi_clk_dis`
+⇒ **两边 init 都做了 enable→disable 一对**（与 IDF 一致）。
+
+**② `shellWifiClockDisable` 原来是空桩**（只 `note` 不做事），而 IDF 的 `wifi_module_disable()` 会**真断电**
+（deps 反向 `configure(false)` + `SOC_PLL_SOURCE_CG` 写 `0x25`）。已按 IDF 反向顺序实现：
+`80x1 off → BB 组清 + rst_wifibb 脉冲 → MAC(bit9) off → 44M/APB off → LPCON ICG 清零 → hp1e0=0x25`。
+
+**结果**：
+
+```text
+MAC_ST after init = 0x0000e000     # 仍不清
+irq-sample … mac=0x00fff000         # start 仍在自旋
+panic 0
+```
+
+⇒ **补上真·断电后仍不清** ⇒ 这条也不是（但标签修复保留，否则后续序列对照全读错）。
