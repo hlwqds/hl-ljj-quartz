@@ -1525,3 +1525,27 @@ porting 层 9 个 · `ext_funcs` 表 · 公有地址 · init 15 步 / enable 6 �
 | 控制器要的池容量               | `evt=187 evtq=33 co=41 sem=20 mutex=16`                                                         |
 | init 链可达                    | step 5 完成（mempool + 3 个空实现 + 时钟门控 + MAC 复位）                                       |
 | 探针漏 `hw.initTimer()` 的代价 | 没有它 `nowUs()` 恒 0 ⇒ 采样中断永不到点、OSAL 时基恒 0（ADR-001:729 已记过一次，这次又踩）     |
+
+## 基础设施：POSIX 兼容层（主机侧完成 2026-11-18）
+
+与 R1–R4 并列的一件基础设施：`s31-firmware/components/posix-compat/`，把 POSIX 形状套在既有的
+`net-sockets` 表与 `osal` 内核上。**没有章节、没有板级日志** —— 它不进镜像，因此不满足本系列
+"每章都要有真实链路证据"的门槛，只在这里留档。
+
+| 项              | 内容                                                                                       | 证据                                                          |
+| --------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| 10 个模块       | `errno` `time` `addr` `fd` `waitq` `sync` `thread` `cond` `timer` `rwlock` · 85 项主机用例 | `s31-firmware` `21a2396`、`components/posix-compat/README.md` |
+| 内核复用        | `osal` 抽出成 `components/osal/`（零 `board` 依赖，闭包镜像逐字节同尺寸 913728 B）         | `3c42ac0`、`f6510f3`、`scripts/check-bt-link.sh`              |
+| 自持等待队列    | `sem_t`/`mutex` 不再借用 `osal.Sem` 的 64 槽共享池；多等待者 + 令牌交接                    | `4139108`                                                     |
+| 定时等待        | `sync.pump()` 由应用每 tick 推动；不调就永不到期                                           | `6340059`                                                     |
+| 每 Task `errno` | `sched` 上下文分 8 槽，表满退回 0 号槽并计 `overflows`                                     | `f43702b`                                                     |
+| 栈归调用方      | `pthread_attr_setstack`；默认池 `.bss` 64 KiB → 16 KiB                                     | `21a2396`                                                     |
+
+**为什么没有板级证据**：同一批文件不能同时属于两个模块（`net_sockets` 的 `selftest.zig` 根与
+`api.zig` 根），所以该组件目前只登记主机测试目标；且应用侧还没有消费者。收口它需要先统一
+`socket` 层的模块根，再跑容量门禁复核 `.bss`。
+
+**已明确挡在不做的一侧**：阻塞式 `accept`/`connect` 有两个硬前置 —— RX 泵与调用者必须是
+不同任务（本仓 RX 就是调用者在 `emac.rxPollCopy` 里喂 `Table`，原地阻塞即自死锁），
+且 `Table` 没有就绪通知路径（需动生产 socket 代码）。在那之前做出来的只是"轮询+睡眠"，
+不是阻塞（见 `components/posix-compat/README.md` §6.3）。
