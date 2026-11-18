@@ -1556,6 +1556,11 @@ porting 层 9 个 · `ext_funcs` 表 · 公有地址 · init 15 步 / enable 6 �
 | `e2e --board --profile net`                                                                              | **PASS**                                                                                                                                                |
 | 容量代价                                                                                                 | `net` +3.1 KB；`full` bin +62 KB，其中 **51 KB 是第二段窗口按 64 KiB 步进的 padding**，真实段增长约 10.8 KB（`capacity.json` 已 `--update` 并写明原因） |
 
+**阻塞 `accept` 也已板级验证**：主上下文当 RX 泵、任务当 accepter —— 阻塞 → 喂 SYN 唤醒后
+**再次阻塞**（子连接仍在 `syn_rcvd`，`accept` 拿不到）→ 喂 ACK 后返回 fd。"被唤醒≠成功"这一面
+在轮询模型里最容易被误判，所以单独断言了。三条实现规则写进了 ADR-002 追加：`Table.reset()` 必须
+保留钩子、`abort()` 必须通知、唤醒只能发生在**主上下文**（`resumeTask` 存的是调用者帧）。
+
 自检里 `join` **只在 `done` 为真时**调用 —— `join` 对未完成线程是真阻塞，调度切换若没按预期
 工作，宁可报失败也不要让开机 hang 在自检里。
 
