@@ -1,7 +1,7 @@
 ---
 title: 第二十九章：modem 之墙 —— 两次独立路径撞同一处的排查复盘
 date: 2026-11-18 02:00:00
-description: "把 BLE controller 与 IDF 自己的 PHY 都跑进自研 Zig RTOS 之后的复盘：私有寄存器区域不应答的根因最终锁定为三处时钟配置错误（位集 / RMW 不落地 / modem PLL 顺序），修好后 init 从 step 6 推进到 step 15；含 20 类观测陷阱与寄存器对拍方法。"
+description: "把 BLE controller 与 IDF 自己的 PHY 都跑进自研 Zig RTOS 之后的复盘：私有寄存器区域不应答的根因最终锁定为四处配置（三项错误 + 一项必需开关）（位集 / RMW 不落地 / modem PLL 顺序），修好后 init 从 step 6 推进到 step 15；含 20 类观测陷阱与寄存器对拍方法。"
 tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 ---
 
@@ -14,7 +14,7 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > **已达成的**：IDF 的真实 PHY 实现（`phy_init` / `modem_clock` / `periph_ctrl` 等 7 个对象）
 > 已链进自研 RTOS 镜像并**真的执行**；`zig build test` 36/36；`s31-firmware` 全绿。
 > **曾经的未达成**：BLE controller 与 PHY 校准都在同一处私有寄存器区域 stall ——
-> **现已定案**：那不是"无法从公开信息推导的前置"，而是**三处时钟配置错误**
+> **现已定案**：那不是"无法从公开信息推导的前置"，而是**四处配置（三项错误 + 一项必需开关）**
 > （`clk_conf` 位集 / `clk_conf1` 整字写 / modem PLL 写序），修好后 BLE init
 > 从 **step 6 推进到 step 15**。详见本节末尾的 `[!success]` 块。
 > **真正的教训**：公开头文件里的位定义足够，缺的是
@@ -173,16 +173,17 @@ if (esp_phy_load_cal_data_from_nvs(cal_data) != ESP_OK) {
 > 该区域是 `MODEM_BASE + 0xB000`，在 soc 头文件里**零定义**
 > （公开块止于 `SYSCON + 0x9C00` / `PWR + 0xD000` / `LPCON + 0xF000`）。
 
-> [!success] 真正的根因：**三处时钟配置错误**（2026-11-19 定案）
+> [!success] 真正的根因：**四处配置（三项错误 + 一项必需开关）**（2026-11-19 定案）
 >
 > `0x2010B000` 一读即挂**不是硬件边界**，而是那块私有区域**没有时钟**。
-> 三处错误全部在我们自己的移植层：
+> **四项缺一不可的条件**（前三项是配置错误，第四项是必需开关），全部在我们自己的移植层：
 >
 > | #   | 寄存器                         | 问题                                                 | 修法                                               |
 > | --- | ------------------------------ | ---------------------------------------------------- | -------------------------------------------------- |
 > | ①   | `clk_conf`（`SYSCON + 0x04`）  | 位集错：**多了 bit24、少了 bit27**                   | 补 `sec_ccm(26)` + `sec_bah(27)`，去掉 `zbmac(24)` |
 > | ②   | `clk_conf1`（`SYSCON + 0x14`） | **RMW 不落地**（缺 bit12–16，含 **bit16 `bt_apb`**） | **整字直接写** `0x003ff880`                        |
 > | ③   | **顺序**                       | syscon 写在 modem PLL 之前 ⇒ **被丢弃**              | `wr(0x2058_71E0, 0x3d)` **先**执行                 |
+> | ④   | **`phy_domain_enable`**        | 置 `false` ⇒ 两个时钟值仍正确，却**退回停在 step 6** | 保持 **`true`**（`porting.zig:208`）               |
 >
 > 修好后两个时钟字**与 IDF 逐位一致**：
 >
