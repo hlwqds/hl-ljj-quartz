@@ -1536,14 +1536,14 @@ porting 层 9 个 · `ext_funcs` 表 · 公有地址 · init 15 步 / enable 6 �
 **纯内存自检** —— 真任务、真阻塞、真唤醒、真 join，但**没有对端、没有报文**。所以它满足
 "能上板跑"，不满足"有真实链路证据"这一条章节门槛，按基础设施留档。
 
-| 项              | 内容                                                                                           | 证据                                                          |
-| --------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 10 个模块       | `errno` `time` `addr` `fd` `waitq` `sync` `thread` `cond` `timer` `rwlock` · **86** 项主机用例 | `s31-firmware` `21a2396`、`components/posix-compat/README.md` |
-| 内核复用        | `osal` 抽出成 `components/osal/`（零 `board` 依赖，闭包镜像逐字节同尺寸 913728 B）             | `3c42ac0`、`f6510f3`、`scripts/check-bt-link.sh`              |
-| 自持等待队列    | `sem_t`/`mutex` 不再借用 `osal.Sem` 的 64 槽共享池；多等待者 + 令牌交接                        | `4139108`                                                     |
-| 定时等待        | `sync.pump()` 由应用每 tick 推动；不调就永不到期                                               | `6340059`                                                     |
-| 每 Task `errno` | `sched` 上下文分 8 槽，表满退回 0 号槽并计 `overflows`                                         | `f43702b`                                                     |
-| 栈归调用方      | `pthread_attr_setstack`；默认池 `.bss` 64 KiB → 16 KiB                                         | `21a2396`                                                     |
+| 项              | 内容                                                                                                                                                       | 证据                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 10 个模块       | `errno` `time` `addr` `fd` `waitq` `sync` `thread` `cond` `timer` `rwlock` · **91** 项主机用例（含阻塞 IO 家族：`acceptBlock`/`connectBlock`/`recvBlock`） | `s31-firmware` `21a2396`、`components/posix-compat/README.md` |
+| 内核复用        | `osal` 抽出成 `components/osal/`（零 `board` 依赖，闭包镜像逐字节同尺寸 913728 B）                                                                         | `3c42ac0`、`f6510f3`、`scripts/check-bt-link.sh`              |
+| 自持等待队列    | `sem_t`/`mutex` 不再借用 `osal.Sem` 的 64 槽共享池；多等待者 + 令牌交接                                                                                    | `4139108`                                                     |
+| 定时等待        | `sync.pump()` 由应用每 tick 推动；不调就永不到期                                                                                                           | `6340059`                                                     |
+| 每 Task `errno` | `sched` 上下文分 8 槽，表满退回 0 号槽并计 `overflows`                                                                                                     | `f43702b`                                                     |
+| 栈归调用方      | `pthread_attr_setstack`；默认池 `.bss` 64 KiB → 16 KiB                                                                                                     | `21a2396`                                                     |
 
 **已进镜像并上板（2026-11-18）**：`firmware/build.zig` 把它登记为 section `posix`（group `net`）。
 为消除"同一批文件属于两个模块"，`net-sockets` 与 `net-tcp` 的 `selftest.zig` 从按文件导入改为
