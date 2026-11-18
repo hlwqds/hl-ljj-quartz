@@ -1,7 +1,7 @@
 ---
 title: 第二十九章：modem 之墙 —— 两次独立路径撞同一处的排查复盘
 date: 2026-11-18 02:00:00
-description: "把 BLE controller 与 IDF 自己的 PHY 都跑进自研 Zig RTOS 之后的复盘：私有寄存器区域不应答的根因最终锁定为四处配置（三项错误 + 一项必需开关）（位集 / RMW 不落地 / modem PLL 顺序），修好后 init 从 step 6 推进到 step 15；含 20 类观测陷阱与寄存器对拍方法。"
+description: "把 BLE controller 与 IDF 自己的 PHY 都跑进自研 Zig RTOS 之后的复盘：私有寄存器区域不应答的根因最终锁定为四处配置（三项错误 + 一项必需开关）（位集 / RMW 不落地 / modem PLL 顺序），修好后 BLE init 完整完成（`bt bringup: INITED`）；含 20 类观测陷阱与寄存器对拍方法。"
 tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 ---
 
@@ -16,7 +16,7 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > **曾经的未达成**：BLE controller 与 PHY 校准都在同一处私有寄存器区域 stall ——
 > **现已定案**：那不是"无法从公开信息推导的前置"，而是**四处配置（三项错误 + 一项必需开关）**
 > （`clk_conf` 位集 / `clk_conf1` 整字写 / modem PLL 写序），修好后 BLE init
-> 从 **step 6 推进到 step 15**。详见本节末尾的 `[!success]` 块。
+> **完整完成**（`bt bringup: INITED`）。详见本节末尾的 `[!success]` 块。
 > **真正的教训**：公开头文件里的位定义足够，缺的是
 > **"同一时刻读同一个寄存器、再逐位对拍"** 这套测量方法。
 > 结论见 29.7；测量纪律见 29.8 —— **那一节才是本章最大的可复用价值**。
@@ -24,11 +24,18 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 ## 29.1 起点：一个"卡死"
 
 自研 Zig RTOS（协作式调度 + 自写 OSAL，运行在 IDF 二级 bootloader 之上）链接 Espressif
-预编译的 BLE controller 归档。初始化走到 step 6 就停住：
+预编译的 BLE controller 归档。初始化曾长期停在 step 6：
 
 ```text
 bt bringup: enter step 6 r_btdm_task_init
 （无输出、无异常、无 panic）
+```
+
+**2026-11-19 已定案并修复**：根因是四项时钟配置条件（见本节末尾的 `[!success]` 块）。
+修好后初始化**完整完成**：
+
+```text
+bt bringup: INITED
 ```
 
 没有任何线索。没有 fault、没有日志、中断也停了。
@@ -176,7 +183,7 @@ if (esp_phy_load_cal_data_from_nvs(cal_data) != ESP_OK) {
 > [!success] 真正的根因：**四处配置（三项错误 + 一项必需开关）**（2026-11-19 定案）
 >
 > `0x2010B000` 一读即挂**是 init 停滞的表象，不是其原因**：真正的成因是那块私有区域**没有时钟**；
-> 四项配置修好后 init 已从 step 6 推进到 step 15。
+> 四项配置修好后 init 已**完整完成**（`bt bringup: INITED`）。
 > **该地址也可直读**：M1/M2 分步标记的捕获里，读前那行之后**仍有更晚的输出**
 > （`Xpuq 锚点` 在 `bringup.zig:271-273`、`bt ret: malloc` 来自 `OkE7`，都严格晚于探针）——
 > ⇒ **板子越过了那次读** ⇒ 读返回了；读后那行只是被输出交错吞掉。
@@ -195,7 +202,7 @@ if (esp_phy_load_cal_data_from_nvs(cal_data) != ESP_OK) {
 > clk_conf=0x7e601002   clk_conf1=0x003ff880
 > ```
 >
-> 而 BLE 初始化的进度从 **step 6 推进到 step 15**。
+> 而 BLE 初始化的进度**完整完成**（`bt bringup: INITED`）。
 >
 > ⇒ **"官方固件能跑而移植不能"的真正原因，是我们漏了三个时钟位 / 一次整字写 / 一个顺序。**
 
