@@ -10,12 +10,15 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > [!info] 本章导航
 > 系列索引：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]] · 上一章：[[ch28-bootstrap-power-performance|第二十八章：自举、功耗、性能与综合项目]] · 本章：modem 之墙
 
-> [!warning] 验证状态
-> 本章是一次**失败的定位复盘**，不是成功案例。
+> [!warning] 验证状态（**2026-11-19 更新：根因已定案**）
 > **已达成的**：IDF 的真实 PHY 实现（`phy_init` / `modem_clock` / `periph_ctrl` 等 7 个对象）
 > 已链进自研 RTOS 镜像并**真的执行**；`zig build test` 36/36；`s31-firmware` 全绿。
-> **未达成的**：BLE controller 与 PHY 校准**都**在同一处私有寄存器区域 stall。
-> **两条路径都撞墙**，因此问题不在"缺某个子系统"，而在镜像层面缺一个无法从公开信息推导的前置。
+> **曾经的未达成**：BLE controller 与 PHY 校准都在同一处私有寄存器区域 stall ——
+> **现已定案**：那不是"无法从公开信息推导的前置"，而是**三处时钟配置错误**
+> （`clk_conf` 位集 / `clk_conf1` 整字写 / modem PLL 写序），修好后 BLE init
+> 从 **step 6 推进到 step 15**。详见本节末尾的 `[!success]` 块。
+> **真正的教训**：公开头文件里的位定义足够，缺的是
+> **"同一时刻读同一个寄存器、再逐位对拍"** 这套测量方法。
 > 结论见 29.7；测量纪律见 29.8 —— **那一节才是本章最大的可复用价值**。
 
 ## 29.1 起点：一个"卡死"
