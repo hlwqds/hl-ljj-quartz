@@ -1541,9 +1541,19 @@ porting 层 9 个 · `ext_funcs` 表 · 公有地址 · init 15 步 / enable 6 �
 | 每 Task `errno` | `sched` 上下文分 8 槽，表满退回 0 号槽并计 `overflows`                                     | `f43702b`                                                     |
 | 栈归调用方      | `pthread_attr_setstack`；默认池 `.bss` 64 KiB → 16 KiB                                     | `21a2396`                                                     |
 
-**为什么没有板级证据**：同一批文件不能同时属于两个模块（`net_sockets` 的 `selftest.zig` 根与
-`api.zig` 根），所以该组件目前只登记主机测试目标；且应用侧还没有消费者。收口它需要先统一
-`socket` 层的模块根，再跑容量门禁复核 `.bss`。
+**已进镜像并上板（2026-11-18）**：`firmware/build.zig` 把它登记为 section `posix`（group `net`）。
+为消除"同一批文件属于两个模块"，`net-sockets` 与 `net-tcp` 的 `selftest.zig` 从按文件导入改为
+**经模块导入**；`posix` 自己也用同一形状（`api.zig` 作组件根、`selftest.zig` 作 section 根，
+且 `api.zig` **不导入 `board`**）。
+
+| 判据                                                                                                     | 证据                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 板级自检 15/15（真任务 / `sem_wait` 阻塞 / `sem_post` 唤醒 / `join` / `pthread_self` / 每 Task `errno`） | `s31-firmware` `logs/e2e-net-boot.log` 的 `section: posix`                                                                                              |
+| `e2e --board --profile net`                                                                              | **PASS**                                                                                                                                                |
+| 容量代价                                                                                                 | `net` +3.1 KB；`full` bin +62 KB，其中 **51 KB 是第二段窗口按 64 KiB 步进的 padding**，真实段增长约 10.8 KB（`capacity.json` 已 `--update` 并写明原因） |
+
+自检里 `join` **只在 `done` 为真时**调用 —— `join` 对未完成线程是真阻塞，调度切换若没按预期
+工作，宁可报失败也不要让开机 hang 在自检里。
 
 **已明确挡在不做的一侧**：阻塞式 `accept`/`connect` 有两个硬前置 —— RX 泵与调用者必须是
 不同任务（本仓 RX 就是调用者在 `emac.rxPollCopy` 里喂 `Table`，原地阻塞即自死锁），
