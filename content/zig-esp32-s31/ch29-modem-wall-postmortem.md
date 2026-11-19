@@ -554,14 +554,15 @@ bt osal: intr_alloc registered src=124
 
 日志：
 
-| 文件                                                           | 说明                                                                   |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `practice/zig-esp32-s31/logs/ch29-bt-three-root-causes.log`    | **修复前**的运行：结束于 step 18 的**假失败**（空桩返回调用者的 `a0`） |
-| `practice/zig-esp32-s31/logs/ch29-bt-sleep-sections-fixed.log` | 修好 `.iram_btslp*` 之后，**零 fault**                                 |
-| `practice/zig-esp32-s31/logs/ch29-bt-hci-directional.log`      | A/B 两条命令，`evt=1` 而 `btdm_tx` 变化                                |
-| `practice/zig-esp32-s31/logs/ch29-bt-hci-reset-ok.log`         | **最终**：`btdm_tx=2`，`0e 04 02 03 0c 00`（Reset status=0）           |
-| `practice/zig-esp32-s31/logs/ch29-bt-phy-calibrated.log`       | **PHY 标定**：`rc=0`、`cal=0x22feff`、`fe` 可读、往返不变              |
-| `practice/zig-esp32-s31/logs/ch29-bt-identity.log`             | **身份确认**：`manufacturer=0x02E5`（Espressif）                       |
+| 文件                                                           | 说明                                                                     |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `practice/zig-esp32-s31/logs/ch29-bt-three-root-causes.log`    | **修复前**的运行：结束于 step 18 的**假失败**（空桩返回调用者的 `a0`）   |
+| `practice/zig-esp32-s31/logs/ch29-bt-sleep-sections-fixed.log` | 修好 `.iram_btslp*` 之后，**零 fault**                                   |
+| `practice/zig-esp32-s31/logs/ch29-bt-hci-directional.log`      | A/B 两条命令，`evt=1` 而 `btdm_tx` 变化                                  |
+| `practice/zig-esp32-s31/logs/ch29-bt-hci-reset-ok.log`         | **最终**：`btdm_tx=2`，`0e 04 02 03 0c 00`（Reset status=0）             |
+| `practice/zig-esp32-s31/logs/ch29-bt-phy-calibrated.log`       | **PHY 标定**：`rc=0`、`cal=0x22feff`、`fe` 可读、往返不变                |
+| `practice/zig-esp32-s31/logs/ch29-bt-identity.log`             | **身份确认**：`manufacturer=0x02E5`（Espressif）                         |
+| `practice/zig-esp32-s31/logs/ch29-bt-bdaddr.log`               | **地址闭环**：`0x1009` 读回 `01:bb:00:00:00:02`（与 step 14 写入值一致） |
 
 > [!note] 关于 `ch29-bt-three-root-causes.log`
 > 它记录的是**修复前**的状态，最后一行 `enable FAILED at step 18 rc=181935`
@@ -851,7 +852,7 @@ mepc  = 0x40061b8a ← phy_rfcal_data_sub_new（0x40061b60）
 
 日志：`practice/zig-esp32-s31/logs/ch29-bt-phy-calibrated.log`
 
-## 29.17 最后一条：controller 报出了自己的厂商 ID
+## 29.17 应答的内容：厂商字节与地址闭环
 
 29.15 证明了"命令被处理、有应答"，29.16 证明了"PHY 标定做了事"。
 还剩下一个更基本的问题：**回应我们的到底是那颗芯片，还是一个恰好返回 0 的桩？**
@@ -875,9 +876,14 @@ bt HALT tx2: 0e,00,00,0e,e5,02
 | `[9]`          | `0x0E`      | `lmp_version`                             |
 | **`[10..11]`** | **`e5 02`** | **`manufacturer = 0x02E5 = 741`**         |
 
-⇒ **741 是 Espressif Systems 的 Bluetooth SIG 厂商 ID。**
+### 分成事实与推断
 
-⇒ **controller 报出了自己的真实身份。**
+**事实**（不依赖布局假设）：opcode 回显 `01 10`、status `0x00`、`plen=12` 自洽、载荷非零。
+
+**推断**（依赖"标准 Read Local Version 布局"）：`[10..11]=e5 02` ⇒ `manufacturer = 0x02E5`，
+与 Espressif 的 SIG 公司 ID 一致。
+
+⇒ **这条是本会话唯一需要"布局假设"的结论**，所以单独标注。
 
 ### 29.17.2 这一条的意义
 
@@ -928,3 +934,34 @@ const text = std.fmt.bufPrint(buf[0..200], fmt, args) catch return;  // ← 超�
 ⇒ **无遗留缺陷。**
 
 日志：`practice/zig-esp32-s31/logs/ch29-bt-identity.log`
+
+### 29.17.4 更强的收尾：读回我们写进去的地址
+
+厂商 ID 需要布局假设。而 `HCI_Read_BD_ADDR`（`0x1009`）不需要 —— 6 个地址字节直接排在应答末尾。
+
+```text
+bt HALT tx:  t=4 n=12 0e,0a,02,09,10,00
+bt HALT tx2: 01,bb,00,00,00,02
+```
+
+| 偏移      | 值                      | 字段                                                 |
+| --------- | ----------------------- | ---------------------------------------------------- |
+| `[1]`     | `0x0A`                  | plen 10 = ncmd(1)+opcode(2)+status(1)+**bd_addr(6)** |
+| `[3..4]`  | `09 10`                 | opcode `0x1009`                                      |
+| `[5]`     | `0x00`                  | status SUCCESS                                       |
+| `[6..11]` | **`01 bb 00 00 00 02`** | **BD_ADDR**                                          |
+
+⇒ **`01:bb:00:00:00:02` 正是 step 14 `r_esp_ble_ll_set_public_addr` 写入的地址。**
+
+| 判据         | 厂商 ID        | **BD_ADDR**                     |
+| ------------ | -------------- | ------------------------------- |
+| 依赖布局假设 | ✅ 需要        | ❌ 不需要                       |
+| 可外部核对   | ⚠️ 需查 SIG 库 | ✅ **与我们写入的值逐字节相同** |
+
+⇒ **闭环**：写进去 → controller 内部保存 → 经 HCI 原样读回。
+
+⇒ 这不仅是"能通信"，而是**"状态一致"**。
+
+> [!important] 为什么这是最好的收尾
+> 它**不需要任何解释**：那个地址是我们自己写进去的，它原样回来了。
+> 一个已知编程值逐字节出现在应答里，**自证**。
