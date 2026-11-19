@@ -1,0 +1,1065 @@
+�����ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1 2nd stage bootloader
+I (26) boot: compile time Nov 13 2026 21:42:42
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (32) boot.esp32s31: SPI Speed      : 80MHz
+I (36) boot.esp32s31: SPI Mode       : DIO
+I (40) boot.esp32s31: SPI Flash Size : 16MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00177000
+I (77) boot:  3 ota_0            OTA app          00 10 00190000 00180000
+I (84) boot:  4 ota_1            OTA app          00 11 00310000 00180000
+I (90) boot:  5 otadata          OTA data         01 00 00490000 00002000
+I (98) boot: End of partition table
+I (101) boot: Defaulting to factory image
+I (104) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=a4c10h (674832) map
+I (222) esp_image: segment 1: paddr=000b4c38 vaddr=2f000800 size=0b3e0h ( 46048) load
+I (233) esp_image: segment 2: paddr=000c0020 vaddr=40100020 size=160c0h ( 90304) map
+I (249) esp_image: segment 3: paddr=000d60e8 vaddr=2f00bbe0 size=04290h ( 17040) load
+I (257) boot: Loaded app from partition at offset 0x10000
+I (258) boot: Disabling RNG early entropy source...
+bt probe: hooks installed (now_ms=us/1000)
+bt probe: timer 3 -> 10 (must increase)
+irq#0 in=25 mepc=0x40065cfc mac=0x0000e000 b13=0 b14=0 ctx15=0 en=0 a0=0x02000000 a1=0x01000100 s0=0x20587000 ra=0x40065cf8
+bt probe: clic[25] 0x1fc00100 -> 0x1fc00100 (nmies)
+bt probe: irq enabled (probe only), t0=2ms
+A337K
+bt probe: init start
+bt probe: syscon+0x00 = 0x00000100
+bt probe: syscon+0x04 = 0x00201002
+bt probe: syscon+0x08 = 0x00000000
+bt probe: syscon+0x0c = 0x00000000
+bt probe: syscon+0x10 = 0x00000000
+bt probe: syscon+0x14 = 0x00000000
+bt probe: syscon+0x18 = 0x00000000
+bt probe: syscon+0x1c = 0x00000000
+bt probe: syscon+0x20 = 0x00002070
+bt probe: syscon+0x24 = 0x00000000
+bt probe: syscon+0x28 = 0x00000000
+bt probe: syscon+0x2c = 0x00000044
+bt probe: syscon+0x30 = 0x02508080
+bt probe: syscon+0x34 = 0x00000000
+bt probe: syscon+0x38 = 0x00000000
+bt probe: syscon+0x3c = 0x00000000
+clkrst+0x000 = 0x00000001
+clkrst+0x004 = 0x00000003
+clkrst+0x010 = 0x00000001
+clkrst+0x01c = 0x00000003
+clkrst+0x020 = 0x00000004
+clkrst+0x024 = 0x00000003
+clkrst+0x028 = 0x00000003
+clkrst+0x034 = 0x00000001
+clkrst+0x038 = 0x000156db
+clkrst+0x03c = 0x0000000f
+clkrst+0x040 = 0x00000001
+clkrst+0x044 = 0x0000000f
+clkrst+0x048 = 0x00000011
+clkrst+0x058 = 0x00415555
+clkrst+0x05c = 0x00000005
+clkrst+0x064 = 0x00000ba1
+clkrst+0x068 = 0x00000181
+clkrst+0x06c = 0x00800043
+clkrst+0x070 = 0x00800043
+clkrst+0x078 = 0x00000001
+clkrst+0x07c = 0x00000001
+clkrst+0x080 = 0x00000001
+clkrst+0x088 = 0x00000083
+clkrst+0x08c = 0x00000083
+clkrst+0x090 = 0x00000083
+clkrst+0x094 = 0x00000083
+clkrst+0x0a8 = 0x00000040
+clkrst+0x0d8 = 0x00000001
+clkrst+0x114 = 0x00000921
+clkrst+0x118 = 0x00000011
+clkrst+0x11c = 0x00000921
+clkrst+0x134 = 0x00000001
+clkrst+0x144 = 0x00000001
+clkrst+0x15c = 0x00000011
+clkrst+0x160 = 0x00001011
+clkrst+0x164 = 0x00001011
+clkrst+0x168 = 0x0000012c
+clkrst+0x16c = 0x0000001a
+clkrst+0x170 = 0x00000002
+clkrst+0x174 = 0x0000004d
+clkrst+0x17c = 0x00000101
+clkrst+0x180 = 0x00000102
+clkrst+0x184 = 0x00000103
+clkrst+0x188 = 0x00000505
+clkrst+0x18c = 0x00000107
+clkrst+0x190 = 0x00000117
+clkrst+0x194 = 0x00000105
+clkrst+0x198 = 0x0000010b
+clkrst+0x1a0 = 0x000003ff
+clkrst+0x1a4 = 0x000003ff
+clkrst+0x1a8 = 0x000003ff
+clkrst+0x1b0 = 0x00000001
+clkrst+0x1cc = 0x00000001
+clkrst+0x1d0 = 0x00000001
+clkrst+0x1d8 = 0x00000001
+clkrst+0x1dc = 0x00000001
+clkrst+0x1e0 = 0x00000025
+clkrst+0x1e8 = 0x00000107
+clkrst+0x1ec = 0x0000000c
+clkrst+0x1f0 = 0x00000004
+clkrst+0x1f4 = 0x00000004
+clkrst+0x1f8 = 0x00000001
+clkrst+0x1fc = 0x02509110
+uart0 采样[0] 0x607e8000
+uart0 采样[1] 0xe0008000
+uart0 采样[2] 0xe0008000
+uart0 采样[3] 0xe0008000
+ps n=256 pc=0x2f8036cc s0=0x3 a0=0x7a1200 a1=0x1b
+FE800=1
+bt bringup: BOOTSTATE esp_phy_enable(BT) done, anchor[+0x28]=0x0
+bt bringup: enter step 1 mempool
+bt mempool: need evt=187 evtq=33 co=41 sem=20 mutex=16 / cap 384/96/128/64/64
+bt mempool: ok evt=187 evtq=33 co=41btbbbbt bringup: enter step 3 btdm_external_init
+bt bringup: enter step 4 btdm_coex_init
+bt bringup: enter step 5 btdm_lp_enable_clock
+bt lp: clk_conf=0x7e601002 clk_conf1=0x003ff880 lpcon=0x00000006
+bt lp: gates conf_ok=true conf1_ok=true coex_ok=bbbbbbbbbbbbt phy: domain clocks on (pll=0x3d conf1|=FE lp18|=i2c_mst)
+bt bringup: enter step 52 init_phy
+bt phy: enable modem=2 icg+phy_wifi_enable_set+bb_wdg+conf1 done
+bt phy: calib rc=0 cal[10..14]=0x22feff fe_readable=1 fe=0x5ac968f1
+bt bringup: PHY enabled AFTER step 5 (idf order)
+bt brbt bringup: Xpuq 锚点 P=0x00000000 (init 前为 0 是正常的，oracle 亦如此)
+bt ret: malloc(76) => 0x2f023bQ1 0 0 0
+Q2 0 0 0
+Q3 0 0
+Q4 55 54
+Q5 95 2706 0 126
+ZU 125->4,4 spins=49404 cc=3000000
+A0/342184
+
+M0 2244 0x2f022950
+
+M1 132 0x2f023228
+
+M2 820 0x2f0232c0
+
+M3 80 0x2f023608
+
+M4 64 0x2f023668
+
+M5 76 0x2f0236b8
+
+MC 6 sz=76 ret=0x2f0236b8
+
+CN 0x2f023218 0x98 24
+
+D55.3
+
+Mosal> eventqInit
+
+bbbbbbbQ1 0 0 0
+Q2 0 0 0
+Q3 0 0
+Q4 72 69
+Q5 101 2791 0 126
+ZU 126->4,4 spins=49891 cc=3000000
+A0/341000
+
+M0 2244 0x2f022950
+
+M1 132 0x2f023228
+
+M2 820 0x2f0232c0
+
+M3 80 0x2f023608
+
+M4 64 0x2f023668
+
+M5 76 0x2f0236b8
+
+M6 8 0x2f023718
+
+M7 36 0x2f023738
+
+MC 20 sz=8 ret=0x2f023b98
+
+CN 0x2f023218 0x98 80
+
+D72.19
+
+Mosal> eventInit
+
+Mosal> eventInit
+
+Mosal> eventqInit
+
+bbt bbbt bringup: enter step 8 r_btdm_hci_fc_env_init
+bt ret: malloc(20) => 0x2f023bb8
+bt ret: malloc(8) => 0x2f023be0
+bt bringup: enter step 9 esp_register_ext_funcs
+bt bringup: enter step 9 esp_ble_register_bb_funcs
+bt bringup: enter step 10 r_ble_controller_init
+bt coex: register_ble_cb type=0
+bt coex: register_ble_cb type=1
+bt bringup: enter step 11 ble_msys_init
+bt bringup: public addr 01:bb:00:00:00:02
+bt bringup: enter step 14 r_esp_ble_ll_set_public_addr
+bt bringup: enter step 15 hci_transport_init
+bt hci: transport ready (own ops, no VHCI ring)
+bt watch: btslp16=0xfe47a783 btslp0=0x2f0104b7
+bt bringup: INITEDbbbt bringup: enter step 17 r_base_stack_enable
+bt bringup: enter step 18 r_conn_stack_enable
+bt bringup: enter step 19 r_btdm_hci_fc_enable
+bt bringup: enter step 20 r_btdm_task_enable
+bt call: mutex_pend slot=0x2f0236bc tmo=4294967295
+bt ret: mutex_pend => 0
+bt osal: arm src=124 -> CLIC input 60, mibbt sbtbbbbbbbbbbbtbtbbbbt archibbbbbbt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=50000 mepc=0x4006c6be
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=100000 mepc=0x4006c18c
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=150000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=200000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=250000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=300000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=350000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=400000 mepc=0x4006c190
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=450000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=500000 mepc=0x4006c192
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=550000 mepc=0x4006c190
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=600000 mepc=0x4006c190
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=650000 mepc=0x4006c190
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=700000 mepc=0x4006c188
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+NMI n=750000 mepc=0x4006c6be
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
+bt HALT: evt=1 cmds=5 btdm_tx=3 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: t=4 n=14 0e,0c,02,01,10,00
+bt HALT tx2: 0e,00,00,0e,e5,02
