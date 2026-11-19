@@ -1051,6 +1051,12 @@ bt HALT tx2: 01,bb,00,00,00,02
 | **挂住发生在"开始广播"这条分支里** | Enable=1 时停在 22 / tx=5   |
 | HCI 通路与参数编解码               | ✅ 完全正常                 |
 
+| **当前树的状态** | `0x200A` 的 Enable **= 1**（真正开始广播）⇒ **会挂** |
+
+> [!warning] 烧当前树会看到挂住 —— 那是**已定位的缺陷**，不是回归
+> 对照实验的 `Enable = 0` 版本**不能留在树里**：它会让构建静默地"通过"，
+> 而那只是关闭了功能。
+
 > [!important] 七次结论，只有这一次有对照实验
 > 前六次关于 LE 的解释（ROM printf / dump 钩子 / 日志洪水 / 静音 / 上限 20 / 布局）
 > 全部被推翻。第七次之所以成立，不是因为它更"合理"，
@@ -1151,14 +1157,17 @@ RAM 槽只解决"写"。要**彻底去掉 UART**，标记必须落在 **host 能
 
 ```bash
 # 板子跑 LE（每条命令前把阶段号写进 0x186000）
+# 布局：word0 = magic|stage，word1 = btdm_tx<<16 | evt_count，word2/3 = FE 块快照
 # 卡住后，host 直接读 —— **完全不经过 UART**
 esptool -p /dev/ttyUSB0 read-flash 0x186000 0x40 /tmp/stage.bin
 xxd /tmp/stage.bin
 ```
 
-> [!note] 状态：**已实现并验证** —— 从 host 读 `0x186000` 得到阶段号与计数器快照，全程不经过 UART。
-> flash 写需要 erase(4 KiB)+write，本裸机工程目前没有接 flash 驱动；
-> 可复用 `ota_ab` 已有的扇区写入路径。**在此之前，LE 的问题仍无可靠仪器回答。**
+> [!note] 状态：**已实现并验证**
+> ROM 原语直接声明在 `probe.zig` 里
+> （`esp_rom_spiflash_erase_sector` / `_write`），**不需要额外驱动**；
+> 擦写包在清 `mstatus.MIE` 的临界区里，且 `erase_sector` 收的是**扇区号**。
+> ⇒ **LE 的问题已经被这台仪器回答**（见 29.18.3b）。
 
 ### 29.18.6 交接
 
