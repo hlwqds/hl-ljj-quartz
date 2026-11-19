@@ -1197,3 +1197,40 @@ xxd /tmp/stage.bin
 | PHY 首次标定                  | ✅                                                                |
 | 三道观测防线                  | ✅ 就位并验证"会失败"                                             |
 | **LE 广播**                   | 🔍 **已定位到 `0x200A` 内部**（stage 23 未写 + `btdm_tx` 停在 5） |
+
+### 29.18.7 追加（2026-11-20）：硬件触发器打通，vendor PC 首次可观测
+
+RISC-V debug trigger（`mcontrol`）在这颗核上**实测可用**，CSR 地址是
+Debug Spec v1.0 标准映射（此前"tdata1=0x7a0/tcontrol=0x7a3"的记录全部作废，
+详见固件仓 `components/bt-blobs/README.md` 终局裁定，提交 `5e3979c`/`32c5e33`/`c1645f0`）：
+
+| CSR      | 地址  | 实测                                            |
+| -------- | ----- | ----------------------------------------------- |
+| tselect  | 0x7a0 | WARL 夹 0..3                                    |
+| tdata1   | 0x7a1 | LOAD=0/STORE=1/EXEC=2/U=3/M=6，命中后 bit30=HIT |
+| tdata2   | 0x7a2 | 地址精确保留                                    |
+| tcontrol | 0x7a5 | MTE=bit3/MPTE=bit7，写 `0x88` 使能              |
+
+两次命中（记录 `{FEEF, mcause, auth_pc, tdata1_rb, tdata2_rb}` @0x18B000，
+trap 直写不屏蔽 MIE）：
+
+1. STORE@`0x20704184`（PMU_RF_PWC）→ auth_pc=**`0x2f00c3e2`**：
+   vendor 把 PMU_RF_PWC 高半字清零（`c.slli 16`+`c.srli 16` = 零扩展低半字），
+   撤电源请求方向 —— 与单臂实验写 `0xFFFF0000` 置位的是同一半字。
+2. LOAD@`0x2010047C` → auth_pc=**`0x2f828a5c`**：vendor FE 轮询环环首。
+   objdump 解码：**0x2010047C bit16=出环条件**（置位走 epilogue 返回），
+   **0x201008D0[21:20]=等待位**（为 0 回跳环首自旋），
+   `0x201011AC` 是 vendor 自维护 16 位轮询计数器（直读可判环是否在转）。
+   `0x2f828a78` 旧谜值 = 环内 `andi/beqz` 对，地址假设闭环。
+
+> [!warning] 这是 FE 标定侧的环，不是 §29.18.4 的挂点环
+> 0x2f828a5c 环基址 `a3=0x20100000`；§29.18.4 归档函数
+> `r_sym_ble_NZbbpXEXzbgRpDNnAbBu` 基址 `a4=0x2010A000`（写 `0x2010A8xx`）。
+> 两件事，别合并。
+
+**§29.18.2 开放项的收口路径**：对归档轮询所等的状态位地址装 LOAD 观察点
+（地址从 bt-blobs/README.md 的归档反汇编取准），命中记录的 `auth_pc` 将
+第一次给出归档内部函数自己的 PC，命中时的 a0/a1 即轮询地址与期望值。
+三个踩坑已固化：读 `0xffff0000` = load fault 直接 halt；读 `0x2010D020..+3C`
+挂总线；pmu_init 之后屏蔽 MIE 的 flash 写静默失败（记录必须直写 +
+本轮构建独有 magic，否则与残留分不清）。
