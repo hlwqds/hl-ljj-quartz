@@ -560,6 +560,8 @@ bt osal: intr_alloc registered src=124
 | `practice/zig-esp32-s31/logs/ch29-bt-sleep-sections-fixed.log` | 修好 `.iram_btslp*` 之后，**零 fault**                                 |
 | `practice/zig-esp32-s31/logs/ch29-bt-hci-directional.log`      | A/B 两条命令，`evt=1` 而 `btdm_tx` 变化                                |
 | `practice/zig-esp32-s31/logs/ch29-bt-hci-reset-ok.log`         | **最终**：`btdm_tx=2`，`0e 04 02 03 0c 00`（Reset status=0）           |
+| `practice/zig-esp32-s31/logs/ch29-bt-phy-calibrated.log`       | **PHY 标定**：`rc=0`、`cal=0x22feff`、`fe` 可读、往返不变              |
+| `practice/zig-esp32-s31/logs/ch29-bt-identity.log`             | **身份确认**：`manufacturer=0x02E5`（Espressif）                       |
 
 > [!note] 关于 `ch29-bt-three-root-causes.log`
 > 它记录的是**修复前**的状态，最后一行 `enable FAILED at step 18 rc=181935`
