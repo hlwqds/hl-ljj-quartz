@@ -10,7 +10,7 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > [!info] 本章导航
 > 系列索引：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]] · 上一章：[[ch28-bootstrap-power-performance|第二十八章：自举、功耗、性能与综合项目]] · 本章：modem 之墙
 
-> [!warning] 验证状态（**2026-11-19 更新：根因已定案**）
+> [!warning] 验证状态（**2026-11-20 更新：墙推进到 FE 测量 FSM**；§29.18 的"根因已定案"已被 §29.19 修正——bringup init/enable 全通，剩余单点是 FE 测量电路从未发车）
 > **已达成的**：IDF 的真实 PHY 实现（`phy_init` / `modem_clock` / `periph_ctrl` 等 7 个对象）
 > 已链进自研 RTOS 镜像并**真的执行**；`zig build test` 36/36；`s31-firmware` 全绿。
 > **曾经的未达成**：BLE controller 与 PHY 校准都在同一处私有寄存器区域 stall ——
