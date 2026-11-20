@@ -1421,7 +1421,14 @@ bt HALT tx: 0e,04,02,0a,20,00                        ← 0x200A LE Set Advertisi
 
 blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、controller 处理、
 事件回传——**"命令无回包"墙同步破除**，LE 广播使能被 controller 接受
-（Status SUCCESS；是否真有射频包在线上，待空中对账）。
+（Status SUCCESS）。
+
+**空中对账（同夜，判定：未辐射）**：probe 首事件后改为继续泵 600 s（不再
+立刻 halt——旧版广告只开几毫秒），宿主机 hci0 BLE 扫描（sanity 可见手机/
+音箱）与板子泵窗同步两轮，`01:BB:00:00:00:02` 零命中 ⇒ **软件链完整但射频
+未发波**，与 burst 快照 `0x201098BC=0`（合成器未锁定）自洽。真实时钟还原后
+`phy_track_pll_internal` 的真 regi2c 不再卡流程（泵窗 135 s+ 无挂）。剩余
+单点：模拟域完成度（98BC.bit2 合成器锁定）——见本节末"下一会话"。
 
 ### 第 4 条可迁移教训（并入上面三条）
 
@@ -1430,6 +1437,7 @@ blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、con
 跳转"。用 `addr2line -i` 拿行号、`objdump` 核对失败块 `jal` 的落点，
 是这类 bug 的秒杀配方。
 
-**下一会话**：①空中验证（手机扫描 02:00:00:00:BB:01 / sniffer）；②恢复
-真实时钟路径，观察 `phy_track_pll_internal` 在真 regi2c 下是否停滞；
-③把 net-bt 生产 section 对齐本探针序列。
+**下一会话**：①合成器锁定（98BC.bit2）——FE 仪器链直读模拟域完成度，
+配合官方 oracle 寄存器对拍；②用已验证的 600 s 泵窗 + 手机端 nRF Connect
+复扫（宿主机 btusb 扫描每轮 daemon 重启后只有第一次可用，仪器坑已记录）；
+③net-bt 生产 section 对齐本探针序列。
