@@ -1488,8 +1488,14 @@ step 20 task_enable **首次真实等待**并挂——反证旧轮的 ENABLED �
 满足）。时钟实验已 compile-time 门控（rtc_clock_experiment=false，挂死与其
 无关已实证）。
 
-**下一会话**：①定位 controller 读时基的接口（反汇编 task/ISR 链的时基读取，
-或对照官方 trace 的 LP timer 读取寄存器）并接通——这是 BB 调度的源头活水；
-②接通后 task_enable 应完成 → ENABLED 为真 → FE 走动 → 广播上线；
-③`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/mac_map/c50），任何改动
-先看 FE 是否走动。
+**A/B 矩阵闭合（同夜终极）**：RTC clk_en ON/OFF × esp_btbb_enable × IE 延迟
+四组合全跑——**step20 挂死仅与 esp_btbb_enable 相关**（RTC ON/OFF 均挂）⇒
+controller 时基**非 RTC_TIMER**（137kHz counter 走动也不解）——候选收敛：
+SYSTIMER（0x20399000）或需 LL 显式武装的 BB timer。RTC clk_en 独立常开入库
+（counter 走动是后续判读基础）；deferred IE（泵循环 round>=8 才开 intctl[21]
+IE）入库防 trap 上下文风暴。
+
+**下一会话**：①定位 controller 真实时基（SYSTIMER 使能/读取，或反汇编 task
+的 adv-enable 处理路径找 BB timer 武装写）；②接通后 task_enable 完成 →
+ENABLED 为真 → FE 走动 → 广播上线；③`bt diag` 行已固化（rfready/fe/
+taskpc/qput/rtc/brg/tim/h34/h35/c50），任何改动先看 FE 是否走动。
