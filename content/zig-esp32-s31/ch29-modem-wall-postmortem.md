@@ -1573,15 +1573,19 @@ p[0]!=0 才读 q=p[12]、state=q[0]：state==2 ⇒ 字节 0x2010D020==0 → 返�
 `st=0x0d/0x1ffe/0x0000`（位掩码冻结+计数恒零）⇒ 环机械性不终止。
 **最终收敛（同夜 NMI2/NMI3 判别轮）**：恒返回 1 的真正路径更前置——**调度器
 对象指针 p=\*(0x2f011034)=NULL**（全镜像 32 引用零写者+.bss；NMI2 板载
-167/167 p=0）。根因再收敛（NMI3 实测 cfg.ble[10]=0x0105 非零，"config 旗标为 0"假说
-证伪）：描述符实为**栈上 sp+72 结构**（0x40061ac0 `addi s1,sp,72` 重载
-s1），其 offset 10 由 init 的 -9/-10/-11 中间步（PsB8qxrZXPdSUAqQMBRY /
-ZGgifdtgyUnZ7f0ME7VH）填写、实测为 0 ⇒ Zth2 early-out（返回 0=成功语义）
-⇒ rc=0、p=NULL、环永旋。**缺口回到 BB 事件链**（精确到函数级：上述两
-函数为下轮反汇编对象，它们向该结构写什么、数据源是什么硬件事件 = 最后
-落点）。⚠ 字节 0x2010D020 属读挂总线毒区，"恒 0"系推断非实测。另：
-mute=1 为流程进度前提（0x2006 分发是巨预算环，开日志即假挂）；boot1
-单例 rst:0x1a 未归因。
-mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
-chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
-timer-HIST/fwd 判别桩）全量就位。
+167/167 p=0）。根因终判（"栈 sp+72 结构"系错位解码伪影，已撤回）：正确对齐的反汇编
+
+- 板载实测 **cfg.btdm[10]=0** ⇒ **s1=&cfg.btdm 全程未重载**，描述符 =
+  BtdmCfg+10 的 u16 = {sleep_en=0, version_num=0}，arg[0]=0 ⇒ Zth2
+  early-out（返回 0）⇒ 槽 NULL、rc=0。-9/-10/-11 步是普通顺序 init 步未
+  失败（失败会 rc=-N 在 step20 前中止）。**sleep_en=1 判别轮**：槽建成
+  （0x2f025140 ✓）但调度器在 32zs9B7Gv9vHIVpsl2A7 内经未注册的 obj[4]
+  回调槽 jalr 跳 0 ⇒ rst:0x1a ×35（新墙 = **sleep/调度回调未注册**，注册
+  API = r_btdm_sleep_set_sleep_cb 一族，官方 bt.c 会调、我们没有）。⚠ 官方
+  oracle idf_cfg192[178] 同样 sleep_en=0 ⇒ p==NULL 在官方也是常态，非差异
+  点；⚠ 字节 0x2010D020 属读挂总线毒区未实测。trap 仪器修复：cause=2 对
+  mepc==0 不再 +4 跳过（原会把 NULL 调用放大成 double fault 风暴）。另：
+  mute=1 为流程进度前提；boot1 单例 rst:0x1a 未归因。
+  mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
+  chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
+  timer-HIST/fwd 判别桩）全量就位。
