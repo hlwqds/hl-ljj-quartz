@@ -1427,8 +1427,11 @@ blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、con
 立刻 halt——旧版广告只开几毫秒），宿主机 hci0 BLE 扫描（sanity 可见手机/
 音箱）与板子泵窗同步两轮，`01:BB:00:00:00:02` 零命中 ⇒ **软件链完整但射频
 未发波**，与 burst 快照 `0x201098BC=0`（合成器未锁定）自洽。真实时钟还原后
-`phy_track_pll_internal` 的真 regi2c 不再卡流程（泵窗 135 s+ 无挂）。剩余
-单点：模拟域完成度（98BC.bit2 合成器锁定）——见本节末"下一会话"。
+`phy_track_pll_internal` 的真 regi2c 不再卡流程（泵窗 135 s+ 无挂）。泵窗活值诊断（diag 行）进一步精确化：`98BC.bit2=1`（RF ready **已置位**，
+旧 stage-22"位永不置位"已成历史）、`I2C0_CTRL=0x01700266` 与官方第二笔事务
+值逐字一致——但 **FE 前端计数器（0x201011AC）全窗冻结 = 0**：BB 事件调度器
+从未调度广播包，"Command Complete SUCCESS"只是软件状态机收货。剩余缺口
+精确到 **BB 层 adv 调度未运行**（旧 bb_v2_init 协作模型的层面）。
 
 ### 第 4 条可迁移教训（并入上面三条）
 
@@ -1437,7 +1440,8 @@ blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、con
 跳转"。用 `addr2line -i` 拿行号、`objdump` 核对失败块 `jal` 的落点，
 是这类 bug 的秒杀配方。
 
-**下一会话**：①合成器锁定（98BC.bit2）——FE 仪器链直读模拟域完成度，
-配合官方 oracle 寄存器对拍；②用已验证的 600 s 泵窗 + 手机端 nRF Connect
-复扫（宿主机 btusb 扫描每轮 daemon 重启后只有第一次可用，仪器坑已记录）；
-③net-bt 生产 section 对齐本探针序列。
+**下一会话**：①BB 层 adv 调度前置——bb_v2_init 协作路径（回调表
+[a4+36] 在 enable 里的注册次序）与 controller 内部定时器（sleep clock /
+BB 调度 tick）接线核查；②`bt diag` 行（rfready/conf0/ctrl/fe）已固化为
+仪器，任何改动后先看 FE 计数器是否开始走动；③net-bt 生产 section 对齐
+本探针序列。
