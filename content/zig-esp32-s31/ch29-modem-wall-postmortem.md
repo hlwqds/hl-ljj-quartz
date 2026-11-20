@@ -1462,10 +1462,14 @@ btbb_enable → ble_stack_enable），内部 `bt_bb_v2_init_cmplx` 首次经正�
 跳过 IE+桥（稳定，brg=0/0/0）。`trap.romHandler(44)`（input60→ext44）读回
 `0x0078003a` = 垃圾 ⇒ blob 真 ISR 不在 ext 44 或表布局不同。
 
-**ROM 表扫描 + MAP 读回（同夜最末）**：blob 真 ISR 挂在 **ext 34/35/37**
-（0x2f81281e/0x2f815258/0x2f07f19c——blob 自己的 CLIC 输入编号，与
-src&63=60 的猜测体系不同）；ext 44 空（与 romHandler 读回垃圾一致）。
-MAP 读回 `mac_map=0x13C` 与写入一致——**软件路由层完全正确**。
+**ROM 表扫描 + MAP 读回（同夜最末）**：ROM 表（0x2f07f070，`{fn,arg}` 对
+@n\*8，n=外部号——实现核对无误）非零 handler 在 **ext 34/35/37**（fn 候选
+0x2f81281e/0x2f815258/0x2f07f19c）。ext 34 的 fn 值**奇数**（RISC-V 函数指针
+不合法）⇒ 该槽疑似存 arg 或表区间错位；ext 35/37 偶对齐像真函数。ext 44 空
+（与 romHandler 读回垃圾一致）。对应 blob 期望的 CLIC 输入 = **ext+16 =
+50/51/53**。
+MAP 读回 `mac_map=0x132`（=50|pass，路由到 50）与写入一致——**软件路由层
+完全正确**。
 **终判：fe=0 + brg=0/0/0（源 124 从未触发）+ 任务驻停 eventqGet ⇒ BT MAC/BB
 硬件从未产生中断 = BB 调度器从未武装任何事件**——esp_btbb_enable/
 bb_v2_init_cmplx 已正式运行仍如此，缺口在 blob 私有调度域的 schedule arm 写。
