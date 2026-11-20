@@ -1592,9 +1592,13 @@ LP/RTC 时钟门跨 rst:0x1a 累积，待验）。
   BtdmCfg+10 的 u16 = {sleep_en=0, version_num=0}，arg[0]=0 ⇒ Zth2
   early-out（返回 0）⇒ 槽 NULL、rc=0。-9/-10/-11 步是普通顺序 init 步未
   失败（失败会 rc=-N 在 step20 前中止）。**sleep_en=1 判别轮**：槽建成
-  （0x2f025140 ✓）但调度器高频做 **u64 时间换算**（koby0AUV/H2OWtZ 系走
-  \_\_udivdi3 软件除法，除 rtc_freq=32000 非 2 幂）⇒ CPU 钉在 udivmod
-  （202/202）⇒ 睡眠路径需要睡眠时基基础设施，裸机暂缓（sleep_en 回退 0）。
+  （0x2f025140 ✓）。⚠ 早期归因"调度器高频做 u64 时间换算 ⇒ 需睡眠时基
+  基础设施"**已撤回**：u64 除法热点经 **mcontrol6 EXEC 断点点名 = IDF 的
+  phy_xtal_duty_cal**（esp_phy_enable → register_chipv7_phy → phy_rf_init
+  → phy_xtal_duty_cal_init → phy_xtal_duty_cal → \_\_udivdi3）——位于 **PHY
+  判别支线**，与 BT 的 sleep/调度路径无关（⚠ 断点命中的抓包与 202/202
+  udivmod 样本来自不同抓包、未逐样本对齐，但同一探针流程中除法段属 PHY
+  支线，以断点点名为准）。
   同时暴露新墙 = **sleep/调度回调未注册**：调度器经 obj[4] 调回调，未注册
   时 `.L272` = **btdm_sleep.c:684 assert 绕回调用点** ⇒ jalr 0 ⇒ rst:0x1a
   ×35。注册 API = `r_btdm_sleep_set_sleep_cb`，**5 参**（obj[4]=cb、
