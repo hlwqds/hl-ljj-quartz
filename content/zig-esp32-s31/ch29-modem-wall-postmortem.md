@@ -1450,11 +1450,19 @@ handler 挂 trap 分发表（intrAlloc 只存池子从未挂表）、RTC clk_en�
 IE+handler（MAP 路由保留）即稳定——⇒ **BT MAC 中断确实触发**（路由修复
 实证），剩余缺口精确为 **ISR 桥**：blob handler 在 trap 上下文不安全（其内
 eventqPut→resumeTask 破坏调度器）。代码 `isr_bridge=false` 旗双藏
-IE+handler，桥完成后置 true。负结果入库：RC32K_OEN 写不粘住、
-SLOW_CLK_SEL=1 会杀死原本走动的 RTC 计数器源（已回退）。
+IE+handler，桥完成后置 true。负结果更正：RC32K_OEN 首轮写错了地址（+0x0 bit7 = 别的字段），**正确地址
+LP_CLK_PO_EN（+0x4）bit7** 使能后 `poen=0x80` 粘住 ✓、RTC counter 继续走 ✓——
+振荡器不是（唯一）缺口。SLOW_CLK_SEL=1 会杀死原本走动的 RTC 计数器源
+（已回退）。另有 **esp_btbb_enable 已补进 enable 链头**（官方序 phy_enable →
+btbb_enable → ble_stack_enable），内部 `bt_bb_v2_init_cmplx` 首次经正式入口
+运行 ✓ 无挂。
 
-**下一会话**：①写 ISR 桥——trap 内只置 flag 记 fire，主泵循环里代跑 blob
-handler + resumeTask（"唤醒只能在主上下文"规则的正解），完成后置
-`isr_bridge=true` 并观察 FE 计数器；②`bt diag` 行已固化（rfready/txphase/
-fe/taskpc/qput/qok/rtc/rootc），任何改动先看 FE 是否走动；③net-bt 生产
-section 对齐本探针序列。
+**handler 溯源（同夜末）**：blob 传给 osal `intr_alloc` 的 **fn\_=null**
+（IDF 语义合法——handler 另行注册）；`intrHandlerOf` 的非空过滤因此正确
+跳过 IE+桥（稳定，brg=0/0/0）。`trap.romHandler(44)`（input60→ext44）读回
+`0x0078003a` = 垃圾 ⇒ blob 真 ISR 不在 ext 44 或表布局不同。
+
+**下一会话**：①ROM 表全扫描（ext 0..63 非零项）定位 blob 真 ISR，桥 v2
+包装它（trap 内只入环，主泵代跑——`isr_bridge` 旗与桥结构已在位）；②
+`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/poen/brg/romh），任何改动
+先看 FE 是否走动；③net-bt 生产 section 对齐本探针序列。
