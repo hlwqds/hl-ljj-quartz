@@ -1505,6 +1505,21 @@ FE 计数器冻结 = MAC 块时钟门未开或 BB timer 未武装——INT_EN/ti
 event_run → jalr 2f00b03c（blob schedule）` 三段循环——8 事件消费后回
 eventq_get 等待，BB 中断不触发 ⇒ task 饿死在 eventq_get（taskpc 实证）。
 
+**时序大解码（同夜终极，路由 v3 + deferred IE 轮）**：
+
+```
+enter step 20 task_enable → mutex_pend ⇒ 0
+→ arm src=124 → input 21（blob 在 task_enable 内部 intr_alloc——hook 接住）
+→ bt hci >> CMD opcode=0x2006（HCI 首命令发出！）
+→ osal> eventRun（任务 eventRun 循环跑起来了！）
+→ 静默（无 Command Complete 应答 ⇒ 等应答挂死）
+```
+
+⇒ 三件此前从未发生的事同轮出现：①intr_alloc 在 task_enable 内部完成；
+②HCI 首命令发出；③任务 eventRun 循环跑起来。**路由 v3 + deferred IE 是
+转折点**。当前挂点：**0x2006 后无应答** ⇒ MAC 中断应答链未闭合（BB 中断
+源静默/INT_EN 未开/BB timer 未武装三选一）。
+
 **下一会话**：①反汇编 task 的 adv-enable 处理路径找 BB schedule arm 写 +
 MAC/BB 块 INT_EN/timer 寄存器（mac_isr 链顺藤）；②官方 oracle trace 对拍；
 ③`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/tim/h5），任何改动
