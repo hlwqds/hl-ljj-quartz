@@ -1445,9 +1445,16 @@ blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、con
 应答全链投递消费 ✓。四件套补齐：中断路由 MAP 表（0x2058_5000+src\*4，
 BT_MAC=124/BT_BB=125，此前**整段缺失**）、CLIC prio 非零+IE、blob ISR
 handler 挂 trap 分发表（intrAlloc 只存池子从未挂表）、RTC clk_en（counter
-≈137 kHz 走动 ✓）。**fe=0 依旧**——时基嫌疑收敛到 LP_CLKRST sleep clock
-选择 / BB timer 武装 / modem 域源使能位。
+≈137 kHz 走动 ✓）。**fe=0 依旧**。但 A/B 轮带来决定性进展：**把 blob ISR
+挂上 trap 分发表即 boot 循环**（80 s 35 次 POWERON 复位），同环境只藏
+IE+handler（MAP 路由保留）即稳定——⇒ **BT MAC 中断确实触发**（路由修复
+实证），剩余缺口精确为 **ISR 桥**：blob handler 在 trap 上下文不安全（其内
+eventqPut→resumeTask 破坏调度器）。代码 `isr_bridge=false` 旗双藏
+IE+handler，桥完成后置 true。负结果入库：RC32K_OEN 写不粘住、
+SLOW_CLK_SEL=1 会杀死原本走动的 RTC 计数器源（已回退）。
 
-**下一会话**：①BT sleep clock 源选择（LP_CLKRST slow-clock）与 BB timer
-武装路径核查；②`bt diag` 行已固化（rfready/txphase/fe/taskpc/qput/qok/rtc），
-任何改动后先看 FE 计数器是否开始走动；③net-bt 生产 section 对齐本探针序列。
+**下一会话**：①写 ISR 桥——trap 内只置 flag 记 fire，主泵循环里代跑 blob
+handler + resumeTask（"唤醒只能在主上下文"规则的正解），完成后置
+`isr_bridge=true` 并观察 FE 计数器；②`bt diag` 行已固化（rfready/txphase/
+fe/taskpc/qput/qok/rtc/rootc），任何改动先看 FE 是否走动；③net-bt 生产
+section 对齐本探针序列。
