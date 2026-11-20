@@ -10,7 +10,7 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > [!info] 本章导航
 > 系列索引：[[zig-esp32-s31|Zig × ESP32-S31 全栈开发]] · 上一章：[[ch28-bootstrap-power-performance|第二十八章：自举、功耗、性能与综合项目]] · 本章：modem 之墙
 
-> [!warning] 验证状态（**2026-11-20 更新：墙推进到 FE 测量 FSM**；§29.18 的"根因已定案"已被 §29.19 修正——bringup init/enable 全通，剩余单点是 FE 测量电路从未发车）
+> [!warning] 验证状态（**2026-11-20 深夜二更：墙已破**——§29.19 的"FE 测量 FSM"与 §29.19.2 的"唯一真墙"判词均被 §29.20 推翻：真凶是 `esp_deep_sleep_register_phy_hook` 桩签名错误；修复后 load_cal 首次返回、enable 16-20 全通、HCI 往回复活、LE Set Advertising Enable 得 Command Complete SUCCESS）
 > **已达成的**：IDF 的真实 PHY 实现（`phy_init` / `modem_clock` / `periph_ctrl` 等 7 个对象）
 > 已链进自研 RTOS 镜像并**真的执行**；`zig build test` 36/36；`s31-firmware` 全绿。
 > **曾经的未达成**：BLE controller 与 PHY 校准都在同一处私有寄存器区域 stall ——
@@ -1363,3 +1363,71 @@ step 3 ✓ 4 ✓ 5 ✓ 51 ✓ 52 ✓ mce(9) ✓ mce(13) ✓ → load_cal 内部�
 
 **下一会话**：移植 esp-idf `pmu` 模块 RF 上电状态机
 （esp_hw_support/port/esp32s31/pmu\*.c）为裸机寄存器序列。
+
+## 29.20 破墙（2026-11-20 深夜二更）：桩签名错误，五轮判读的最终修正
+
+§29.19.2 的"唯一真墙"（校准轮询等 ana I2C 响应）**作废**。当晚换了一个
+判别实验与一件仪器，墙自己塌了。
+
+### 判别实验：假时钟饱和
+
+`wifi_probe_stubs.c` 的 `esp_timer_get_time` 桩每次调用 +1000µs。而
+`phy_common.c:69/74` 的 `phy_track_pll` 在 `now - prev > 1_000_000µs` 时
+调用 `phy_track_pll_internal()`（内部跑真 regi2c PLL 操作）。假时钟约
+1000 次调用后必然越界 ⇒ NMI hist 采到 PC 常驻 `phy_track_pll`。把桩**钳在
+999_999**（PERIOD=1s 之下，esp_phy 内该符号无超时循环，冻结安全）⇒ hist PC
+离开 `phy_track_pll`——"墙 = PLL-track 的 regi2c 停滞"证实。
+
+### 仪器：NMI 采样加 ra
+
+hist 只有 mepc 没有调用者。给 NMI 打印加 `frame.ra` 后，两轮内锁定：
+
+```
+NMI n=350000 mepc=0x400007c0 ra=0x40000744   ← ra = esp_phy_enable 入口？!
+```
+
+反汇编揭底：`0x40000740` 是 `esp_phy_load_cal_and_init`（phy_init.c:985/989）
+**ESP_ERROR_CHECK 失败块**的最后一指令 `jal _esp_error_check_failed`——
+它的返回地址恰好 = `0x40000744` = `esp_phy_enable` 的入口（编译器把失败块
+排在了下一个函数前面）。
+
+### 真根因（一句话）
+
+`wifi_probe_stubs.c` 的桩 `void esp_deep_sleep_register_phy_hook(void *fn,
+void *arg)` 与 IDF 原型 `esp_err_t esp_deep_sleep_register_phy_hook(handler)`
+**签名不符**：桩声明返回 void ⇒ `a0` 残留调用前垃圾 ⇒ `ESP_ERROR_CHECK`
+读到非零 rc ⇒ 跳失败块 ⇒ `_esp_error_check_failed` 也是会返回的桩 ⇒
+"返回"跌落进 `esp_phy_enable` 入口 ⇒ 用垃圾参数跑完 ⇒ `ret` 又回到
+`0x40000744` = **无限自循环**。UART 的"load_cal 永不返回"、hist 的
+PC 常驻 esp_phy 尾部、五轮里所有"协作互等/FE FSM/合成器未锁"判词，
+全部是这一个死循环的投影。**`register_chipv7_phy(FULL)` 校准实际上每一轮
+都跑完并返回了**——`calib rc=0` 的真正出处。
+
+### 修复后同一板上（同夜，bin 861264）
+
+```
+bt phy: calib rc=0 cal[10..14]=0x23feff fe_readable=1 fe=0x5ac968b1
+bt bringup: load_cal done (pre-mce13-uart-window)   ← 史上首次
+bt bringup: enter step 16..20（btdm_coex/base_stack/conn_stack/hci_fc/task_enable 全通）
+bt call: mutex_pend slot=0x2f02477c tmo=...  →  bt ret: mutex_pend => 0
+bt hci >> CMD opcode=0x2006 plen=15                  ← LE Set Advertising Parameters
+bt HALT: evt=1 cmds=8 btdm_tx=6 alloc=0 drops=0 code=0x0e fs=0 rc=0
+bt HALT evt: 0e,03,01,00,00,00
+bt HALT tx: 0e,04,02,0a,20,00                        ← 0x200A LE Set Advertising Enable
+                                                        的 Command Complete，Status=0x00
+```
+
+blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、controller 处理、
+事件回传——**"命令无回包"墙同步破除**，LE 广播使能被 controller 接受
+（Status SUCCESS；是否真有射频包在线上，待空中对账）。
+
+### 第 4 条可迁移教训（并入上面三条）
+
+桩签名必须逐字对原型：**返回 void 的桩 = a0 残留垃圾 = rc 假失败**，且
+失败路径的代码布局（失败块紧贴下一函数）会把"错误处理"悄悄变成"错误
+跳转"。用 `addr2line -i` 拿行号、`objdump` 核对失败块 `jal` 的落点，
+是这类 bug 的秒杀配方。
+
+**下一会话**：①空中验证（手机扫描 02:00:00:00:BB:01 / sniffer）；②恢复
+真实时钟路径，观察 `phy_track_pll_internal` 在真 regi2c 下是否停滞；
+③把 net-bt 生产 section 对齐本探针序列。
