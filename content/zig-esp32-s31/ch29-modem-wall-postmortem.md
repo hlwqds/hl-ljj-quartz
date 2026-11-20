@@ -1495,7 +1495,17 @@ SYSTIMER（0x20399000）或需 LL 显式武装的 BB timer。RTC clk_en 独立�
 （counter 走动是后续判读基础）；deferred IE（泵循环 round>=8 才开 intctl[21]
 IE）入库防 trap 上下文风暴。
 
-**下一会话**：①定位 controller 真实时基（SYSTIMER 使能/读取，或反汇编 task
-的 adv-enable 处理路径找 BB timer 武装写）；②接通后 task_enable 完成 →
-ENABLED 为真 → FE 走动 → 广播上线；③`bt diag` 行已固化（rfready/fe/
-taskpc/qput/rtc/brg/tim/h34/h35/c50），任何改动先看 FE 是否走动。
+**时基假设修正（reg_base.h 定案）**：S31 **无独立 LP_TIMER**——
+RTC_TIMER（0x20800000）就是唯一 LP 时基（已使能走动 ✓），“双 timer”假说
+证伪。⇒ 时基走动而调度器仍死 ⇒ 缺口最终收敛到 **BT MAC/BB 块自身**：
+FE 计数器冻结 = MAC 块时钟门未开或 BB timer 未武装——INT_EN/timer 寄存器
+在私有域，需从 mac_isr/LL 反汇编定位。
+
+**btdm task 主循环解码**（ROM ext5 handler 顺藤）：`eventq_get(∞) →
+event_run → jalr 2f00b03c（blob schedule）` 三段循环——8 事件消费后回
+eventq_get 等待，BB 中断不触发 ⇒ task 饿死在 eventq_get（taskpc 实证）。
+
+**下一会话**：①反汇编 task 的 adv-enable 处理路径找 BB schedule arm 写 +
+MAC/BB 块 INT_EN/timer 寄存器（mac_isr 链顺藤）；②官方 oracle trace 对拍；
+③`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/tim/h5），任何改动
+先看 FE 是否走动。
