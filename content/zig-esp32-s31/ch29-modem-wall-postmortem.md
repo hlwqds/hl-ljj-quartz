@@ -1563,7 +1563,10 @@ ra=0x400057c8 同链；shim 瞬时返回后 CPU 钉在 blob 自身 ctz/位清除
 叠加其上的放大器。另：mute 轮 boot1 在 load_cal 后 rst:0x1a 一次（单例
 未归因）。
 
-**阶段状态**：boot 循环已根除；流程稳定停驻 0x2006 forward（同步等 BB 链
-活）。唯一剩余 blocker = BB/MAC 块调度链推进（peripheral INT_EN / BB
-timer 武装）；chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由
-v3/hscan/h5/timer-HIST/fwd 判别桩）全量就位。
+**阶段状态**：boot 循环已根除（chainIsr 计数 no-op，多轮 1 banner / 0
+lockup）；shim 日志路径阻塞（pad 环无界）已定位并修复，板载验证 0x2006
+forward ret=0 → 0x2008 发出 ✓。当前停驻点 = **0x2008 分发内 blob 内部环**
+（mepc=0x400056a8，出口条件未解码，下轮首查）；boot1 单例 rst:0x1a 未归因。
+mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
+chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
+timer-HIST/fwd 判别桩）全量就位。
