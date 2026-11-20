@@ -1331,3 +1331,35 @@ FE3P 408=a0000000 40C=00000007 41C=00040020 420=00000000 444=00000000 450=00103e
 
 **下一对账面**：官方采样器扩同簇（450/408/40C/41C/420/444/47C），对比官方
 a5 从 0x00103e83 → 0x10000 递增期间的寄存器差集 = 缺失的使能写。
+
+### §29.19.2 会话终局（2026-11-20 深夜）：五轮判读修正后的唯一真墙
+
+本日五轮仪器迭代（EXEC 断点/CLIC 门控/per-step flash 标记/T0 移位/死打印清除）
+的最终收敛——**此前所有"合成器未锁/计数器不推进/协作互等"判据全部作废**，
+它们的"静默"读数全是 **ISR-dump 与主流程 flash 写的 ROM spiflash 竞争** +
+**ana-pwr 切换后 UART 通道死亡** 两层观测伪影叠加。
+
+**干净基线（init 期零中断源 + flash per-step 标记）实测**：
+
+```
+step 3 ✓ 4 ✓ 5 ✓ 51 ✓ 52 ✓ mce(9) ✓ mce(13) ✓ → load_cal 内部挂死
+（0x18E000=adc05f81 落地；UART 全程完整；零竞态污染）
+```
+
+**唯一真墙**：`esp_phy_load_cal_and_init` → `register_chipv7_phy(FULL)` 的
+校准轮询等待 ana I2C/RF 前端响应，而**裸机最小 PMU 序列没有完成 RF 模拟域
+的完整上电**（esp-idf `pmu_` 模块的 RF 上电是"状态机+时序"，非单寄存器开关）。
+与官方的唯一差异：官方跑在完整 esp-idf PMU 功率管理层上。
+
+**可迁移教训**（本章最值钱的三条）：
+
+1. 裸机调 esp-idf 带锁/critical 的 C helper 一律不可用
+   （`_lock_acquire`/`modem_clk_lock` 需 FreeRTOS 上下文）——读源码提取
+   纯寄存器序列手写复刻；
+2. flash 擦写窗口（cache 关）内任何 XIP 取指（含 trapDispatch/打印）= 嵌套
+   fault → CPU_LOCKUP——ISR 与主流程的 flash 操作必须互斥且窗口最小化；
+3. 观测通道（UART）本身可能被被测操作（时钟门控/电源域切换）关闭——判据
+   必须有 UART 无关备份（flash per-step 标记），且标记扇区独占。
+
+**下一会话**：移植 esp-idf `pmu` 模块 RF 上电状态机
+（esp_hw_support/port/esp32s31/pmu\*.c）为裸机寄存器序列。
