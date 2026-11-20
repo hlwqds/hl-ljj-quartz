@@ -1470,6 +1470,11 @@ MAP 读回 `mac_map=0x13C` 与写入一致——**软件路由层完全正确**�
 硬件从未产生中断 = BB 调度器从未武装任何事件**——esp_btbb_enable/
 bb_v2_init_cmplx 已正式运行仍如此，缺口在 blob 私有调度域的 schedule arm 写。
 
+**路由终态（同夜补充）**：src124→input50（对齐 blob handler 体系 ext34+16），
+MAP/桥全就位但 `brg=0/0/0`——**源 124 从未向 CPU 触发**；`c50` 读回 0 不可判读
+（CLIC intctl 疑似读-as-zero，NMI 写路径不受影响）。
+
 **下一会话**：①反汇编 task 的 adv-enable 处理路径，定位 BB schedule arm 的
-寄存器写；②官方 oracle trace 的 BB timer 寄存器对拍；③`bt diag` 行已固化
-（rfready/fe/taskpc/qput/rtc/brg/mac_map/bb_map），任何改动先看 FE 是否走动。
+寄存器写（唯一剩余缺口）；②官方 oracle trace 的 BB timer 寄存器对拍；③
+`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/mac_map/c50），任何改动
+先看 FE 是否走动。
