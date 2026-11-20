@@ -1481,7 +1481,15 @@ CLIC intctl 写有效、读恒 0（定案）**，IE/IP 状态不可经读观测�
 判据全部作废，改用 trap 侧计数器（bridge_w）+ MAP 读回（interrupt_core0 域
 读回正常）。
 
-**下一会话**：①反汇编 task 的 adv-enable 处理路径，定位 BB schedule arm 的
-寄存器写（唯一剩余缺口）；②官方 oracle trace 的 BB timer 寄存器对拍；③
-`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/mac_map/c50），任何改动
+**架构真相（同夜终极）**：补上 esp_btbb_enable 后（bb_v2_init 真构建），
+step 20 task_enable **首次真实等待**并挂——反证旧轮的 ENABLED 是 BB 未初始化
+下的**空洞成功**。挂死链：task 启动 → 等 BB/时基事件 → 事件依赖时基读取接口
+→ 时基读取接口仍未接通（RTC/RC32K 使能不够——controller 读时基的路径还未
+满足）。时钟实验已 compile-time 门控（rtc_clock_experiment=false，挂死与其
+无关已实证）。
+
+**下一会话**：①定位 controller 读时基的接口（反汇编 task/ISR 链的时基读取，
+或对照官方 trace 的 LP timer 读取寄存器）并接通——这是 BB 调度的源头活水；
+②接通后 task_enable 应完成 → ENABLED 为真 → FE 走动 → 广播上线；
+③`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/mac_map/c50），任何改动
 先看 FE 是否走动。
