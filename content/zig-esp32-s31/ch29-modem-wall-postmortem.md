@@ -1376,7 +1376,9 @@ step 3 ✓ 4 ✓ 5 ✓ 51 ✓ 52 ✓ mce(9) ✓ mce(13) ✓ → load_cal 内部�
 调用 `phy_track_pll_internal()`（内部跑真 regi2c PLL 操作）。假时钟约
 1000 次调用后必然越界 ⇒ NMI hist 采到 PC 常驻 `phy_track_pll`。把桩**钳在
 999_999**（PERIOD=1s 之下，esp_phy 内该符号无超时循环，冻结安全）⇒ hist PC
-离开 `phy_track_pll`——"墙 = PLL-track 的 regi2c 停滞"证实。
+离开 `phy_track_pll` **但挂死依旧**（"load_cal done"仍不打印）⇒
+"墙 = PLL-track 的 regi2c 停滞"**证伪**——旧 PC 落点只是自循环里
+`phy_track_pll` 被反复调用的过热线，不是墙本身 ⇒ 调查转向"谁在循环"⇒ ra 捕获。
 
 ### 仪器：NMI 采样加 ra
 
