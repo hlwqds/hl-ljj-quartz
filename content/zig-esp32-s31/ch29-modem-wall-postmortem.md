@@ -1524,3 +1524,36 @@ enter step 20 task_enable → mutex_pend ⇒ 0
 MAC/BB 块 INT_EN/timer 寄存器（mac_isr 链顺藤）；②官方 oracle trace 对拍；
 ③`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/brg/tim/h5），任何改动
 先看 FE 是否走动。
+
+### 29.21 boot 循环根除与 forward 挂点判别（2026-11-21 凌晨）
+
+**boot 循环（rst:0x1a ×7 周期）**：uart_hscan.log 全解码——每周期死点一致：
+`probe_irqs` 的 `enableInterrupts()`（MIE 全开）瞬间，input53 的 chainIsr
+被待决源触发，chainIsr 代跑三条目（0x2f81280e/89a/7ec，args
+0x85/0x03/0x84）⇒ **首次 invoke 即 lockup**。7 次崩溃 PC 全一致
+（0x40077740 = trapDispatch 内 log.line，异常处理中再异常的双重 fault）。
+**修复**：chainIsr 改计数 no-op ⇒ 多轮复验 **1 banner / 0 lockup**——
+boot 循环根除 ✓。
+
+> [!warning] 机制未定案：为何代跑即崩，本轮证据只到「代跑即崩 ×7 死点
+> 一致」。初稿写成「ctx 槽 0x2f07f1F4=0 ⇒ 空指针解引用」——该前提是
+> b9d6a19 已实证撤回的结论（0x2f07f1F4 属 ROM 数据区、ELF 全量无写者；
+> ext34-40 是 intr 管理 API 表非硬件分发表），不得重新发布。5521df1 亦
+> 解码三条目为 intr 管理 API 家族而非硬件 ISR——拿 0x85/0x03/0x84 当 ISR
+> 参数代跑本身可能是契约误用，同为候选机制、均未验证。恢复代跑前必须
+> 先定三条目契约。
+
+**forward 挂点判别**：`fwd06`/`post21` 插桩（sendCmd 返回后与
+flashStageExtra(21) 后各一行）⇒ `0x2006` 打印、`fwd06` **不打印** ⇒ 挂点 =
+`forward` → `r_btdm_hci_trans_rx` 内部；flashStage 无关（未执行到）。IE 前
+移试验（IE 块挪到首个 sendCmd 前）不改变挂点 ⇒ 非中断门控。
+
+**机制（与 ENABLED 空洞同根）**：任务真正跑起来（eventRun 实证）之后，
+blob 的命令分发从「入队即返回」变「同步等待任务完成」；任务处理等 BB/MAC
+硬件事件（调度链不推进 ⇒ 永不触发）⇒ 主上下文死等。稳定轮（73 diag、
+marker 22/5/23=6）任务未跑 ⇒ fire-and-forget 能返回——两个现象同根。
+
+**阶段状态**：boot 循环已根除；流程稳定停驻 0x2006 forward（同步等 BB 链
+活）。唯一剩余 blocker = BB/MAC 块调度链推进（peripheral INT_EN / BB
+timer 武装）；chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由
+v3/hscan/h5/timer-HIST/fwd 判别桩）全量就位。
