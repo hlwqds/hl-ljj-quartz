@@ -1462,7 +1462,14 @@ btbb_enable → ble_stack_enable），内部 `bt_bb_v2_init_cmplx` 首次经正�
 跳过 IE+桥（稳定，brg=0/0/0）。`trap.romHandler(44)`（input60→ext44）读回
 `0x0078003a` = 垃圾 ⇒ blob 真 ISR 不在 ext 44 或表布局不同。
 
-**下一会话**：①ROM 表全扫描（ext 0..63 非零项）定位 blob 真 ISR，桥 v2
-包装它（trap 内只入环，主泵代跑——`isr_bridge` 旗与桥结构已在位）；②
-`bt diag` 行已固化（rfready/fe/taskpc/qput/rtc/poen/brg/romh），任何改动
-先看 FE 是否走动；③net-bt 生产 section 对齐本探针序列。
+**ROM 表扫描 + MAP 读回（同夜最末）**：blob 真 ISR 挂在 **ext 34/35/37**
+（0x2f81281e/0x2f815258/0x2f07f19c——blob 自己的 CLIC 输入编号，与
+src&63=60 的猜测体系不同）；ext 44 空（与 romHandler 读回垃圾一致）。
+MAP 读回 `mac_map=0x13C` 与写入一致——**软件路由层完全正确**。
+**终判：fe=0 + brg=0/0/0（源 124 从未触发）+ 任务驻停 eventqGet ⇒ BT MAC/BB
+硬件从未产生中断 = BB 调度器从未武装任何事件**——esp_btbb_enable/
+bb_v2_init_cmplx 已正式运行仍如此，缺口在 blob 私有调度域的 schedule arm 写。
+
+**下一会话**：①反汇编 task 的 adv-enable 处理路径，定位 BB schedule arm 的
+寄存器写；②官方 oracle trace 的 BB timer 寄存器对拍；③`bt diag` 行已固化
+（rfready/fe/taskpc/qput/rtc/brg/mac_map/bb_map），任何改动先看 FE 是否走动。
