@@ -1579,13 +1579,21 @@ p[0]!=0 才读 q=p[12]、state=q[0]：state==2 ⇒ 字节 0x2010D020==0 → 返�
   BtdmCfg+10 的 u16 = {sleep_en=0, version_num=0}，arg[0]=0 ⇒ Zth2
   early-out（返回 0）⇒ 槽 NULL、rc=0。-9/-10/-11 步是普通顺序 init 步未
   失败（失败会 rc=-N 在 step20 前中止）。**sleep_en=1 判别轮**：槽建成
-  （0x2f025140 ✓）但调度器在 32zs9B7Gv9vHIVpsl2A7 内经未注册的 obj[4]
-  回调槽 jalr 跳 0 ⇒ rst:0x1a ×35（新墙 = **sleep/调度回调未注册**，注册
-  API = r_btdm_sleep_set_sleep_cb 一族，官方 bt.c 会调、我们没有）。⚠ 官方
+  （0x2f025140 ✓）但调度器高频做 **u64 时间换算**（koby0AUV/H2OWtZ 系走
+  \_\_udivdi3 软件除法，除 rtc_freq=32000 非 2 幂）⇒ CPU 钉在 udivmod
+  （202/202）⇒ 睡眠路径需要睡眠时基基础设施，裸机暂缓（sleep_en 回退 0）。
+  同时暴露新墙 = **sleep/调度回调未注册**：调度器经 obj[4] 调回调，未注册
+  时 `.L272` = **btdm_sleep.c:684 assert 绕回调用点** ⇒ jalr 0 ⇒ rst:0x1a
+  ×35。注册 API = `r_btdm_sleep_set_sleep_cb`，**5 参**（obj[4]=cb、
+  obj[8]=arg、q[88]/q[92]、a4=0 跳过附加 init）；两坑：a1=null ⇒ beqz 跳过
+  整个注册；a4 垃圾值 ⇒ 走 .L79 调垃圾指针。**注册条件必须以槽指针为准**
+  （cfg.btdm.sleep_en 会被归档在 task_init 回写非 0 ⇒ 条件失效 ⇒ load
+  fault @0xc panic 实证；已改为槽 NULL 跳过/非空注册，rc=0 ✓）。⚠ 官方
   oracle idf_cfg192[178] 同样 sleep_en=0 ⇒ p==NULL 在官方也是常态，非差异
   点；⚠ 字节 0x2010D020 属读挂总线毒区未实测。trap 仪器修复：cause=2 对
-  mepc==0 不再 +4 跳过（原会把 NULL 调用放大成 double fault 风暴）。另：
-  mute=1 为流程进度前提；boot1 单例 rst:0x1a 未归因。
+  mepc==0 不再 +4 跳过（原会把 NULL 调用放大成 double fault 风暴）——修复
+  后已实测兑现（同场景变成一次带 c_mepc/c_ra 的可读现场）。另：mute=1 为
+  流程进度前提；boot1 单例 rst:0x1a 未归因。
   mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
   chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
-  timer-HIST/fwd 判别桩）全量就位。
+  timer-HIST/fwd 判别桩 + NMI 三行制 + slot 探针）全量就位。
