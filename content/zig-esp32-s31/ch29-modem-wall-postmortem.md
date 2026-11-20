@@ -1440,8 +1440,14 @@ blob 任务活着（mutex_pend 经自研 osal 成功）、HCI 上行下发、con
 跳转"。用 `addr2line -i` 拿行号、`objdump` 核对失败块 `jal` 的落点，
 是这类 bug 的秒杀配方。
 
-**下一会话**：①BB 层 adv 调度前置——bb_v2_init 协作路径（回调表
-[a4+36] 在 enable 里的注册次序）与 controller 内部定时器（sleep clock /
-BB 调度 tick）接线核查；②`bt diag` 行（rfready/conf0/ctrl/fe）已固化为
-仪器，任何改动后先看 FE 计数器是否开始走动；③net-bt 生产 section 对齐
-本探针序列。
+**BB 调度前置核查（同夜后续）**：任务驻停 PC（swapContext 帧 words[12]
+直读）= `osal.eventqGet`——任务活着在等事件投递；`qput=8 qok=8`——8 条 HCI
+应答全链投递消费 ✓。四件套补齐：中断路由 MAP 表（0x2058_5000+src\*4，
+BT_MAC=124/BT_BB=125，此前**整段缺失**）、CLIC prio 非零+IE、blob ISR
+handler 挂 trap 分发表（intrAlloc 只存池子从未挂表）、RTC clk_en（counter
+≈137 kHz 走动 ✓）。**fe=0 依旧**——时基嫌疑收敛到 LP_CLKRST sleep clock
+选择 / BB timer 武装 / modem 域源使能位。
+
+**下一会话**：①BT sleep clock 源选择（LP_CLKRST slow-clock）与 BB timer
+武装路径核查；②`bt diag` 行已固化（rfready/txphase/fe/taskpc/qput/qok/rtc），
+任何改动后先看 FE 计数器是否开始走动；③net-bt 生产 section 对齐本探针序列。
