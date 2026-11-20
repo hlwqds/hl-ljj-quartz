@@ -1566,7 +1566,14 @@ ra=0x400057c8 同链；shim 瞬时返回后 CPU 钉在 blob 自身 ctz/位清除
 **阶段状态**：boot 循环已根除（chainIsr 计数 no-op，多轮 1 banner / 0
 lockup）；shim 日志路径阻塞（pad 环无界）已定位并修复，板载验证 0x2006
 forward ret=0 → 0x2008 发出 ✓。当前停驻点 = **0x2008 分发内 blob 内部环**
-（mepc=0x400056a8，出口条件未解码，下轮首查）；boot1 单例 rst:0x1a 未归因。
+（mepc=0x400056a8）。出口条件已解码（2026-11-21 终）：分发函数置调度器
+ready-bit + 写 0x2010B000+idx\*16 阵列，完成检查器 state==2 **等字节
+0x2010D020 非零**（BT BB 块私有寄存器）——板载门控采样 222/231 恒
+`st=0x0d/0x1ffe/0x0000`（位掩码冻结+计数恒零）⇒ 该字节恒 0 = BB 事件源
+未使能（多轮前定位的原始 blocker，现已收敛到具体寄存器群 0x2010Dxxx）。
+下轮：读活值 + 找使能寄存器（写-回读纪律）⇒ 字节非零 ⇒ state→3 ⇒ 环退出
+⇒ ENABLED 真。另：mute=1 为流程进度前提（0x2006 分发是巨预算环，开日志
+即假挂）；boot1 单例 rst:0x1a 未归因。
 mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
 chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
 timer-HIST/fwd 判别桩）全量就位。
