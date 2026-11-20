@@ -1548,17 +1548,20 @@ flashStageExtra(21) 后各一行）⇒ `0x2006` 打印、`fwd06` **不打印** �
 `forward` → `r_btdm_hci_trans_rx` 内部；flashStage 无关（未执行到）。IE 前
 移试验（IE 块挪到首个 sendCmd 前）不改变挂点 ⇒ 非中断门控。
 
-**机制（NMI 采样画像，2026-11-21 修正）**：uart_pin.log 采样 main=98.97%
-且 last PC 恒 0x400679d2（ets_printf 格式化环）、blob 仅 0.86%——静默等待
-假说（PC 应停在 blob/osi 等待环）**与采样不符，未成立**。实证链：调用者
-ra=0x400057c8 = blob 函数 `r_sym_ble_mrucwvpRHVsLLccQveKl`，调用点紧跟
-`jalr r_ble_log_internal_x1`（a0=0x20240031 格式串基址、a1=级别 0/31）；
-nm 实证 ets_printf/printf/esp_rom_printf 三名均为 app 侧强定义（无 ROM
-绑定）；邻近字符串词汇（`bb=0x%x,…`、`bt cal:%d,%d`、`rf_on_bt_delay`、
-`bb_tx_on_delay`）指向 **RF/BB 校准-时序转储环**。⇒ 画像：blob 在 0x2006
-分发内进入**逐次打印的循环（日志洪水）**，经我们有界 shim 格式化（CPU
-99% 在 formatter），UART 静默因泵停、环未排。洪水环的出口条件（是否依赖
-BB 硬件就绪）未定案。
+**终极定案（mute 决定性实验，板载复验）**： formatter 钉死 = **shim pad 环
+无界**——put_uint `for (i = n; i < width; i++)` 上界是 width 不是缓冲余量；
+width 可被格式串撑到 1e9 ⇒ **单次 ets_printf 调用即自旋数十秒**（总工作量
+算术 400×160B=毫秒级，排除多次调用洪水假说）。blob 经
+`r_ble_log_internal_x1`（格式串基址 0x20240031，内容未解码）逐次调用，
+每次都进 pad 环。**修复** `i < width && o < end` + 置
+`s31_bt_log_mute=1`（mute 判定在格式循环前）⇒ 板载：**0x2006 forward
+ret=0 → post21 → 0x2008 发出 ✓**——170s 挂点直接打通。
+**新暴露的底层 blocker**：0x2008 分发内 blob 函数
+`r_sym_ble_mrucwvpRHVsLLccQveKl` 内部循环不退出（mepc=0x400056a8 恒定、
+ra=0x400057c8 同链；shim 瞬时返回后 CPU 钉在 blob 自身 ctz/位清除+log
+环）。其出口条件未解码——原「0x2006 无应答」的更深一层，shim 自旋只是
+叠加其上的放大器。另：mute 轮 boot1 在 load_cal 后 rst:0x1a 一次（单例
+未归因）。
 
 **阶段状态**：boot 循环已根除；流程稳定停驻 0x2006 forward（同步等 BB 链
 活）。唯一剩余 blocker = BB/MAC 块调度链推进（peripheral INT_EN / BB
