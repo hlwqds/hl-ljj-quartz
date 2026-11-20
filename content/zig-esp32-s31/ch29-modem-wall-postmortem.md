@@ -1471,8 +1471,11 @@ MAP 读回 `mac_map=0x13C` 与写入一致——**软件路由层完全正确**�
 bb_v2_init_cmplx 已正式运行仍如此，缺口在 blob 私有调度域的 schedule arm 写。
 
 **路由终态（同夜补充）**：src124→input50（对齐 blob handler 体系 ext34+16），
-MAP/桥全就位但 `brg=0/0/0`——**源 124 从未向 CPU 触发**；`c50` 读回 0 不可判读
-（CLIC intctl 疑似读-as-zero，NMI 写路径不受影响）。
+MAP/桥全就位但 `brg=0/0/0`——**源 124 从未向 CPU 触发**；`c50`（intctl[50] 原始字）在 IE+prio 写入后**跨 boot 恒读 0**——与 NMI 路径
+（intctl[25] 读 0 时保留 0x107 并置 nmies 的写依然生效）完全自洽 ⇒ **本芯片
+CLIC intctl 写有效、读恒 0（定案）**，IE/IP 状态不可经读观测；intctl 读回类
+判据全部作废，改用 trap 侧计数器（bridge_w）+ MAP 读回（interrupt_core0 域
+读回正常）。
 
 **下一会话**：①反汇编 task 的 adv-enable 处理路径，定位 BB schedule arm 的
 寄存器写（唯一剩余缺口）；②官方 oracle trace 的 BB timer 寄存器对拍；③
