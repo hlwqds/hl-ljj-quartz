@@ -1614,3 +1614,31 @@ LP/RTC 时钟门跨 rst:0x1a 累积，待验）。
   mute 常置 1 ⇒ blob 日志通道关闭（下轮撤 stage10 处置位恢复，pad-only）。
   chainIsr 三条目契约问题并列待查。仪器链（diag/桥/路由 v3/hscan/h5/
   timer-HIST/fwd 判别桩 + NMI 三行制 + slot 探针）全量就位。
+
+## 29.21 rc=-3 注册链摘除（2026-11-21）
+
+**现象**：bringup 每轮 boot 稳定死在 step 17 `r_base_stack_enable rc=-3`。
+
+**机制链（全部板载实证）**：
+
+1. `-3` 的唯一来源 = blob `r_base_stack_enable` 第二段注册 `Hl337(id=2)` 返回 -1——
+   其语义是「在 `[2f011030]` 注册链表里扫不到 u16 id==2 的节点」（链节点布局：
+   id@+0、cb@+4、next@+8，`kNIbP2qf` 尾插、`fqmZkUKg` 重建头）。
+2. 三点快照（step7/10/14 后各打一遍链表 id 序列）实证：step7 =
+   `{1,0,3,4,6,2,5}`（n=7，task_init 建的 2/5 **在链上**）→ step14 =
+   `{1,0,3,4,6}`（n=5）——**id2/id5 在 step11-14 窗口被摘链**。
+3. 静态侧 `r_btdm_task_deinit` 恰好 unlink `[env+16]`/`[env+20]`（正是 2/5 的
+   缓冲槽），但 env 全局 `[2f011038]` 在 step7 已被置 1（非指针）⇒ 摘链不是它；
+   `gvLJK4` 其余调用者全在 blob-ROM 分派区（非 ELF 段），静态链断。
+4. 重挂实验：step7 时从链上捕获 2/5 节点地址，step17 前校验 `[p]==2/5`（内存
+   未清）后 `kNIbP2qf` 重链——16/16 boot "relink ok"——**step17 仍 rc=-3 ×16**。
+5. ⇒ 摘链发生在重挂之后、`Hl337(2)` 之前的微秒窗 ⇒ **异步并发摘链**（controller
+   task 自 task_init 创建即运行，其状态机在清理注册）。
+
+**附带教训**：早前为 NMI 仪器武装的 udiv 入口 mcontrol6 断点会在 logPublic 的
+u64 打印走 ROM `__udivmoddi4` 时命中 ⇒ cause=3 panic 风暴（cyclic 9/9 复现）；
+仪器断点必须跨 boot 显式拆除。另：`[2f011038]` 全局语义与布局假设两度证伪——
+凡"静态读出一个结构布局"的结论，都必须有当轮 boot 的寄存器/内存读数背书。
+
+**下轮**：cblist walk 移到 relink 后判并发；`gvLJK4`(0x40061376) 入口 one-shot
+断点抓 caller ra ⇒ 摘链者显形。
