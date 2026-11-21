@@ -1689,3 +1689,27 @@ init 序列）——不再需要 ROM 考古，直接官方源码逐行对拍。�
 
 **仪器教训补录**：diag 行超 FIFO 预算时尾字段被截——关键读数（47C/450）
 必须独立短行且置于行首；"diag 行数 = 0"要先查行截断再下"未打印"结论。
+
+## 29.24 环境面全通过 + BB schedule 边界（2026-11-21 终）
+
+§29.23 的 BB 未启动定性后，环境面逐层验证**全部通过**：
+
+| 层                 | 验证                                                   |
+| ------------------ | ------------------------------------------------------ |
+| pmu_init           | probe 早段调用（esp_hw_support pmu_init.c.obj 在闭包） |
+| SYSCON clk_conf    | 0x7e601002（bit30 ble_timer ✓，=官方）                 |
+| clk_conf1 BT 位组  | apb/bb/mac 全在（=官方 0x3fffff 的 BT 子集）           |
+| LPCON RTC timer 链 | RC32K mux/div/en 写入回读保持                          |
+| ICG bt_st_map      | 0x4→0x6 修复写成功保持（MODEM 态门控排除）             |
+| rtc_freq           | 32000（step10 补丁回读验证）                           |
+| task/命令面        | yield 正常、HCI 0x2006/0x2008 送出                     |
+
+**终版定性**：环境面全通过 ⇒ BB 引擎不启动的剩余差异在 **blob 内部 BB
+schedule arm**（controller task park 于 eventqGet 前的锚点编程写入集）或
+RF 前端测量通道启动命令。下一入口 = oracle（idf-bt-ctl）运行的 BB 寄存器
+dump 对拍 task park 前写集。
+
+**回归事故教训（重要）**：曾在 step5 后追加"xtal32k+div5"时钟重写块——
+选了板上不存在的时钟源 ⇒ lp timer 冻结 ⇒ 全系统 tick 饿死（diag 全停、
+dispatch 卡死）。已回滚。**教训**：改共享时钟寄存器前必须先读本文件既有的
+IDF 实测对拍值（+0x04=0x41/+0x08=0x314/+0x0C=0x01/+0x18=0x0B/+0x20=0x66660000）。
