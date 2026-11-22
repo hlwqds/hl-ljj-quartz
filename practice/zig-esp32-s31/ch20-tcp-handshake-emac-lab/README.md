@@ -13,6 +13,7 @@
 > tcp: state=ESTABLISHED
 > tcp: FIN sent
 > tcp: state=FIN_WAIT_1
+> tcp: state=FIN_WAIT_2
 > tcp: state=TIME_WAIT
 > tcp: TIME_WAIT entered
 > tcp: state=CLOSED
@@ -124,7 +125,10 @@ sh tools/flash.sh /dev/ttyUSB1
 
 - [x] `zig build` 退出 0；`elf2image` 两个 flash 段
 - [x] `zig build test` **116/116** 通过
-- [x] 板侧状态序列 `SYN_SENT` → `ESTABLISHED` → `FIN_WAIT_1` → `TIME_WAIT` → `CLOSED`
+- [x] 板侧状态序列 `SYN_SENT` → `ESTABLISHED` → `FIN_WAIT_1` →（`FIN_WAIT_2`）→
+      `TIME_WAIT` → `CLOSED`。`FIN_WAIT_2` 是否出现取决于对端把「ACK 我方 FIN」和
+      「自己的 FIN」放在一个段（合并则 `FIN_WAIT_1` 直达 `TIME_WAIT`，2026-11-20
+      recheck 日志）还是分两段（2026-11-22 日志显示中间态），两条路径都符合 RFC 9293
 - [x] 板侧打印 `tcp: TIME_WAIT entered` 与 `tcp: TIME_WAIT expired -> CLOSED`，
       两者实测间隔 60.12 s
 - [x] 主机监听器 `accept()` 到 `10.42.0.240:40000`，随后 `recv` 读到 EOF（FIN，不是 RST）

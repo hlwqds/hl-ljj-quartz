@@ -21,36 +21,27 @@ I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
 I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
 I (71) boot:  2 factory          factory app      00 00 00010000 00177000
 I (78) boot: End of partition table
-I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=03670h ( 13936) map
-I (92) esp_image: segment 1: paddr=00013698 vaddr=2f000000 size=0006ch (   108) load
-I (97) esp_image: segment 2: paddr=0001370c vaddr=2f000070 size=00070h (   112) load
-I (104) esp_image: segment 3: paddr=00013784 vaddr=00000000 size=0c894h ( 51348) 
-I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=00fa4h (  4004) map
-I (122) boot: Loaded app from partition at offset 0x10000
-I (123) boot: Disabling RNG early entropy source...
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=07940h ( 31040) map
+I (95) esp_image: segment 1: paddr=00017968 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=000179dc vaddr=2f000070 size=00070h (   112) load
+I (104) esp_image: segment 3: paddr=00017a54 vaddr=00000000 size=085c4h ( 34244) 
+I (117) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01118h (  4376) map
+I (120) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
 ch20-tcp-handshake-emac-lab | form B (EMAC + TCP, tcp.Conn)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2900ms bmsr=0x796d ssr=0xbc00
+link: t=2600ms bmsr=0x796d ssr=0xbc40
 tcp: connect 10.42.0.1:9000 from :40000
 arp: host mac learned
 tcp: SYN sent
 tcp: state=SYN_SENT
 arp: host mac learned
 arp: host mac learned
+arp: host mac learned
 tcp: retransmit state=SYN_SENT seq=0x20261111
 tcp: state=ESTABLISHED
 tcp: FIN sent
 tcp: state=FIN_WAIT_1
+tcp: state=FIN_WAIT_2
 tcp: state=TIME_WAIT
 tcp: TIME_WAIT entered
-
-# [host-side annotation: NOT device output]
-# capture: /dev/ttyUSB1 115200, 14 s window, +t relative to RTS reset
-# condition: host OUTPUT drops exactly one SYN-ACK (10.42.0.1:9000 -> 10.42.0.240:40000)
-#   iptables -I OUTPUT 1 -o enp0s31f6 -p tcp --sport 9000 --dport 40000 \
-#     --tcp-flags SYN,ACK SYN,ACK -m limit --limit 1/minute --limit-burst 1 -j DROP   (removed after the run)
-# +4.41 s tcp: SYN sent / tcp: state=SYN_SENT
-# +5.41 s tcp: retransmit state=SYN_SENT seq=0x20261111
-#         delta = 1.00 s = INITIAL_RTO_US (RFC 6298 rule 2.1), seq unchanged (same ISS)
-# +5.41 s tcp: state=ESTABLISHED   (second SYN-ACK passed -> ACK)
-# +5.61 s FIN -> FIN_WAIT_1 -> TIME_WAIT

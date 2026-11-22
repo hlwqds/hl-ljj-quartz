@@ -21,16 +21,16 @@ I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
 I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
 I (71) boot:  2 factory          factory app      00 00 00010000 00177000
 I (78) boot: End of partition table
-I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=03670h ( 13936) map
-I (92) esp_image: segment 1: paddr=00013698 vaddr=2f000000 size=0006ch (   108) load
-I (97) esp_image: segment 2: paddr=0001370c vaddr=2f000070 size=00070h (   112) load
-I (104) esp_image: segment 3: paddr=00013784 vaddr=00000000 size=0c894h ( 51348) 
-I (119) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=00fa4h (  4004) map
-I (122) boot: Loaded app from partition at offset 0x10000
-I (123) boot: Disabling RNG early entropy source...
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40000020 size=07940h ( 31040) map
+I (95) esp_image: segment 1: paddr=00017968 vaddr=2f000000 size=0006ch (   108) load
+I (97) esp_image: segment 2: paddr=000179dc vaddr=2f000070 size=00070h (   112) load
+I (104) esp_image: segment 3: paddr=00017a54 vaddr=00000000 size=085c4h ( 34244) 
+I (117) esp_image: segment 4: paddr=00020020 vaddr=40020020 size=01118h (  4376) map
+I (120) boot: Loaded app from partition at offset 0x10000
+I (122) boot: Disabling RNG early entropy source...
 ch20-tcp-handshake-emac-lab | form B (EMAC + TCP, tcp.Conn)
 yt8531: rgmii 0x00f1->0x00dd
-link: t=2500ms bmsr=0x796d ssr=0xbc40
+link: t=2700ms bmsr=0x796d ssr=0xbc40
 tcp: connect 10.42.0.1:9000 from :40000
 arp: host mac learned
 tcp: SYN sent
@@ -45,11 +45,3 @@ tcp: state=TIME_WAIT
 tcp: TIME_WAIT entered
 tcp: state=CLOSED
 tcp: TIME_WAIT expired -> CLOSED
-
-# [host-side annotation: NOT device output]
-# capture: /dev/ttyUSB1 115200, 72 s window, +t relative to RTS reset
-# +4.01 s  tcp: state=ESTABLISHED
-# +4.21 s  tcp: state=TIME_WAIT  (tcp: TIME_WAIT entered)
-# +64.33 s tcp: state=CLOSED     (tcp: TIME_WAIT expired -> CLOSED)
-# delta = 60.12 s ~= 2MSL (src/tcp.zig: TIME_WAIT_US = 60_000_000)
-# host listener saw FIN (recv returned EOF), not RST

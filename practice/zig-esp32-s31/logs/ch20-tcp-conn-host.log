@@ -1,3 +1,4 @@
 listening
-accepted ('10.42.0.240', 40000)
-recv 
+1014865.23 accepted ('10.42.0.240', 40000)
+1014865.43 recv '' len=0
+1014865.43 closed
