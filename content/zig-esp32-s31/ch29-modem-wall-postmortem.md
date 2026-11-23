@@ -21,6 +21,15 @@ tags: [Zig, ESP32-S31, BLE, PHY, Debugging, Postmortem]
 > **"同一时刻读同一个寄存器、再逐位对拍"** 这套测量方法。
 > 结论见 29.7；测量纪律见 29.8 —— **那一节才是本章最大的可复用价值**。
 
+> [!note] 后续（2026-11-23，137 轮）：CC SUCCESS 之后仍有下一堵墙
+> 本章止于「LE Set Advertising Enable 得 Command Complete SUCCESS」——那之后
+> 又发现了**合成器（synth）墙**：0x200A 的 Command Complete 依赖 BB 命令接口
+> 接受门（0x20109888 = BB 引擎状态闩锁），其接受条件在 BTBB 内部（离线不可达，
+> 需 BTBB TRM/Espressif 渠道）。全部排查（HP 侧 7 类时钟门、ana 全表对拍、
+> XTAL trim、指针镜像、OTA 空口终验、真 pmu_init 实验——均排除）与 8 件仪器
+> 详见 `s31-firmware/components/bt-blobs/README.md` 总账（轮 111-139，append-only）。
+> 本章的**测量方法与纪律**仍是全部后续排查的基石。
+
 ## 29.1 起点：一个"卡死"
 
 自研 Zig RTOS（协作式调度 + 自写 OSAL，运行在 IDF 二级 bootloader 之上）链接 Espressif
