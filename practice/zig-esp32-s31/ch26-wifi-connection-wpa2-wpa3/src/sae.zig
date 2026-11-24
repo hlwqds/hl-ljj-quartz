@@ -7,7 +7,7 @@
 //!
 //! 本章实现的是**除 EC 点运算以外的全部字节层**：
 //!
-//!   ✓ pwd-seed   = HMAC-SHA256(MAX(addr)||MIN(addr), password || LE16(counter))
+//!   ✓ pwd-seed   = HMAC-SHA256(MAX(addr)||MIN(addr), password || counter)   counter 是单个八位组
 //!   ✓ pwd-value  = sha256_prf_bits(pwd-seed, "SAE Hunting and Pecking", p, 256)
 //!   ✓ F_p 归约   = 256 位大数对 P-256 素数取模（逐位长除法，无魔法常数）
 //!   ✓ F_q 加法   = commit-scalar 相加后对 P-256 阶取模
@@ -27,6 +27,10 @@
 //!
 //! 字段布局照抄本机 IDF 的 hostap 实现（`components/wpa_supplicant/src/common/sae.c`），
 //! 所以将来接真实实现时，替换的是「k 与 commit 元素从哪来」，字节层不用动。
+//!
+//! 这里是教学版本。完整的 SAE 协议（P-256 点运算、Commit / Confirm 交换、12.4.8 的状态机、
+//! Anti-Clogging Token）在生产仓 `s31-firmware` 的 `components/wifi-connect/src/{ecc,sae_full}.zig`，
+//! 按条款组织的验证报告在同一个仓的 `docs/verification/wifi-ieee80211-verification.md`。
 //!
 //! 本文件不 import hw/log，主机测试与板侧自检共用。
 
@@ -266,24 +270,26 @@ pub fn hkdfExtract(salt: []const u8, ikm: []const u8) [hash_len]u8 {
 // 3) PWE 派生的字节层：pwd-seed → pwd-value → x 候选
 // ---------------------------------------------------------------------------
 
-/// pwd-seed = HMAC-SHA256(MAX(STA,AP) || MIN(STA,AP), password || LE16(counter))。
+/// pwd-seed = HMAC-SHA256(MAX(STA,AP) || MIN(STA,AP), password || counter)，counter 是**单个八位组**
+/// （802.11-2016 12.4.4.2.2；hostap `sae_derive_pwe_ecc()` 里的 `u8 counter`）。
 ///
 /// 地址进的是 **HMAC 的密钥**、口令进的是消息——这一点很容易搞反。
 /// hostap 的 `sae_pwd_seed_key()`（sae.c:122）就是把两个 MAC 按大小排好后
 /// 当 key 用，`hmac_sha256_vector(addrs, ..., 2, addr, len, pwd_seed)` 在
 /// sae.c:353。
-pub fn pwdSeed(sta: [6]u8, ap: [6]u8, password: []const u8, counter: u16) [hash_len]u8 {
+///
+/// 更正（2026-11-24）：这里曾把 counter 编成 LE16，`vectors.zig` 的三个值也是按 LE16 算出来的，
+/// 与 12.4.4.2.2 和 hostap 都不符——Annex J.10 印出的两条 pwd-seed 只有按单八位组才复现。
+/// 现改为单八位组，三个向量换成 Python `hmac` 独立算出的值。
+pub fn pwdSeed(sta: [6]u8, ap: [6]u8, password: []const u8, counter: u8) [hash_len]u8 {
     var key: [12]u8 = undefined;
     const lo, const hi = if (std.mem.order(u8, &sta, &ap) == .gt) .{ ap, sta } else .{ sta, ap };
     @memcpy(key[0..6], &hi); // MAX 在前
     @memcpy(key[6..12], &lo);
 
-    var counter_le: [2]u8 = undefined;
-    writeU16Le(&counter_le, counter);
-
     var ctx = HmacSha256.init(&key);
     ctx.update(password);
-    ctx.update(&counter_le);
+    ctx.update(&.{counter});
     var out: [hash_len]u8 = undefined;
     ctx.final(&out);
     return out;

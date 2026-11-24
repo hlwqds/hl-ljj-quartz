@@ -1146,6 +1146,12 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 **当前状态**：未做。本章验证的是「同样的字节被正确编码/解码」，而不是
 「这些字节在空口上跑过」。
 
+> [!NOTE] 生产仓的离线部分（2026-11-24）
+> 这一节缺的是「真实 peer 与空口」，不是协议逻辑。`s31-firmware` 的 `components/ble-802154` 已按规范条款补上
+> ATT 服务端、GATT 服务端与客户端、AES-CMAC 签名（主机 122 项、板侧自检 50 条）；`ble-security` 的 SMP 与链路层加密
+> 是第一批（51 项、25 条）。另外对真实 controller 发了 26 条只读 HCI 命令做一致性自检：20 条合规，6 条与 Core 5.4 不一致。
+> 这些都只到 L3（主机、镜像、板侧自检），空口证据仍然是零。细目见 `s31-firmware/docs/verification/ble-core-verification.md`。
+
 ### 27.11.3 802.15.4 真实收发
 
 **需要什么**：`libphy.a` + **`libbtbb.a`**（基带，与 BLE 共用）+ `esp_ieee802154_*`

@@ -15,6 +15,9 @@
 > - **已上板（2026-11-13）**：13 条判据全部 PASS
 >   （`checks: passed=13 failed=0 total=13`、`main: verdict=pass`），
 >   原始输出见 [`../logs/ch26-boot.log`](../logs/ch26-boot.log)。
+> - **已复验（2026-11-24）**：更正 SAE pwd-seed 的 counter 编码（单个八位组，见下文「更正」）后
+>   重新上板，13 条判据全部 PASS，原始输出见
+>   [`../logs/ch26-sae-octet-counter-boot.log`](../logs/ch26-sae-octet-counter-boot.log)。
 > - **本章没有射频结论**：没有 `esp_wifi_init`、没有扫描、没有 AP、没有链路。
 >   板侧证据全部来自「自造帧 / 注入路径 / 纯逻辑 / known-answer」。因此**没有**
 >   「连上 AP」「扫描到 N 个 AP」「拿到 IP」这类结论；这些是 26.11 的待闭环项。
@@ -160,9 +163,15 @@ SAE 的字段布局照抄本机 IDF 的 hostap 实现
 （`components/wpa_supplicant/src/common/sae.c`），所以将来接真实实现时，
 替换的是「k 与 commit 元素从哪来」，字节层不用动。
 
+**更正（2026-11-24）**：`pwdSeed()` 曾把 counter 编成 LE16，`src/vectors.zig` 的三个 SAE 常数也是按
+LE16 算出来的。802.11-2016 12.4.4.2.2 规定 counter 是一个八位组，hostap 的 `sae_derive_pwe_ecc()`
+里也是 `u8 counter`，Annex J.10 印出的两条 pwd-seed 只有按单八位组才复现。已改正 `src/sae.zig`、
+`tools/vectors.py`，三个常数由脚本重算。
+
 ## 上板输出
 
-`../logs/ch26-boot.log` 的判据区（原文，13 行）：
+`../logs/ch26-sae-octet-counter-boot.log` 的判据区（原文，13 行；这是 pwd-seed 更正后重新上板的日志，
+与 2026-11-13 的 `../logs/ch26-boot.log` 只差 SAE 那一行）：
 
 ```text
 check: pbkdf2 rfc6070 c1=0c60c80f c2=ea6c014d c1_ok=1 c2_ok=1 bad_len=1/1 ok=1
@@ -170,7 +179,7 @@ check: ptk prf512=0cb59d207218375a prf384_prefix=1 swap_invariant=1 kck=0cb59d20
 check: eapol mic len=121 mic=73e895d1efbcfc3c vec=1 verify=1 tamper=1 wrong_kck=1 decode=1 ok=1
 check: replay accept(1,2)=1 same(2,2)=0 back(2,1)=0 msg1_twice=BadReplay:1 rejects=1 ok=1
 check: 4way order msg2_early=1 msg4_early=1 msg3_skip=1 msg3_nokeyinfo=1 ok=1
-check: sae pwd-seed=63ab6f8392ff2824 pwd-value=559ea05d3c0ff84d det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
+check: sae pwd-seed=32785eff68640a01 pwd-value=aabeded86edb33fa det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
 check: scan in=5 out=3 merged_rssi=-52 order=-40,-52,-88 open_dropped=1 ok=1
 check: fsm auth->assoc start=1 scan=1 auth=1 state=assoc reauth=0 idle_auth=0 ok=1
 check: fsm fourway->connected assoc=1 fourway=1 done=1 state=connected reset=1 extra=1 ok=1

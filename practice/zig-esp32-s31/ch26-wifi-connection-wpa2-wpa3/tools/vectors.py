@@ -18,7 +18,8 @@
 
 SAE 部分刻意照抄 hostap 的字段布局（本机 IDF
 `components/wpa_supplicant/src/common/sae.c`）：pwd-seed 用
-HMAC-SHA256(MAX(addr)||MIN(addr), password||LE16(counter))，pwd-value 用
+HMAC-SHA256(MAX(addr)||MIN(addr), password||counter)，counter 是**单个八位组**
+（802.11-2016 12.4.4.2.2，sae.c 里的 `u8 counter`；2026-11-24 更正，此前误写成 LE16），pwd-value 用
 `sha256_prf_bits`，KCK/PMK 用 `sha256_prf_bits(keyseed, "SAE KCK and PMK", ...)`，
 confirm 用 `HMAC-SHA256(KCK, LE16(send-confirm)||scalar||element||...)`。
 
@@ -182,9 +183,9 @@ SAE_PASSWORD = b"correct horse battery staple"
 
 
 def sae_pwd_seed(counter: int) -> bytes:
-    # HMAC-SHA256(key = MAX(addr)||MIN(addr), msg = password||LE16(counter))
+    # HMAC-SHA256(key = MAX(addr)||MIN(addr), msg = password||counter)，counter 是单个八位组
     key = max(STA_MAC, AP_MAC) + min(STA_MAC, AP_MAC)
-    return hmac_sha256(key, SAE_PASSWORD + u16le(counter))
+    return hmac_sha256(key, SAE_PASSWORD + bytes([counter]))
 
 
 def sae_pwd_value(seed: bytes) -> bytes:

@@ -516,16 +516,16 @@ WPA2-PSK 的口令派生是**离线可暴力**的：抓到一次 4-way 就能拿
 `src/sae.zig` 的顶部有两条表，自检会把条数打出来（`read: sae subset
 implemented=6 unimplemented=6`）。实现的部分：
 
-| 步骤      | 公式（H = SHA-256，group 19）                                    | 本工程位置        |
-| --------- | ---------------------------------------------------------------- | ----------------- |
-| pwd-seed  | `HMAC-SHA256(MAX(addr)‖MIN(addr), password‖LE16(counter))`       | `sae.zig:275`     |
-| pwd-value | `sha256_prf_bits(pwd-seed, "SAE Hunting and Pecking", p, 256)`   | `sae.zig:297`     |
-| F_p 归约  | `x_candidate = pwd-value mod p`（256 位逐位长除法）              | `sae.zig:184/199` |
-| F_q 加法  | `(sc + pc) mod n`                                                | `sae.zig:215`     |
-| keyseed   | `HKDF-Extract(salt = 0³², ikm = k) = HMAC-SHA256(0³², k)`        | `sae.zig:259`     |
-| KCK‖PMK   | `KDF-Hash-Length(keyseed, "SAE KCK and PMK", (sc+pc) mod n)`     | `sae.zig:235/331` |
-| PMKID     | `L((sc+pc) mod n, 0, 128)` = 前 16 字节                          | `sae.zig:331`     |
-| confirm   | `HMAC-SHA256(KCK, LE16(send-confirm) ‖ sc ‖ elem ‖ psc ‖ pelem)` | `sae.zig:350`     |
+| 步骤      | 公式（H = SHA-256，group 19）                                              | 本工程位置        |
+| --------- | -------------------------------------------------------------------------- | ----------------- |
+| pwd-seed  | `HMAC-SHA256(MAX(addr)‖MIN(addr), password‖counter)`，counter 是一个八位组 | `sae.zig:284`     |
+| pwd-value | `sha256_prf_bits(pwd-seed, "SAE Hunting and Pecking", p, 256)`             | `sae.zig:303`     |
+| F_p 归约  | `x_candidate = pwd-value mod p`（256 位逐位长除法）                        | `sae.zig:188/203` |
+| F_q 加法  | `(sc + pc) mod n`                                                          | `sae.zig:219`     |
+| keyseed   | `HKDF-Extract(salt = 0³², ikm = k) = HMAC-SHA256(0³², k)`                  | `sae.zig:263`     |
+| KCK‖PMK   | `KDF-Hash-Length(keyseed, "SAE KCK and PMK", (sc+pc) mod n)`               | `sae.zig:239/335` |
+| PMKID     | `L((sc+pc) mod n, 0, 128)` = 前 16 字节                                    | `sae.zig:335`     |
+| confirm   | `HMAC-SHA256(KCK, LE16(send-confirm) ‖ sc ‖ elem ‖ psc ‖ pelem)`           | `sae.zig:356`     |
 
 字段布局照抄本机 IDF 的 hostap 实现，所以每个公式都能对照到源码行：
 
@@ -553,6 +553,13 @@ HMAC-SHA256(K, LE16(i) ‖ label ‖ data ‖ LE16(bits))     i 从 1 开始
 注意它与 WPA2 的 PRF **三处不同**：hash 是 SHA-256、计数器从 1 开始、
 计数器与长度都是 LE16 且**在两端**。
 
+> [!WARNING] 更正（2026-11-24）：pwd-seed 的 counter 是**单个八位组**
+> 这一章最初把 pwd-seed 写成 `password‖LE16(counter)`，`src/vectors.zig` 里的三个值也是按 LE16 算出来的。
+> 802.11-2016 12.4.4.2.2 规定 counter 是一个八位组，hostap 的 `sae_derive_pwe_ecc()` 里也是 `u8 counter`；
+> Annex J.10 印出的两条 pwd-seed 只有按单八位组才复现。代码、`tools/vectors.py` 和上面的向量都已改正，
+> 并重新上板取了证据（见 26.5.5）。这里其实有**三种**计数器，别混：WPA2 的 PRF 用一个八位组、从 0 起；
+> `sha256_prf_bits`（12.7.1.7.2 的 KDF）用 LE16、从 1 起；pwd-seed 自己的 counter 是一个八位组、从 1 起。
+
 ### 26.5.3 本章没有实现的部分（逐条，不假装）
 
 | 未实现                                        | 为什么本章不做                                                      |
@@ -567,6 +574,11 @@ HMAC-SHA256(K, LE16(i) ‖ label ‖ data ‖ LE16(bits))     i 从 1 开始
 `k` 与两个 commit 元素在判据里都是**固定字节串**（`src/vectors.zig` 里
 `sae_k` / `sae_scalar_own` / `sae_element_own` …）：真实实现里它们来自点乘，
 本章把「从哪来」换成「给了什么」，就能单独验证「之后怎么用」。
+
+这一节的「未实现」说的是本工程这个教学版本。完整协议——P-256 点运算、hunting-and-pecking、
+Commit / Confirm 交换、12.4.8 的状态机与 Anti-Clogging Token——已在生产仓 `s31-firmware` 的
+`components/wifi-connect/src/{ecc,sae_full}.zig` 实现（只支持 group 19；恒定时间、H2E、其它群仍未做），
+按条款组织的验证报告在该仓的 `docs/verification/wifi-ieee80211-verification.md`。
 
 ### 26.5.4 一个诚实的观察：P-256 的 hunting 循环几乎只跑一轮
 
@@ -591,9 +603,9 @@ p = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
 ```text
 password   = "correct horse battery staple"
 STA/AP     = 02:aa:bb:cc:dd:ee / 02:11:22:33:44:55
-pwd-seed(counter=1) = 63ab6f8392ff2824d8a75c9c403bfab5236ee87311808791fd1de89a151fc2e7
-pwd-seed(counter=2) = 28b74f836a38f8873180135ad68e8e6ffaf76f7df679d100b989b6769a0de406
-pwd-value(counter=1)= 559ea05d3c0ff84d26d110202680503ee2d736cdf11ea82e92ddb961b4328ef9
+pwd-seed(counter=1) = 32785eff68640a011197e2e8dd7b9234c2cc6653d38d381f7937c431bf6b07e2
+pwd-seed(counter=2) = f39659bb4430d511c58468142a8088c332cdff6917cb18c9600b097b661f9fff
+pwd-value(counter=1)= aabeded86edb33fa52c34ac17537d92993764a498b556c27aa20bf9b1861466a
 k          = 8f2c1d4b7a9e63550c4b3a291807f6e5d4c3b2a1908f7e6d5c4b3a29180f7e6d
 scalar_own = 7b1f4c2a9d3e50618273a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
 scalar_peer= 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f801
@@ -606,10 +618,11 @@ confirm(A) = 6a643b15ba978398a4ce707bc8fa324ad3a749a69084eb51d4ef7911371043e3
 confirm(S) = 6cdc0a4e16a4007fa0c5758acb555113c3be9583942c7d31ff6d1b481450fdbc
 ```
 
-板侧两条判据（⑥ 确定性与基域归约，⑬ 派生与篡改）：
+板侧两条判据（⑥ 确定性与基域归约，⑬ 派生与篡改；取自更正后重新上板的
+`practice/zig-esp32-s31/logs/ch26-sae-octet-counter-boot.log`，13/13 通过）：
 
 ```text
-check: sae pwd-seed=63ab6f8392ff2824 pwd-value=559ea05d3c0ff84d det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
+check: sae pwd-seed=32785eff68640a01 pwd-value=aabeded86edb33fa det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
 check: sae derive kck=047c1f688fc5fe70 pmkid=954a8877fbadc0e3 kdf=1/1/1/1 confirm=1/1 tamper_rej=1 ok=1
 ```
 
@@ -622,7 +635,7 @@ check: sae derive kck=047c1f688fc5fe70 pmkid=954a8877fbadc0e3 kdf=1/1/1/1 confir
 ### 26.5.6 基域归约：为什么值得单独测
 
 `pwd-value` 是一个 256 位值，要变成 x 坐标必须对 `p` 取模。本章没有用「大数库」，
-而是写了一个 33 字节宽的逐位长除法（`src/sae.zig:184`）：
+而是写了一个 33 字节宽的逐位长除法（`src/sae.zig:188`）：
 
 ```text
 r = 0
@@ -873,13 +886,14 @@ ch25 的消费者是 ABI 边界（要固定布局、要 20 字节、要给 blob 
 | 文件                 | 行数 | 角色                                             |
 | -------------------- | ---: | ------------------------------------------------ |
 | `src/wpa2.zig`       |  409 | PMK/PTK/EAPOL/MIC/重放/4-way                     |
-| `src/sae.zig`        |  374 | pwd-seed/pwd-value/F_p/F_q/KCK/PMK/PMKID/confirm |
+| `src/sae.zig`        |  380 | pwd-seed/pwd-value/F_p/F_q/KCK/PMK/PMKID/confirm |
 | `src/conn.zig`       |  322 | 状态机、队列、退避、扫描候选                     |
-| `src/vectors.zig`    |  151 | 常数表                                           |
+| `src/vectors.zig`    |  155 | 常数表                                           |
 | `src/selftest.zig`   |  573 | 板侧 13 条判据                                   |
 | `src/host_tests.zig` |  521 | 主机 20 例                                       |
 
-（行数以 `wc -l` 实测，2026-11-13；`src/selftest.zig` 含 13 条判据与三行 `read:` 读数。）
+（行数以 `wc -l` 实测，2026-11-24；`src/selftest.zig` 含 13 条判据与三行 `read:` 读数。`sae.zig` 与
+`vectors.zig` 比上一版各多几行，来自 26.5.2 的 pwd-seed 更正。）
 
 ### 26.9.3 结构长度与 `.bss`
 
@@ -989,7 +1003,7 @@ check: ptk prf512=0cb59d207218375a prf384_prefix=1 swap_invariant=1 kck=0cb59d20
 check: eapol mic len=121 mic=73e895d1efbcfc3c vec=1 verify=1 tamper=1 wrong_kck=1 decode=1 ok=1
 check: replay accept(1,2)=1 same(2,2)=0 back(2,1)=0 msg1_twice=BadReplay:1 rejects=1 ok=1
 check: 4way order msg2_early=1 msg4_early=1 msg3_skip=1 msg3_nokeyinfo=1 ok=1
-check: sae pwd-seed=63ab6f8392ff2824 pwd-value=559ea05d3c0ff84d det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
+check: sae pwd-seed=32785eff68640a01 pwd-value=aabeded86edb33fa det=1 ctr=1 modp=1 modq=1 ovf=1 ok=1
 check: scan in=5 out=3 merged_rssi=-52 order=-40,-52,-88 open_dropped=1 ok=1
 check: fsm auth->assoc start=1 scan=1 auth=1 state=assoc reauth=0 idle_auth=0 ok=1
 check: fsm fourway->connected assoc=1 fourway=1 done=1 state=connected reset=1 extra=1 ok=1
@@ -1008,7 +1022,7 @@ check: sae derive kck=047c1f688fc5fe70 pmkid=954a8877fbadc0e3 kdf=1/1/1/1 confir
 | ③   | EAPOL MIC 正/反例          | `mic=73e895d1efbcfc3c`、`vec=1 verify=1 tamper=1 wrong_kck=1` |
 | ④   | 重放计数拒绝旧帧           | `same(2,2)=0 back(2,1)=0`、`msg1_twice=BadReplay:1`           |
 | ⑤   | 消息 2/4 顺序错误被拒      | `msg2_early=1 msg4_early=1 msg3_skip=1 msg3_nokeyinfo=1`      |
-| ⑥   | SAE commit 确定性          | `pwd-seed=63ab6f83…`、`det=1 ctr=1`、`modp=1 modq=1 ovf=1`    |
+| ⑥   | SAE commit 确定性          | `pwd-seed=32785eff…`、`det=1 ctr=1`、`modp=1 modq=1 ovf=1`    |
 | ⑦   | 扫描去重/排序              | `in=5 out=3 merged_rssi=-52 order=-40,-52,-88`                |
 | ⑧   | AUTH→ASSOC 迁移            | `state=assoc`、`reauth=0 idle_auth=0`                         |
 | ⑨   | 4WAY 完成→CONNECTED        | `state=connected`、`reset=1 extra=1`                          |
@@ -1113,6 +1127,13 @@ F_q 加法交换律与单位元、KCK/PMK/PMKID、confirm 与 send-confirm/篡�
 commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 路由器
 完成一次 SAE 握手。
 
+**进度（2026-11-24）**：第 1、2 条已由生产仓 `s31-firmware` 的
+`components/wifi-connect/src/{ecc,sae_full}.zig` 实现。判据的前半段已满足——与 hostap 的 `sae.c`
+在同一组输入上逐字节一致，命中的是 Annex J.10 的 pwd-seed、commit-scalar、commit-element、k、keyseed
+与两条 confirm（J.10 的 pwd-value 与 KCK/PMK 三行与 12.7.1.7.2 正文不符，实现与 hostapd 都按正文走）；
+见该仓的 `docs/verification/wifi-ieee80211-verification.md`。第 3、4、5、6 条，以及后半段判据
+（真实 WPA3 路由器上完成一次握手）未做。
+
 ---
 
 ## 事实来源
@@ -1150,7 +1171,7 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 | 29  | 本工程 PMK/PRF/PTK 的实现位置                                             | `src/wpa2.zig:73`（`derivePmk`）、`:89`（`prf`）、`:120`（`derivePtk`）、`:141`（`splitPtk`）                                                                                                                                                                                        |
 | 30  | 本工程 EAPOL 编解码与 MIC                                                 | `src/wpa2.zig:231`（`encode`）、`:260`（`decode`）、`:288`（`computeMic`）、`:301`（`verifyMic`）                                                                                                                                                                                    |
 | 31  | 本工程重放与 4-way 顺序机                                                 | `src/wpa2.zig:316`（`replayAccept`）、`:337`（`FourWay`）、`:358/:370/:379/:390`（recvMsg1/sendMsg2/recvMsg3/sendMsg4）                                                                                                                                                              |
-| 32  | 本工程 256 位取模与 SAE 派生                                              | `src/sae.zig:108`（`sub`）、`:158`（`subWide`，含第 257 位借位吸收）、`:184`（`reduceWide`）、`:199`（`mod`）、`:215`（`scalarAddModQ`）、`:235`（`kdfHash`）、`:259`（`hkdfExtract`）、`:275`（`pwdSeed`）、`:297`（`pwdValue`）、`:331`（`deriveKeys`）、`:350`（`deriveConfirm`） |
+| 32  | 本工程 256 位取模与 SAE 派生                                              | `src/sae.zig:112`（`sub`）、`:162`（`subWide`，含第 257 位借位吸收）、`:188`（`reduceWide`）、`:203`（`mod`）、`:219`（`scalarAddModQ`）、`:239`（`kdfHash`）、`:263`（`hkdfExtract`）、`:284`（`pwdSeed`）、`:303`（`pwdValue`）、`:335`（`deriveKeys`）、`:356`（`deriveConfirm`） |
 | 33  | 本工程状态机与队列                                                        | `src/conn.zig:102`（`EventQueue.push`）、`:141`（`backoffMs`）、`:157`（`backoffWithJitter`）、`:183`（`selectCandidates`）、`:224`（`Machine`）、`:245/:252/:283/:301`（start/onScanDone/onLinkLost/tick）                                                                          |
 | 34  | 判据实现在哪                                                              | `src/selftest.zig:38`（`check`）、`:70/:104/:133/:176/:203/:248/:312/:345/:372/:402/:429/:456/:483`（①–⑬）、`:551`（`run`）                                                                                                                                                          |
 | 35  | 镜像分段与 `.section` 实测                                                | `python -m esptool ... image-info`（72368 B，4 段，含 `0x07c0c PADDING`）、`riscv32-esp-elf-readelf -SW zig-out/bin/app.elf`、`riscv32-esp-elf-size`（text 40516 / data 0 / bss 16）                                                                                                 |
