@@ -1600,7 +1600,7 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
 
 上面几个"板侧自检"的数字取自同一次板级运行：`wifi` profile 14/14 个 section、`main: verdict=pass`（`s31-firmware/logs/e2e-wifi-boot.log`）。空口没有任何证据。验证报告在 `s31-firmware/docs/verification/`：`README.md` 是索引，附 2026-11-24 各次板级运行的逐 section 结果表；其余三份是 `coex-verification.md`（§4 是共存接线，§5–§9 是合并镜像与窗口）、`wifi-ieee80211-verification.md`、`ble-core-verification.md`（§8 是 HCI 一致性自检）。
 
-**第三批（2026-11-25，`s31-firmware` 提交 `e414e81` 与更正 `3faca4e`）**：只到 L2，没有上板。
+**第三批（2026-11-25，`s31-firmware` 提交 `e414e81`、更正 `3faca4e`、抓取窗口 `d1b98fe`）**：只到 L2，没有上板。
 
 - 实现：Wi-Fi 侧 OWE（RFC 8110）、EAP-TLS（RFC 5216 / 3748）、请求方 4 次握手按 AKM 选 KDF / MIC / Key Descriptor Version、
   SAE 的其余 14 个群、FT 协议、无线测量与 WNM；BLE 侧扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与
@@ -1609,9 +1609,11 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
   （6LoWPAN 对 lwIP 的不一致分四类，逐类对到了 lwIP 源码或 RFC 6282 原文）。板侧自检 87 → 177、24 → 37、50 → 106 条，
   在主机上用桩 `board` 执行零失败，以固件参数交叉编译通过。
 - 镜像：`wifi` 738848 → 1063200 字节、`full` 853632 → 1182480 字节，factory 分区余量 472800 与 353520 字节。
-- 上板时要先看两件事（`s31-firmware/docs/TESTING.md`「板侧自检的两条隐性预算」）：e2e 的抓取窗口是硬性的 30 秒，
-  第三批的板侧耗时没有量过；主栈标称 16 KiB，按序言静态估算最深的一条调用链是 23248 字节（第三批之前是 26544），
-  越过标称的栈底是早就有的状况，板上的实际占用没有量过。
+- 上板时要先看两件事（`s31-firmware/docs/TESTING.md`「板侧自检的两条隐性预算」）：e2e 的抓取窗口按 profile 配置，
+  `wifi` 是 60 秒（原 30 秒）——按 `tools/qemu-instr` 在 QEMU 上精确数出的 rv32 指令折算，`wifi` profile 除
+  `net_ethernet` 外合计 17.84 亿条、光计算 22.3 秒（`wifi_connect` 一项 19.3 秒），板上的实际耗时没有量过；主栈标称
+  16 KiB，按序言静态估算最深的一条调用链是 23248 字节（第三批之前是 26544），越过标称的栈底是早就有的状况，
+  板上的实际占用没有量过。
 - 解除阻塞：`sudo setfacl -m u:huanglin:rw /dev/ttyUSB0`（或把账号加入 `dialout` 组），然后
   `BOARD=/dev/ttyUSB0 python3 tests/e2e/run_e2e.py --board --profile wifi`；应当看到 `wifi_connect` 177/177、`wifi_mlme` 37/37、
   `ble_802154` 106/106。
