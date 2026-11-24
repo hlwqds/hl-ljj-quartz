@@ -1152,6 +1152,13 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 是第一批（51 项、25 条）。另外对真实 controller 发了 26 条只读 HCI 命令做一致性自检：20 条合规，6 条与 Core 5.4 不一致。
 > 这些都只到 L3（主机、镜像、板侧自检），空口证据仍然是零。细目见 `s31-firmware/docs/verification/ble-core-verification.md`。
 
+> [!NOTE] 生产仓的离线部分，第三批（2026-11-25）
+> `components/ble-802154` 又补上扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与 LE Power Control 的 host 侧、
+> 6LoWPAN 适配层（主机 122 → 414 项，板侧自检 50 → 106 条）；6LoWPAN 与盘上 lwIP 的源码做过差分。
+> **这一批没有上板**：板子当时不可用，板上的读数仍是第二批的 50/50。细目见
+> `s31-firmware/docs/verification/ble-core-verification.md`；本套件这边的入口是
+> `practice/zig-esp32-s31/ROADMAP-real-link.md` 的 R5 一节。
+
 ### 27.11.3 802.15.4 真实收发
 
 **需要什么**：`libphy.a` + **`libbtbb.a`**（基带，与 BLE 共用）+ `esp_ieee802154_*`

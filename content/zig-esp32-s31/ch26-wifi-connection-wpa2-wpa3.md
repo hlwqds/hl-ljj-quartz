@@ -577,7 +577,7 @@ HMAC-SHA256(K, LE16(i) ‖ label ‖ data ‖ LE16(bits))     i 从 1 开始
 
 这一节的「未实现」说的是本工程这个教学版本。完整协议——P-256 点运算、hunting-and-pecking、
 Commit / Confirm 交换、12.4.8 的状态机与 Anti-Clogging Token——已在生产仓 `s31-firmware` 的
-`components/wifi-connect/src/{ecc,sae_full}.zig` 实现（只支持 group 19；恒定时间、H2E、其它群仍未做），
+`components/wifi-connect/src/{ecc,sae_full}.zig` 实现（只支持 group 19；恒定时间与 H2E 仍未做；其余 14 个群 2026-11-25 起在 `sae_groups.zig` 里），
 按条款组织的验证报告在该仓的 `docs/verification/wifi-ieee80211-verification.md`。
 
 ### 26.5.4 一个诚实的观察：P-256 的 hunting 循环几乎只跑一轮
@@ -1133,6 +1133,13 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 与两条 confirm（J.10 的 pwd-value 与 KCK/PMK 三行与 12.7.1.7.2 正文不符，实现与 hostapd 都按正文走）；
 见该仓的 `docs/verification/wifi-ieee80211-verification.md`。第 3、4、5、6 条，以及后半段判据
 （真实 WPA3 路由器上完成一次握手）未做。
+
+> [!NOTE] 生产仓在 2026-11-25 补上的（只到主机与镜像，没有上板）
+> 同一批次里 `s31-firmware` 还补了 OWE（RFC 8110）、EAP-TLS（RFC 5216 / 3748）、请求方 4 次握手按 AKM 选 KDF / MIC /
+> Key Descriptor Version、SAE 的其余 14 个群与群协商、FT 协议、无线测量与 WNM。主机用例 141 → 386 项，与独立参照实现的
+> 差分 0 不一致；板侧自检 87 → 177 条，但板子当时不可用，板上跑的仍是第二批的镜像。
+> 细目见该仓的 `docs/verification/wifi-ieee80211-verification.md`；本套件这边的入口是
+> `practice/zig-esp32-s31/ROADMAP-real-link.md` 的 R5 一节。
 
 ---
 
