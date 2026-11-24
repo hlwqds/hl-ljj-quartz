@@ -760,7 +760,7 @@ done
 | ---- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R4.1 | `net-wire` 从 opt-in 提升为发布前 board gate（host 预置脚本固化） | **已完成 2026-11-16**：`scripts/gate-board.sh` 配合 `scripts/host-prep-wire.sh`（子命令 check、up、down）；门禁先删旧日志，`skipped/no-dhcp-server` 算失败，实测 `gate-board: PASS — wire: checks passed=7 failed=0`；缺前置退出码 2 并打印修复命令                                                                                                                                                                 |
 | R4.2 | matrix W 行由生产日志自动更新（E/C 行保留人工状态）               | **已完成 2026-11-16**：`tools/s31-production/baseline/update_matrix.py` 只改 W1–W3 状态列（其余行是历史转述，机器改写会变假证据），剥掉 `rcv_nxt` 等易变值；`--check` 进 `check-all.sh`，gate 通过后自动刷新；W4（无 DHCP 降级）需另一个场景，保持人工                                                                                                                                                              |
-| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 576 B、IROM 305 696 B（余量 415 200）、DROM 70 796 B（余量 650 100）；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end`。2026-11-25（R5 第三批之后）基线重写：`wifi` 1 068 672 B、`full` 1 182 240 B，factory 分区（1500K）余量 467 328 与 353 760 B |
+| R4.3 | 两段镜像窗口 / TLS+Wi-Fi 组合的容量门禁                           | **已完成 2026-11-16**：`scripts/check-capacity.py`（镜像 ≤ factory、每段 load+len ≤ 窗口末端、相对基线增长 ≤ 8 KiB）。实测 `full`：镜像 398 576 B、IROM 305 696 B（余量 415 200）、DROM 70 796 B（余量 650 100）；`CAP_WINDOW=0x40000` 自检能报 `IROM ends at 0x4004aa40 > window end`。2026-11-25（R5 第三批之后）基线重写：`wifi` 1 063 200 B、`full` 1 182 480 B，factory 分区（1500K）余量 472 800 与 353 520 B |
 
 ## 执行顺序
 
@@ -1600,7 +1600,7 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
 
 上面几个"板侧自检"的数字取自同一次板级运行：`wifi` profile 14/14 个 section、`main: verdict=pass`（`s31-firmware/logs/e2e-wifi-boot.log`）。空口没有任何证据。验证报告在 `s31-firmware/docs/verification/`：`README.md` 是索引，附 2026-11-24 各次板级运行的逐 section 结果表；其余三份是 `coex-verification.md`（§4 是共存接线，§5–§9 是合并镜像与窗口）、`wifi-ieee80211-verification.md`、`ble-core-verification.md`（§8 是 HCI 一致性自检）。
 
-**第三批（2026-11-25，`s31-firmware` 提交 `e414e81`）**：只到 L2，没有上板。
+**第三批（2026-11-25，`s31-firmware` 提交 `e414e81` 与更正 `3faca4e`）**：只到 L2，没有上板。
 
 - 实现：Wi-Fi 侧 OWE（RFC 8110）、EAP-TLS（RFC 5216 / 3748）、请求方 4 次握手按 AKM 选 KDF / MIC / Key Descriptor Version、
   SAE 的其余 14 个群、FT 协议、无线测量与 WNM；BLE 侧扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与
@@ -1608,9 +1608,9 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
 - 证据：主机用例 141 → 386、82 → 146、122 → 414；与独立参照实现的差分在集成后的代码上重跑，0 不一致
   （6LoWPAN 对 lwIP 的不一致分四类，逐类对到了 lwIP 源码或 RFC 6282 原文）。板侧自检 87 → 177、24 → 37、50 → 106 条，
   在主机上用桩 `board` 执行零失败，以固件参数交叉编译通过。
-- 镜像：`wifi` 738848 → 1068672 字节、`full` 853632 → 1182240 字节，factory 分区余量 467328 与 353760 字节。
+- 镜像：`wifi` 738848 → 1063200 字节、`full` 853632 → 1182480 字节，factory 分区余量 472800 与 353520 字节。
 - 上板时要先看两件事（`s31-firmware/docs/TESTING.md`「板侧自检的两条隐性预算」）：e2e 的抓取窗口是硬性的 30 秒，
-  第三批的板侧耗时没有量过；主栈标称 16 KiB，按序言静态估算最深的一条调用链是 22384 字节（第三批之前是 24224），
+  第三批的板侧耗时没有量过；主栈标称 16 KiB，按序言静态估算最深的一条调用链是 23248 字节（第三批之前是 26544），
   越过标称的栈底是早就有的状况，板上的实际占用没有量过。
 - 解除阻塞：`sudo setfacl -m u:huanglin:rw /dev/ttyUSB0`（或把账号加入 `dialout` 组），然后
   `BOARD=/dev/ttyUSB0 python3 tests/e2e/run_e2e.py --board --profile wifi`；应当看到 `wifi_connect` 177/177、`wifi_mlme` 37/37、
