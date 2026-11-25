@@ -65,7 +65,7 @@ awesome-harness-engineering 的栏目引言自述：这份清单关注 harness �
 清单作者用一组可查证的数字支撑这个判断（出处均见对应原文）：
 
 - 同一模型经不同 harness 得分 **68% vs 88%**（出处：marmelab 审计报告）；
-- 纯 harness 调优以约 1/10 的成本（$4.48 vs $43.48）把 Nemotron 3 Ultra 拉到距 Opus 4.8 一分之内；
+- 纯 harness 调优以约 1/10 的成本（\$4.48 vs \$43.48）把 Nemotron 3 Ultra 拉到距 Opus 4.8 一分之内；
 - deepset 的失败分类框架证明不换模型可移动 20+ 排名；
 - Anthropic 趋势报告称 harness 配置本身可摆动基准 5+ 个百分点。
 

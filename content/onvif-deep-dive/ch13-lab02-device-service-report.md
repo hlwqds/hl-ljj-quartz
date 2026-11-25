@@ -210,7 +210,7 @@ not supported 字样，供宽松断言），机器可判的语义在 Subcode；1
 别人的宽容上）。宽松解析是客户端的修养，报文干净是设备端的义务；要用私有能力就走私有路径
 （`/stream` 对照面），不做半标准半私有的缝合。
 
-标记行沿用 SPEC §1 的 $$$ 纪律：启动
+标记行沿用 SPEC §1 的 `$$$` 纪律：启动
 `$$$ ONVIF LAB02 SVC READY http=<板IP>:80/onvif/device_service`；每操作
 `$$$ ONVIF LAB02 OP <name> ok`——run.log 与宿主侧留样两账互对。
 
