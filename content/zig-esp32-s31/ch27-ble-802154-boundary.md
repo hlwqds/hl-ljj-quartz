@@ -1161,8 +1161,16 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 
 > [!NOTE] 生产仓的离线部分，第四批（2026-11-25）
 > `components/ble-802154` 又补上 6LoWPAN-ND 的主机侧行为（RFC 6775：ARO / 6CO / ABRO、上下文表、地址注册与续期）和分片转发与
-> 选择性分片恢复（RFC 8930 / 8931）。主机 414 → 485 项，板侧自检 106 → 152 条。**这一批没有上板**（串口当前账号没有权限），
-> 板上的读数仍是第二批的 50/50。细目见 `s31-firmware/docs/verification/ble-core-verification.md` §4.2、§5.3。
+> 选择性分片恢复（RFC 8930 / 8931）。主机 414 → 485 项，板侧自检 106 → 152 条。**这一批交付时没有上板**（当时串口当前账号
+> 没有权限），板上的读数仍是第二批的 50/50——2026-11-25 随第五批的镜像上板后，这条判据在真板上通过（207/207，见下一条）。
+> 细目见 `s31-firmware/docs/verification/ble-core-verification.md` §4.2、§5.3。
+
+> [!NOTE] 生产仓的离线部分，第五批（2026-11-25）
+> `components/ble-802154` 又补上 PAwR 的 host 侧、Connection Subrating 的 host 侧与 LE Isochronous 的 HCI 接口面，
+> 规范依据是 Bluetooth Core Specification 5.4（IsoHci 一片另引 Bluetooth SIG 的 Assigned Numbers §2.11），本批没有新涉 RFC。
+> 主机 485 → 583 项，板侧自检 152 → 207 条。第五批的镜像已随 `wifi` profile 上板：`ble_802154` 207/207 判据在真板上
+> 全部通过（第三批交付以来第一次上板；整份 14/14 个 section 全过，`main: verdict=pass`）。细目见
+> `s31-firmware/docs/verification/ble-core-verification.md` §4.3、§5.4。
 
 ### 27.11.3 802.15.4 真实收发
 

@@ -1141,12 +1141,24 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 > 细目见该仓的 `docs/verification/wifi-ieee80211-verification.md`；本套件这边的入口是
 > `practice/zig-esp32-s31/ROADMAP-real-link.md` 的 R5 一节。
 
-> [!NOTE] 生产仓在 2026-11-25 第四批补上的（只到主机与镜像，没有上板）
+> [!NOTE] 生产仓在 2026-11-25 第四批补上的（只到主机与镜像，当时没有上板；第五批已上板，见下一条）
 > `s31-firmware` 接着补了 OWE 的 PMK caching（RFC 8110 §4.5）、FT 快速切换里的 RIC、RM Enabled Capabilities 元素与 Annex E 的
 > Operating Class 表、WNM 的 TFS 与 Key Data 布局。主机用例 386 → 431、146 → 200 项，板侧自检 177 → 199、37 → 58 条。
 > 有两点容易弄错：RFC 8110 §4.5 只规定了线上的行为，缓存的有效期与替换不是规范内容（实现取自盘上 hostap 的源码）；
 > OWE Transition Mode 也不在 RFC 8110 里，它出自 Wi-Fi 联盟的 OWE 规范。细目见该仓的
 > `docs/verification/wifi-ieee80211-verification.md` §4.5、§6。
+
+> [!NOTE] 生产仓在 2026-11-25 第五批补上的
+> `s31-firmware` 又补了 WNM 的其余子域（BSS Max Idle、TIM Broadcast、FMS、DMS、Collocated Interference、Channel Usage、
+> WNM Notification、Event / Diagnostic 容器、QoS Traffic Capability）、GAS / ANQP、Block Ack 与 A-MSDU（Basic 与 Compressed
+> 变体），规范依据是 IEEE Std 802.11-2016，本批没有新涉 RFC。主机用例 200 → 316 项，板侧自检 58 → 121 条。
+> 第五批的镜像已随 `wifi` profile 上板：整份 14/14 个 section 全过（`main: verdict=pass`），`wifi_mlme` 121/121 判据在
+> 真板上全部通过（同批 `wifi_connect` 199/199、`ble_802154` 207/207）。另在路线图的 R3 一节：官方 IDF 的最小 station
+> 已在同一块板上连上用户提供的 AP `hl-wifi`（厂商栈的 L4 对照，非本仓结果）。
+> 复核中修掉的 BlockAck 边界错误（`SN = WinStart + 2^11` 的归属，10.24.7.3 / 10.24.7.6）与评审抓到的 CI Report 元素
+> 宽度（Figure 9-427，元素体 21 字节；做成 2 八位组时 2.4 GHz 的 482 400 装不进 u16）都值得留意：txt 转储里的不等式是图片、
+> 为空，照转储推断会写错；八位组行虽然还在，但不把图上的 Octets 逐格加起来对一遍总长也会读错。细目见该仓的
+> `docs/verification/wifi-ieee80211-verification.md`。
 
 ---
 

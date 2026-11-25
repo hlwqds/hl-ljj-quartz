@@ -1296,6 +1296,15 @@ S31 **片上确实有** USB-Serial-JTAG（`SOC_USB_SERIAL_JTAG_SUPPORTED=1`）�
 
 ⇒ **R3.2（ch26 扫描/连接）在 R3.1 解开 `MAC_ST` 之前无法推进**：`esp_wifi_start` 不返回，就没有后续状态机。
 
+#### R3.1 现状更新（2026-11-25，oracle 对照的旁证）
+
+`s31-firmware` 自己的 Zig 移植仍停在 `esp_wifi_start` 等 `MAC_ST[15:13]` 清零——同一段 blob、同一个调用点。新增的对照：
+用官方 IDF 的最小 station（`tools/wifi-idf-oracle/`，凭据走 menuconfig、不入库）在**同一块板**上连上了用户提供的 AP
+`hl-wifi`（2.4 GHz 信道 1、WPA2-PSK；密码不入库）：`init -> auth -> assoc -> run`、`GOT_IP`（网关 `192.168.31.1`）、
+ping 网关 5/5，从启动到拿到 IP 约 2.4 秒（日志 `logs/wifi-idf-oracle-sta.log`）；主机自己的 Wi-Fi 听到同一个 BSSID
+（旁证）。这是**厂商栈的结果（L4）**，不是 `s31-firmware` 的结果——它证明板子的射频、AP、认证与 DHCP 这条路是通的。
+下一步：拿这个能连通的 oracle 逐时点对照两边 MAC 时钟 / 复位 / PMU / PLL 的状态。
+
 ### 🧱 R3.3 的硬前置：**PHY 层缺失**（含 RF 校准数据）
 
 三轮寄存器对拍全部对齐后 `0x2010B000` 仍不可访问，最终定位到一个**被完全跳过的子系统**。
@@ -1582,26 +1591,27 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
 
 实现与证据都在生产仓 `s31-firmware`，这里只留索引；逐特性的条款对照表在 `s31-firmware/ROADMAP.md` 的「无线特性路线图」。
 
-**先说清楚现状**：R3 的两个射频都还没有端到端跑通（R3.1 的 `MAC_ST[15:13]`、R3.3 的 synth PLL），所以 R5 按"不抓空口能验到哪一级"排序（L1 主机、L2 镜像、L3 板侧自检、L4 真链路）。R5.0–R5.6 的 L1 到 L3 已于 2026-11-24 做完；第三批（R5.7、R5.8）与第四批（R5.11）只到 L2，没有上板；L4 的项等 R3。规范口径更正一句：Wi-Fi 与 BLE 都不是 RFC 所定义的——Wi-Fi 取 IEEE Std 802.11-2016，BLE 取 Bluetooth Core Specification 5.4，RFC 只在其上单列（RFC 7668、RFC 3394、RFC 4493、RFC 3610、RFC 6070、RFC 4231；第三批另涉 RFC 8110、RFC 5869、RFC 5903、RFC 6090、RFC 5216、RFC 3748、RFC 2409、RFC 3526、RFC 4944、RFC 6282、RFC 6775、RFC 8025；第四批另涉 RFC 4861、RFC 4862、RFC 8930、RFC 8931）。
+**先说清楚现状**：R3 的两个射频都还没有端到端跑通（R3.1 的 `MAC_ST[15:13]`、R3.3 的 synth PLL），所以 R5 按"不抓空口能验到哪一级"排序（L1 主机、L2 镜像、L3 板侧自检、L4 真链路）。R5.0–R5.6 的 L1 到 L3 已于 2026-11-24 做完；第三批（R5.7、R5.8）与第四批（R5.11）当时只到 L2，没有上板——2026-11-25 随第五批的镜像上板，这三个 section 的判据在真板上全部通过（199 / 121 / 207），整份 `wifi` profile 14/14 个 section 全过（`main: verdict=pass`）；第五批（R5.12）：主机用例 `wifi-mlme` 200 → 316、`ble-802154` 485 → 583、`wifi-connect` 431 不变，板侧判据 `wifi_mlme` 58 → 121、`ble_802154` 152 → 207，本批没有新涉 RFC。L4 的项等 R3。规范口径更正一句：Wi-Fi 与 BLE 都不是 RFC 所定义的——Wi-Fi 取 IEEE Std 802.11-2016，BLE 取 Bluetooth Core Specification 5.4，RFC 只在其上单列（RFC 7668、RFC 3394、RFC 4493、RFC 3610、RFC 6070、RFC 4231；第三批另涉 RFC 8110、RFC 5869、RFC 5903、RFC 6090、RFC 5216、RFC 3748、RFC 2409、RFC 3526、RFC 4944、RFC 6282、RFC 6775、RFC 8025；第四批另涉 RFC 4861、RFC 4862、RFC 8930、RFC 8931）。
 
-| 项    | 内容                                                                                                                                                                     | 落点（`s31-firmware`）                                                        | 状态                                                                                                                                                                                                             |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R5.0  | 共存的设计与 glue                                                                                                                                                        | `docs/adr/ADR-003-ble-wifi-coexistence.md`；`components/radio-coex`           | 已完成（路线图 C0–C2）：glue 接进两套适配层（`-Dcoex`），BLE 探针与 Wi-Fi 探针各自带着真核心上板，各带一次不开共存的对照；关着时四种镜像逐字节不变                                                               |
-| R5.1  | 共存的运行时统一、窗口扩大、合并镜像启动；PHY 与时钟归属模型                                                                                                             | ADR-003 第 2–4 节；`firmware/src/coex_merged.zig`；`radio-coex/src/owner.zig` | 已完成 2026-11-24（C3–C5）：合并镜像（`-Dcoex-merged`）上板 8/8 段，两个控制器的 init 都返回 0；irom、drom 窗口各扩到 `0x1C0000`。未做：分区表扩大（实测不需要）、归属模型的寄存器序列、两个控制器同时工作（L4） |
-| R5.2  | Wi-Fi 离线特性：帧格式、管理帧、信息元素、MLME、扫描、QoS 与省电                                                                                                         | `components/wifi-mlme`                                                        | 离线验证通过（L1 82 项）；板侧自检 24/24                                                                                                                                                                         |
-| R5.3  | Wi-Fi 离线特性：RSNA、CCMP 与 GCMP 与 BIP（含 256 位套件）、SAE 完整协议、FT 密钥层次                                                                                    | `components/wifi-connect`                                                     | 离线验证通过（L1 141 项；suite-256 全量差分 3568 条向量 0 不一致）；板侧自检 87/87                                                                                                                               |
-| R5.4  | BLE 离线特性：HCI、L2CAP、广播数据、RFC 7668、ATT 服务端、GATT 服务端与客户端                                                                                            | `components/ble-802154`                                                       | 离线验证通过（L1 122 项）；板侧自检 50/50                                                                                                                                                                        |
-| R5.5  | BLE 离线特性：SMP、链路层加密                                                                                                                                            | `components/ble-security`                                                     | 离线验证通过（L1 51 项）；板侧自检 25/25                                                                                                                                                                         |
-| R5.6  | 对真实 BLE controller 的 HCI 一致性自检（不抓空口）                                                                                                                      | `components/bt-blobs/src/hci_conformance.zig`                                 | 已做 2026-11-24，**结果不通过**：26 条只读命令里 20 条合规、6 条与 Core 5.4 不一致                                                                                                                               |
-| R5.7  | Wi-Fi 离线特性第三批：OWE、EAP-TLS、按 AKM 的 4 次握手、SAE 的其它群、FT 协议、无线测量与 WNM                                                                            | `components/wifi-connect`、`components/wifi-mlme`                             | 离线验证通过（L1 386 + 146 项；与独立参照实现的差分 0 不一致）；板侧自检 177 + 37 条，**未上板**                                                                                                                 |
-| R5.8  | BLE 离线特性第三批：扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与 LE Power Control 的 host 侧、6LoWPAN 适配层                                      | `components/ble-802154`                                                       | 离线验证通过（L1 414 项；6LoWPAN 与盘上 lwIP 的源码做过差分）；板侧自检 106 条，**未上板**                                                                                                                       |
-| R5.9  | 第三、四批的上板：`wifi` profile 复验，刷新 `logs/e2e-wifi-boot.log` 与判据条数                                                                                          | `tests/e2e/run_e2e.py`                                                        | 阻塞：串口 `/dev/ttyUSB0` 属 `root:dialout`，当前账号没有权限                                                                                                                                                    |
-| R5.10 | 下一批候选（未排期）：各片文件头里逐条列的「没做」，加上两份按规范条文的盘点                                                                                             | —                                                                             | 清单见 `s31-firmware/ROADMAP.md`「无线特性路线图」的两张表与「尚未实现的领域」两节（按 IEEE Std 802.11-2016 的目录与 Bluetooth Core 5.4 盘点的 host 侧领域，带原文锚点），以及两份验证报告的 §6、§7              |
-| R5.11 | 离线特性第四批。Wi-Fi：OWE 的 PMK caching、FT 的 RIC、RM Enabled Capabilities 与 Annex E、WNM 的 TFS 与 Key Data；BLE：6LoWPAN-ND 的主机侧行为、分片转发与选择性分片恢复 | `components/wifi-connect`、`components/wifi-mlme`、`components/ble-802154`    | 离线验证通过（L1 431 + 200 + 485 项；与参照实现或按原文手排的 oracle 的对拍 0 不一致）；板侧自检 199 + 58 + 152 条，**未上板**                                                                                   |
+| 项    | 内容                                                                                                                                                                     | 落点（`s31-firmware`）                                                        | 状态                                                                                                                                                                                                                                                                                                              |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R5.0  | 共存的设计与 glue                                                                                                                                                        | `docs/adr/ADR-003-ble-wifi-coexistence.md`；`components/radio-coex`           | 已完成（路线图 C0–C2）：glue 接进两套适配层（`-Dcoex`），BLE 探针与 Wi-Fi 探针各自带着真核心上板，各带一次不开共存的对照；关着时四种镜像逐字节不变                                                                                                                                                                |
+| R5.1  | 共存的运行时统一、窗口扩大、合并镜像启动；PHY 与时钟归属模型                                                                                                             | ADR-003 第 2–4 节；`firmware/src/coex_merged.zig`；`radio-coex/src/owner.zig` | 已完成 2026-11-24（C3–C5）：合并镜像（`-Dcoex-merged`）上板 8/8 段，两个控制器的 init 都返回 0；irom、drom 窗口各扩到 `0x1C0000`。未做：分区表扩大（实测不需要）、归属模型的寄存器序列、两个控制器同时工作（L4）                                                                                                  |
+| R5.2  | Wi-Fi 离线特性：帧格式、管理帧、信息元素、MLME、扫描、QoS 与省电                                                                                                         | `components/wifi-mlme`                                                        | 离线验证通过（L1 82 项）；板侧自检 24/24                                                                                                                                                                                                                                                                          |
+| R5.3  | Wi-Fi 离线特性：RSNA、CCMP 与 GCMP 与 BIP（含 256 位套件）、SAE 完整协议、FT 密钥层次                                                                                    | `components/wifi-connect`                                                     | 离线验证通过（L1 141 项；suite-256 全量差分 3568 条向量 0 不一致）；板侧自检 87/87                                                                                                                                                                                                                                |
+| R5.4  | BLE 离线特性：HCI、L2CAP、广播数据、RFC 7668、ATT 服务端、GATT 服务端与客户端                                                                                            | `components/ble-802154`                                                       | 离线验证通过（L1 122 项）；板侧自检 50/50                                                                                                                                                                                                                                                                         |
+| R5.5  | BLE 离线特性：SMP、链路层加密                                                                                                                                            | `components/ble-security`                                                     | 离线验证通过（L1 51 项）；板侧自检 25/25                                                                                                                                                                                                                                                                          |
+| R5.6  | 对真实 BLE controller 的 HCI 一致性自检（不抓空口）                                                                                                                      | `components/bt-blobs/src/hci_conformance.zig`                                 | 已做 2026-11-24，**结果不通过**：26 条只读命令里 20 条合规、6 条与 Core 5.4 不一致                                                                                                                                                                                                                                |
+| R5.7  | Wi-Fi 离线特性第三批：OWE、EAP-TLS、按 AKM 的 4 次握手、SAE 的其它群、FT 协议、无线测量与 WNM                                                                            | `components/wifi-connect`、`components/wifi-mlme`                             | 离线验证通过（L1 386 + 146 项；与独立参照实现的差分 0 不一致）；板侧自检 177 + 37 条，**未上板**（判据已于 2026-11-25 随第五批镜像上板通过）                                                                                                                                                                      |
+| R5.8  | BLE 离线特性第三批：扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与 LE Power Control 的 host 侧、6LoWPAN 适配层                                      | `components/ble-802154`                                                       | 离线验证通过（L1 414 项；6LoWPAN 与盘上 lwIP 的源码做过差分）；板侧自检 106 条，**未上板**（判据已于 2026-11-25 随第五批镜像上板通过）                                                                                                                                                                            |
+| R5.9  | 第三、四批的上板：`wifi` profile 复验，刷新 `logs/e2e-wifi-boot.log` 与判据条数                                                                                          | `tests/e2e/run_e2e.py`                                                        | 已做 2026-11-25：串口权限由用户授权 `sudo setfacl` 恢复后随第五批镜像上板，整份 `wifi` profile **`PASS board:wifi`**（14/14 个 section，`wifi_connect` 199/199、`ble_802154` 207/207、`wifi_mlme` 121/121、`net_ethernet` 11/11），`main: verdict=pass`（`logs/e2e-wifi-boot.log`）                               |
+| R5.10 | 下一批候选（未排期）：各片文件头里逐条列的「没做」，加上两份按规范条文的盘点                                                                                             | —                                                                             | 清单见 `s31-firmware/ROADMAP.md`「无线特性路线图」的两张表与「尚未实现的领域」两节（按 IEEE Std 802.11-2016 的目录与 Bluetooth Core 5.4 盘点的 host 侧领域，带原文锚点），以及两份验证报告的 §6、§7。容量：`full` 的 factory 分区余量已从 280832 B 降到 219728 B，做下一批之前要先定是扩分区还是把自检移出 `full` |
+| R5.11 | 离线特性第四批。Wi-Fi：OWE 的 PMK caching、FT 的 RIC、RM Enabled Capabilities 与 Annex E、WNM 的 TFS 与 Key Data；BLE：6LoWPAN-ND 的主机侧行为、分片转发与选择性分片恢复 | `components/wifi-connect`、`components/wifi-mlme`、`components/ble-802154`    | 离线验证通过（L1 431 + 200 + 485 项；与参照实现或按原文手排的 oracle 的对拍 0 不一致）；板侧自检 199 + 58 + 152 条，**未上板**（判据已于 2026-11-25 随第五批镜像上板通过）                                                                                                                                        |
+| R5.12 | 离线特性第五批。Wi-Fi：WNM 其余子域、GAS / ANQP、Block Ack 与 A-MSDU；BLE：PAwR 的 host 侧、Connection Subrating 的 host 侧、LE Isochronous 的 HCI 接口面                | `components/wifi-mlme`、`components/ble-802154`                               | 离线验证通过（L1 316 + 583 项；照同一份规范写的模型对拍等合计 10513 例 0 不一致）；板侧自检 199 + 121 + 207 条，2026-11-25 随 `wifi` profile 上板全部通过（`PASS board:wifi`，14/14 个 section）                                                                                                                  |
 
-上面几个"板侧自检"的数字取自同一次板级运行：`wifi` profile 14/14 个 section、`main: verdict=pass`（`s31-firmware/logs/e2e-wifi-boot.log`）。空口没有任何证据。验证报告在 `s31-firmware/docs/verification/`：`README.md` 是索引，附 2026-11-24 各次板级运行的逐 section 结果表；其余三份是 `coex-verification.md`（§4 是共存接线，§5–§9 是合并镜像与窗口）、`wifi-ieee80211-verification.md`、`ble-core-verification.md`（§8 是 HCI 一致性自检）。
+上面几个"板侧自检"的数字（R5.2–R5.6 的 24/24、87/87、50/50、25/25）取自 2026-11-24 的板级运行；`s31-firmware/logs/e2e-wifi-boot.log` 已于 2026-11-25 随第五批上板刷新（14/14 个 section 全过、`main: verdict=pass`，见 R5.9 与 R5.12）。空口没有任何证据。验证报告在 `s31-firmware/docs/verification/`：`README.md` 是索引，附 2026-11-24 各次板级运行的逐 section 结果表；其余三份是 `coex-verification.md`（§4 是共存接线，§5–§9 是合并镜像与窗口）、`wifi-ieee80211-verification.md`、`ble-core-verification.md`（§8 是 HCI 一致性自检）。
 
-**第三批（2026-11-25，`s31-firmware` 提交 `e414e81`、更正 `3faca4e`、抓取窗口 `d1b98fe`）**：只到 L2，没有上板。
+**第三批（2026-11-25，`s31-firmware` 提交 `e414e81`、更正 `3faca4e`、抓取窗口 `d1b98fe`）**：只到 L2，没有上板（判据已于 2026-11-25 随第五批镜像在真板上全部通过）。
 
 - 实现：Wi-Fi 侧 OWE（RFC 8110）、EAP-TLS（RFC 5216 / 3748）、请求方 4 次握手按 AKM 选 KDF / MIC / Key Descriptor Version、
   SAE 的其余 14 个群、FT 协议、无线测量与 WNM；BLE 侧扩展广播与周期广播的 host 侧、EATT 与 Robust Caching、LL Privacy 与
@@ -1619,7 +1629,7 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
   `BOARD=/dev/ttyUSB0 python3 tests/e2e/run_e2e.py --board --profile wifi`；应当看到 `wifi_connect` 177/177、`wifi_mlme` 37/37、
   `ble_802154` 106/106。
 
-**第四批（2026-11-25，`s31-firmware` 提交 `8630e2f`）**：只到 L2，没有上板。
+**第四批（2026-11-25，`s31-firmware` 提交 `8630e2f`）**：只到 L2，没有上板（判据已于 2026-11-25 随第五批镜像在真板上全部通过）。
 
 - 实现：Wi-Fi 侧 RFC 8110 §4.5 的 OWE PMK caching（缓存的有效期与替换 RFC 没有规定，取自盘上 hostap 的 `pmksa_cache.c`）、
   FT 快速切换里的 RIC、RM Enabled Capabilities 元素与 Annex E 的 Operating Class 表、WNM 的 TFS 与 Key Data 布局；
@@ -1633,6 +1643,46 @@ socket 层新增 `on_ready` 就绪钩子（`deliver`/`close`/`abort` 触发）�
   盘点的 host 侧领域，带原文锚点与离线可验证范围。另更正一处说法：OWE Transition Mode 不在 RFC 8110 里
   （它出自 Wi-Fi 联盟的 OWE 规范），未实现。
 - 复核中修掉的缺陷：`rrm.maxMeasurementDurationTu` 对 MIB 1–3 下溢。
+
+**第五批（2026-11-25，`s31-firmware` 提交 `2a1bd2c0`）**：第五批的镜像随 `wifi` profile 在 2026-11-25 上过板——
+整份 **`PASS board:wifi`**，14/14 个 section 全过（`wifi_connect` 199/199、`ble_802154` 207/207、`wifi_mlme` 121/121、
+`net_ethernet` 11/11 …），`main: verdict=pass`；第三、四、五批的板侧判据都是第一次上板，全部通过。
+
+- 实现：Wi-Fi 侧（IEEE Std 802.11-2016）WNM 其余子域（BSS Max Idle、TIM Broadcast、FMS、DMS、Collocated Interference、
+  Channel Usage、WNM Notification、Event / Diagnostic 容器、QoS Traffic Capability）、GAS / ANQP、Block Ack 与 A-MSDU
+  （只做 Basic 与 Compressed 变体）；BLE 侧（Bluetooth Core Specification 5.4）PAwR 的 host 侧、Connection Subrating 的
+  host 侧、LE Isochronous 的 HCI 接口面。本批没有新涉 RFC；BLE 的 IsoHci 一片引 Bluetooth SIG 的 Assigned Numbers §2.11。
+- 证据：主机用例 `wifi-mlme` 200 → 316、`ble-802154` 485 → 583、`wifi-connect` 431 不变；差分合计 10513 例 0 不一致
+  （1216 + 696 + 5012 + 1000 + 714 + 1875；这六片的对拍都不是与独立实现对拍——照同一份规范 / 策略写的 Python 模型
+  对拍，模型与实现同错时差分抓不出来，本批 BlockAck 的边界错误就是这样被渲染 PDF 原文抓到的。口径：WnmRest 的
+  5012 例是 14 种子 × 358，主代理复跑其中 4 个种子共 1432 例；Subrate 的 714 例代码未动、未重跑差分）。
+  板侧自检 `wifi_mlme` 58 → 121、`ble_802154` 152 → 207、
+  `wifi_connect` 199 不变，在主机上用桩 `board` 执行零失败，以固件参数交叉编译通过；三个无线 section 的判据已于
+  2026-11-25 在真板上全部通过（第三批交付以来第一次上板）。
+- 镜像：`wifi` 1157568 → 1218736 字节、`full` 1255168 → 1316272 字节，factory 分区余量 317264 与 219728 字节
+  （`full` 从 280832 B 降下来，每批约 61 KB 的增量；做下一批之前要先定是扩分区还是把自检移出 `full`）。
+- 板级验证机制：`s31-firmware` 新增 `--only`（构建期 `-Donly=<section,…>` + e2e `--only A,B`），第五批的板级验证用
+  最小验证镜像——只编 `wifi_mlme` 与 `ble_802154`，512704 字节、是整份 `wifi` 镜像（1218736 字节）的 42%——拿到
+  `PASS board:wifi[ble_802154,wifi_mlme]`。今后每批先用 `--only` 只编本批涉及的 section，整份 profile 留给发布前门禁。
+- 路线图：R5 表新增 R5.12；上板阻塞项（R5.9）已解除并按终态记录；R3 真实链路的现状见下文 R3.1 一节的 2026-11-25 更新。
+- 验收与独立评审修掉的问题（逐片验收一轮、独立评审一轮的总清单；BlockAck 在独立评审里全部核对通过）：
+  BlockAck 的 `SN = WinStart + 2^11` 边界归属写反（验收轮抓到，3 处 `<=` → `<`，主机用例 33 → 38、板侧判据 16 → 19）；
+  WnmRest 带着红测试交付（主机 34/39、板侧 5 条不过）、QoS Traffic Capability 元素长度严格判等比原文严
+  （9.4.2.78：Length = 1 + n）、`keepaliveVerdict` 的周期参数 u16 改 u32（Max Idle Period 以 1000 TU 计）、占空比公式
+  推断被渲染 PDF 原件证实（9.4.2.85，印刷页 1009，⌊(2³²−2)×T_B/T_I + 0.5⌋）；独立评审抓到的最大一条是 WnmRest 的
+  Collocated Interference Report 元素宽度（P1）：Interference Center Frequency 做成 2 八位组、元素体 19 字节，原图
+  Figure 9-427（印刷页 1008）的八位组行是 4 4 4 4 2、元素体 21 字节——以 5 kHz 为单位时 2.4 GHz 本信道是 482 400，
+  u16 装不下，合规对端发来的每一条 CI Report 都会被拒收；同片另有 DMS Add 描述符（P2，允许「恰好 1 个 TCLAS +
+  TCLAS Processing」）；七条 P3 分布在 WnmRest 与 GasAnqp 两片。GasAnqp 评审后补了 Emergency Call Number（9.4.5.5）的编解码，主机 34 → 36、
+  板侧判据 12 → 13；Status Code 宽度的「规范沉默」说法更正为 9.4.1.9（2 八位组）。PawrData 评审轮发现
+  `Advertiser.respond` 一条请求只答一条命令、请求可到 128 个子事件，改成已答位图、全部答完才关闭（P2），
+  主机 28 → 31、板侧判据 17 → 18；驱动暂存区每行 251 字节而长度字段可到 255 的越界是验收轮抓的
+  （ReleaseSafe 重编 panic，改驱动后 1000 例 0 不一致，`pawr.zig` 本身没有问题）。IsoHci 的
+  `leRemoveIsoDataPath` 拒收 direction = 0x00 比原文严（§7.8.110 没有 shall）已改、错误名 `BadId` → `BadRtn`；
+  `transparent air mode = 0x03` 补上出处（Assigned Numbers §2.11）；BIGInfo 位布局的「与 Zephyr 交叉核对」出处
+  更正——Zephyr 那两份是切片从 GitHub 取的、不在本机 IDF 全树，盘上真实可对的是 NimBLE 一份加原文的 33 / 57
+  八位组总长（HCI ISO Data 包头是两份对过的）。另有条款 / 行号 / 印刷页码的文档引用错位修正（`pawr*` 三文件、
+  `subrate*` 两文件 31 处、`gas*`、`wnm.zig` 等多处）。
 
 **共存为什么不等于"把两个 blob 链在一起"**（2026-11-24 调研，出处见 ADR-003）：
 
