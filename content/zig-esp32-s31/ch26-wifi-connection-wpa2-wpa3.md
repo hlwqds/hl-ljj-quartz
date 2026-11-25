@@ -1083,6 +1083,12 @@ F_q 加法交换律与单位元、KCK/PMK/PMKID、confirm 与 send-confirm/篡�
 然后 `esp_wifi_scan_start`（`esp_wifi.h:557`）与 `esp_wifi_scan_get_ap_records`
 （`:642`）。
 
+> [!info] 进度（2026-11-25）
+> 前两步已在生产仓 `s31-firmware` 里打通：`esp_wifi_init_internal` 返回 0，`esp_wifi_start` 返回 0——
+> 卡了多日的 `MAC_ST` 忙位，根因是缺 IDF `pmu_init()` 里写 modem ICG 码的一步，见
+> [[ch25-wifi-blob-boundary|ch25]] 的「当前状态（2026-11-25 更新）」。`esp_wifi_scan_start` 还没有调，
+> 下面三条判据一条都没有证据。
+
 **判据**：
 
 1. `esp_wifi_scan_get_ap_num`（`:624`）返回的数目与 `selectCandidates` 的输入条数一致；

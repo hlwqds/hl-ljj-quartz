@@ -72,7 +72,58 @@ components/esp_wifi/lib/esp32s31/
 > 错误码形状都是真的，内部一行 802.11 都没有。日志里没有「连接」，
 > 因为确实没有发生连接。
 
-## 当前状态（2026-11-17）
+## 当前状态（2026-11-25 更新）：根因已定，`esp_wifi_start` 首次返回
+
+**结论**：下一节记录的卡点已解决。`MAC_ST` 的忙位不清，是因为我们的裸机镜像没做 IDF 启动期
+`pmu_init()` 里的一步——给三个 HP 电源模式写 modem 的 ICG 码并触发立即更新。补上之后，同一块板上的
+生产仓（`s31-firmware`，真实 blob）读数是：
+
+```text
+wifi-init-probe: pmu modem ICG code 0->2 (2 = active)
+wifi-init-probe: after-init MAC_ST=0x00000000 (init_rc=0)
+wifi-init-probe: esp_wifi_start rc=0x0 (idle_calls=22)
+```
+
+（`s31-firmware/logs/wifi-probe-start-rc0-boot.log`。本章的板侧自检仍然是**模拟 blob**，上面这段证据不来自它。）
+
+### 怎么找到的：与官方 IDF 做全量寄存器对照
+
+之前对照过的只有 11 个时钟寄存器、MAC 块校验和与 hp1e0，全部相同——差异不在那 11 个里。这次换成
+**同一个时点的全量对照**：官方 IDF 的最小 station 与我们的探针各在 `esp_wifi_init` 之后读一遍 SoC 头文件里
+定义过的 523 个寄存器（12 个外设块），按地址做差。
+
+| 步骤                                       | 结果                                                      |
+| ------------------------------------------ | --------------------------------------------------------- |
+| 差集                                       | 95 个不同；时钟相关寄存器全部相同                         |
+| 77 个可以安全照抄的寄存器全部按 IDF 值写入 | `MAC_ST` 仍是 `0xE000`，`esp_wifi_start` 不返回           |
+| 逐个单变量收窄                             | 只有「写 ICG 码**且**触发立即更新」才清零，缺哪一个都不行 |
+
+### 机理：位图的每一位是一个「码」
+
+时钟适配层给每个 modem 时钟域写一张 4 位的门控位图（`CLK_CONF_POWER_ST`，各域 `0x6`）。位图的第 n 位
+意思是「码 n 之下不门控」，码是 `SLEEP=0`、`MODEM=1`、`ACTIVE=2`。PMU 当前处于哪个电源模式，就拿那个模式的
+`DIG_ICG_MODEM_CODE` 去查位图。IDF 在启动期把 active 态的码写成 2，正好对上位图里的 bit 2；我们的镜像没做
+这一步，码停在复位值 0，而 `0x6` 里没有 bit 0。于是 `CLK_CONF1.clk_wifimac_en` 是 1，Wi-Fi MAC 的核却没在跑，
+忙位停在复位值。
+
+所以下一节「时钟没给」那条被否掉是对的：门控位开了，没接上的是门控的上游（电源状态码）。
+
+### 修复与边界
+
+修复在 `s31-firmware`：板级包的 `boards/esp32s31-coreboard/src/pmu.zig`（`initModemIcg()`），由 `wifi-blobs` 的
+`initOnly()` 开头调用；`_wifi_clock_disable` 按 IDF 补齐两处。init 之后 `MODEM_SYSCON` / `MODEM_LPCON` 的时钟
+寄存器与官方 IDF 逐位相同，两个射频同链的合并镜像重跑 `main: verdict=pass`。
+
+**没有做的**：
+
+- `esp_wifi_start` 返回之后的扫描、连接、收发——[[ch26-wifi-connection-wpa2-wpa3|ch26]] 的判据都还是离线的；
+- BLE 侧不能照搬这一步：接上之后 BLE 探针锁死，属于 [[ch27-ble-802154-boundary|ch27]] 的后续；
+- `pmu_init()` 的其余部分（稳压器电压档、睡眠配置）。
+
+完整记录（差集、逐个实验、IDF 源码出处）在
+`s31-firmware/docs/adr/ADR-001-wifi-blobs-cooperative-yield.md` 文末。
+
+## 历史：当前状态（2026-11-17，修复前的记录）
 
 **结论**：`esp_wifi_init_internal` 返回 0，但**没有把 MAC 使能起来**（`MAC_ST` 停在复位值 `0xE000`，
 IDF 的 init 后是 0）；`esp_wifi_start` 因此在 deinit 路径里等 TX/RX 排空，永久自旋。
