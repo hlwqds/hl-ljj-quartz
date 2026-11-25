@@ -1159,6 +1159,11 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > `s31-firmware/docs/verification/ble-core-verification.md`；本套件这边的入口是
 > `practice/zig-esp32-s31/ROADMAP-real-link.md` 的 R5 一节。
 
+> [!NOTE] 生产仓的离线部分，第四批（2026-11-25）
+> `components/ble-802154` 又补上 6LoWPAN-ND 的主机侧行为（RFC 6775：ARO / 6CO / ABRO、上下文表、地址注册与续期）和分片转发与
+> 选择性分片恢复（RFC 8930 / 8931）。主机 414 → 485 项，板侧自检 106 → 152 条。**这一批没有上板**（串口当前账号没有权限），
+> 板上的读数仍是第二批的 50/50。细目见 `s31-firmware/docs/verification/ble-core-verification.md` §4.2、§5.3。
+
 ### 27.11.3 802.15.4 真实收发
 
 **需要什么**：`libphy.a` + **`libbtbb.a`**（基带，与 BLE 共用）+ `esp_ieee802154_*`

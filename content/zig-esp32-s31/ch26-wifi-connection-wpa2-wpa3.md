@@ -1141,6 +1141,13 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 > 细目见该仓的 `docs/verification/wifi-ieee80211-verification.md`；本套件这边的入口是
 > `practice/zig-esp32-s31/ROADMAP-real-link.md` 的 R5 一节。
 
+> [!NOTE] 生产仓在 2026-11-25 第四批补上的（只到主机与镜像，没有上板）
+> `s31-firmware` 接着补了 OWE 的 PMK caching（RFC 8110 §4.5）、FT 快速切换里的 RIC、RM Enabled Capabilities 元素与 Annex E 的
+> Operating Class 表、WNM 的 TFS 与 Key Data 布局。主机用例 386 → 431、146 → 200 项，板侧自检 177 → 199、37 → 58 条。
+> 有两点容易弄错：RFC 8110 §4.5 只规定了线上的行为，缓存的有效期与替换不是规范内容（实现取自盘上 hostap 的源码）；
+> OWE Transition Mode 也不在 RFC 8110 里，它出自 Wi-Fi 联盟的 OWE 规范。细目见该仓的
+> `docs/verification/wifi-ieee80211-verification.md` §4.5、§6。
+
 ---
 
 ## 事实来源
