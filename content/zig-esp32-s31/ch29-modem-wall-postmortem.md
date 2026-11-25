@@ -1722,3 +1722,96 @@ dump 对拍 task park 前写集。
 选了板上不存在的时钟源 ⇒ lp timer 冻结 ⇒ 全系统 tick 饿死（diag 全停、
 dispatch 卡死）。已回滚。**教训**：改共享时钟寄存器前必须先读本文件既有的
 IDF 实测对拍值（+0x04=0x41/+0x08=0x314/+0x0C=0x01/+0x18=0x0B/+0x20=0x66660000）。
+
+## 29.25 墙后的第二道墙（2026-11-26）：扫描走完了，一个 AP 都没有
+
+§29.24 之后，Wi-Fi 这一边又立了两堵墙。记在这里，因为它们的形态和前面那六个缺陷是同一个。
+
+### 29.25.1 现场
+
+`esp_wifi_start` 返回之后（2026-11-25，见 [[ch25-wifi-blob-boundary|ch25]] 的「当前状态（2026-11-25 更新）」），
+探针发起主动扫描。为了看驱动在做什么，先补了两件观测：C shim 的真格式化（此前 blob 的日志是关的，只剩两行版本信息）、
+按 IDF `esp_wifi_init()` 的收尾设日志级别并开到 VERBOSE。于是能看到它一个信道一个信道地走完：每信道驻留、定时器到点、
+换下一个信道，最后 `scan done`。可是结果恒为 **0 个 AP**——同一块板上，官方 IDF 的最小 station 扫到了 36 个。
+
+中间还顺手修掉一个运行时缺陷：软件定时器表只有 16 项，扫描起始的信道定时器排不进表，扫描根本走不完；
+扩到 32 之后才走到「走完但 0 个」。还有一处更早的：国家码与信道表原来是零值桩，零值等于「没有国家配置」，
+驱动扫不到任何 AP。
+
+### 29.25.2 第一堵墙：同一个过滤器，换了一个 master
+
+[[ch17-ethernet-mac-phy-driver|ch17]] 的以太网踩过一次：DMA 不取描述符，CPU 读 `OWN=1`、没有 bus error，根因是
+**APM 控制过滤器**——复位值只放行 TEE master，GMAC 的 AXI master 属 REE，访问被**静默拒绝**。
+Wi-Fi MAC 的 DMA 同属 REE。线索是现成的，所以这一次没有再去做大面积的寄存器对照。
+
+出处要用官方二进制核对，不能凭记忆。拿 oracle 镜像的 ELF 反汇编 `bootloader_init_mem`，开头正好是三条写 0：
+
+```text
+40016c26: sw zero,-836(a5)   # 20706cbc <LP_APM+0xbc>       LP_APM_FUNC_CTRL
+40016c2e: sw zero,1220(a5)  # 205044c4 <HP_APM+0xc4>       HP_APM_FUNC_CTRL
+40016c36: sw zero,-1852(a5) # 205048c4 <HP_MEM_APM+0xc4>   HP_MEM_APM_FUNC_CTRL
+```
+
+为什么我们没做：这三行在 IDF 的 `bootloader_mem.c` 里被 `#if !BOOTLOADER_BUILD` 包着。二级 bootloader 跳过，留给应用做；
+我们的镜像由同一个 bootloader 加载后直接进应用，中间没有 IDF 的应用启动期。
+
+同一个函数后面还有三段 PMS 循环（往三组外设访问控制寄存器里写 `0xFF`）和 `esp_cpu_configure_region_protection`。
+这几段**没有照抄**：oracle 之后还会把同一批字改写成别的值，在不知道后续步骤的情况下照抄会得到另一种状态；
+扫描也不依赖它们。板上读数（关掉前后）：`apm ctrl filters LP/HP/HP_MEM: 15/127/63 -> 0/0/0`。
+关掉之后中断状态字立刻出现收帧位，驱动开始构造 AP 记录。
+
+### 29.25.3 第二堵墙：一张没人登记的表
+
+关掉过滤器之后，第一帧 beacon 就让驱动崩了：`load access fault`，`mepc` 在 `scan_add_ssid_do` 的
+`lw t1, 84(a4)` 上，`mtval=0x54`——`a4` 是 0，解引用空指针加 84。
+
+那个指针是 `g_ic->[444]`。IDF 的 `esp_wifi_init()` 在 `esp_wifi_init_internal()` 之后还调 `esp_supplicant_init()`
+（`wifi_init.c:512`），把一张 `struct wpa_funcs` 登记给 blob；镜像里没有 IDF 的 `wpa_supplicant` 组件，这一步没人做。
+
+定位它用的是三条互相独立的证据：
+
+1. **反汇编里的偏移。** `objdump -dr` 扫 blob 的各目标文件，找 `lw x,444(y)` 之后读的字段。84 这一处出现在
+   `scan_add_ssid_do`、`scan_parse_beacon`、`sta_recv_mgmt` 里，调用前装的参数形状是
+   `(type, frame, len, sender, rssi, channel, tsf)`；IDF 头文件 `struct wpa_funcs` 里偏移 84 正是 `wpa_sta_rx_mgmt`，
+   签名对得上。
+2. **同一种扫法遍历整张表。** blob 在几十处读这张表，每一处的偏移都能在头文件里找到语义相符的字段
+   （16 在 `ieee80211_sta_new_state` 里当「断开通知」调，44 在 beacon 构造里取「AP 的 WPA IE」，104 在设配置时调……）。
+   这等于把头文件的布局逐字段验了一遍。
+3. **链接 map。** oracle 的 map 显示 `esp_supplicant_init`、`wpa_parse_wpa_ie` 来自
+   `esp-idf/wpa_supplicant/libwpa_supplicant.a`——它们**不在 blob 里**，是 IDF 的开源组件。
+   （这一步之前有过「这三个符号都在 blob 里，补一个调用就行」的判断；链接 map 说明不是。）
+
+修法是登记自己的表（`wifi-blobs/src/wpa_cb.zig`）。blob 有三处**不判字段是否为空**：`wifi_station_start` 调 attach、
+`wifi_station_stop` 调 detach、进 INIT 态时调断开通知（扫描结束的 SCAN → INIT 也会走到）。所以这三个必须先填上，
+它们驱动 ch26 的请求方。第一次只登记了表指针、字段留空，板子就在 `esp_wifi_start` 里跳到了地址 0。
+另一个必填的是 `wpa_parse_wpa_ie`：blob 拿它判每个 AP 的 authmode，所以它的位值不能自己定，全部抄 IDF 的 `defs.h`
+（IDF 版的 `WPA_CIPHER_TKIP` 是 BIT(1)，和上游 hostap 不同；`cipher_type_map_supp_to_public` 是按整个位掩码做 switch，
+「CCMP + TKIP」以外的组合都落到 `UNKNOWN`）。
+
+### 29.25.4 结果与边界
+
+```text
+wifi-init-probe: wpa cb register rc=0 g_ic[444]=0x2f0158bc table=0x2f0158bc
+wifi-blob: Send scan done event: status=0, apnum=38
+wifi-link-probe: wait scan-done 10s -> GOT in 9079 ms (hooks=2296, events=3)
+wifi-link-probe: esp_wifi_scan_get_ap_records rc=0x0 got=38
+```
+
+连续 5 次上板扫描全部完成，每次 32–41 个 AP。与同板 oracle 同一时段的结果逐 AP 对照：oracle 看到的 8 个 AP 里
+7 个信道、authmode、SSID 相同、RSSI 差 1–3 dB，第 8 个（-62 dBm）那一轮没扫到，此前两轮扫到过。
+入库的日志（`practice/zig-esp32-s31/logs/wifi-link-scan.log`）是脱敏副本：邻居的 SSID 与 BSSID 换成了标签。
+
+边界：扫描完全由 blob 做，`wifi-connect` 只提供了回调里的 IE 解析与请求方的生命周期；没有抓包，真射频收发已通的
+证据是与 oracle 的结果一致；连接与收发未做。另外这一轮把探针的 PHY 标定改回了每次全量标定——此前实验用的是从
+oracle 的 NVS 里读出来的标定数据，那份文件本来就不该入库；两边扫描结果一致，全量只多约 30 ms。
+
+### 29.25.5 这一节可复用的四条
+
+1. **同一个根因会换一个 master 再出现。** 换外设时先问一句：它的 DMA / master 是 TEE 还是 REE？
+   裸机镜像跳过了 IDF 的应用启动期，那一时期做的每一件事都得有人补。
+2. **官方的 init 往往不止一个函数。** 把 `esp_wifi_init()` 这个 wrapper 从头到尾读一遍，每一步都问
+   「我的镜像里谁做」——`esp_wifi_init_internal()` 返回 0 不等于初始化做完了。
+3. **反汇编 + 头文件 + 链接 map 三件套**，不需要厂商文档就能定出一张函数表的布局、每个字段的语义和归属。
+   读别人给的结论之前先看 map：建议里说的「符号在哪」是可以一句话核对的事实。
+4. **「寄存器读数都正常」不等于访问没被拒。** APM 拒绝访问不报 bus error；此前所有寄存器对照都显示「时钟没问题」，
+   而问题根本不在时钟上。
