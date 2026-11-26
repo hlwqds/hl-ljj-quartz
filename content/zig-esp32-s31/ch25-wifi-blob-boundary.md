@@ -118,10 +118,10 @@ wifi-link-probe: esp_wifi_disconnect_internal -> DISCONNECTED reason=8
 一次调用；blob 的 13 次申请核都回 `0x102`——这些事件在核的事件表里没有配硬件定时器；BLE 没开，核的状态位是 0。细目见
 `s31-firmware/docs/verification/coex-verification.md` §12。
 
-**共存核是前提，不是可选项。** 上面这些轮次全都开着 `-Dcoex`。同一天补的对照把同一个探针的 `-Dcoex` 关掉：扫描又是 0 个 AP、
-连接 `reason=201`，两轮相同。不开共存核时，`MODEM_LPCON` 里共存低功耗时钟的配置（`COEX_LP_CLK_CONF`）与 `DCMEM_VALID_*` 都是 0，
-MAC 不收帧。所以「扫描到真实 AP」的条件是三样——共存核已启动、APM 过滤器已关、supplicant 回调表已登记；[[ch29-modem-wall-postmortem|ch29]]
-的 §29.25 讲的是后两处，§29.27 讲这一处和那次对照。细目见 `coex-verification.md` §13。
+**不开共存时链路照常（2026-11-26 的对照）。** 上面这些轮次全都开着 `-Dcoex`，但它不是前提。胶水链着、按 IDF 关闭分支作答、
+核不启动的镜像扫描 38 个 AP、连上、ping 10/10。中间走过一段弯路：只把 `-Dcoex` 去掉的探针收不到帧，一度被记成「第三个前提」，
+查清是那种构建里 `_coex_pti_get` 的计数桩把出参写成 0（IDF 的关闭分支不写），只改这一行就恢复。细目见
+`s31-firmware/docs/verification/coex-verification.md` §13，复盘见 [[ch29-modem-wall-postmortem|ch29]] 的 §29.27。
 
 **没有做的**：其余 AKM 与套件（SAE、OWE、FT、企业）、多台 AP、重连、长时间稳定性；把 TCP / TLS 接到这条链路上；抓包；
 PHY 标定数据的持久化。
@@ -162,11 +162,9 @@ wifi-link-probe: esp_wifi_scan_get_ap_records rc=0x0 got=38
 断开通知驱动 [[ch26-wifi-connection-wpa2-wpa3|ch26]] 的请求方，`wpa_parse_wpa_ie` 是 IDF 同名函数的移植——blob 拿它判
 每个 AP 的 authmode，所以扫描结果里 `auth=` 那一列现在来自我们自己的代码。
 
-**③ 共存核没有启动（2026-11-26 的对照轮补记；它是前两处的前提）。** 上面的读数和之后的每一轮都开着 `-Dcoex`（共存胶水加
-`libcoexist.a` 的真核心）。同一份探针只把它关掉，扫描又是 0 个 AP、连接 `reason=201`，两轮相同。IDF 在系统初始化的 SECONDARY
-级调 `init_coexist`；裸机镜像里这一步只有开着 `-Dcoex` 才有人做。不开的时候 `MODEM_LPCON` 里共存低功耗时钟的配置
-（`COEX_LP_CLK_CONF`）与 `DCMEM_VALID_*` 都是 0，MAC 不收帧。所以这里是三样，`-Dcoex` 对要收发的 Wi-Fi 镜像不是可选项；
-把 `init_coexist` 从开关后面挪出来还没有做。入库的对照日志是 `practice/zig-esp32-s31/logs/wifi-link-nocoex.log`。
+**一处更正（2026-11-26）。** 曾用「去掉 `-Dcoex` 的同一份探针收不到帧」把共存核记成这里的第三处，查清后撤回：那是那种构建里
+`_coex_pti_get` 的计数桩把出参写成 0，不是缺了共存核；胶水按 IDF 关闭分支作答、核不启动时链路照常。所以这里仍是两处。
+见 [[ch29-modem-wall-postmortem|ch29]] 的 §29.27。
 
 **没有做的**：连接、收发（同日晚已打通，见上一节）；把真实记录喂给 ch26 的 `selectCandidates`；抓包；PHY 标定数据的持久化。
 
