@@ -1183,6 +1183,7 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 是预期值。这一项不属于
 > Bluetooth Core Specification 5.4 的条文（是 IDF 的 PHY 归属语义），没有新涉 RFC。细目见该仓的
 > `docs/verification/coex-verification.md` §14、§15 与 `docs/adr/ADR-003-ble-wifi-coexistence.md`。
+> 【2026-11-27 晚：合成器在合并镜像里锁定了，见下一个 callout。】
 
 > [!SUCCESS] 生产仓在 2026-11-27 晚补上的：BLE 的广播上了空口
 > `s31-firmware` 的合并镜像（`-Dcoex-merged -Dcoex-ble-adv`）经 HCI 发 LE Set Advertising Parameters / Data / Enable，
