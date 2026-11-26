@@ -2091,12 +2091,14 @@ checks: passed=7 failed=0 total=7
 
 - enable 走通了：五步归档调用都返回 0，共存核的 BLE 侧进了 `enabled`，7/7 检查，`verdict=pass`，没有锁死、没有复位。
   此前记的「设了 ICG 码 BLE 探针就锁死」来自已经不在树里的旧探针，这一轮没有复现。
-- synth 锁定位在 enable 前后都是 0。官方序列是 `enable rc=0 → 98BC=4`。日志里 APM 过滤器已关、ICG 码已设、共存核已启动，
-  **这三样都在，对 BLE 的合成器不够**，R3.3 的墙还在。
+- synth 锁定位在 enable 前后都是 0——这是预期值，对 R3.3 没有结论（初稿写成了「这三样都在，对 BLE 的合成器不够」，已更正）。
+  合成器是广播使能命令处理之后才上电的：生产仓 `bt-blobs/README.md` 的「oracle90b 参照时序」里，官方固件 enable 完成时
+  `98BC` 也是 0，发完 `0x2006` / `0x2008` / `0x200A` 才变成 4。
 - `bringup.enable()` 不是纯生产路径：它开头无条件写 `0x2010_0450 = 0x00102000`（探针期加的，改的是 FE 寄存器）。这一轮 Wi-Fi
   没有 start，没有后果；并进合并镜像做 L4b 之前要拿掉。
 - 这一轮不发 HCI 命令，所以只回答「enable 走到哪」。两个控制器同时工作（L4b）仍然没有任何证据：合并镜像里
-  `esp_wifi_start` 还没有跑，要跑它得先把真实链路路径并进合并镜像（`-Dwifi-link-probe` 现在与 `-Dcoex-merged` 互斥）。
+  `esp_wifi_start` 还没有跑，要跑它得先把真实链路路径并进合并镜像（`-Dwifi-link-probe` 现在与 `-Dcoex-merged` 互斥）
+  ——同日补上，见 §29.28。
 
 细目在生产仓的 `docs/verification/coex-verification.md` §13、§14。
 
@@ -2112,5 +2114,158 @@ checks: passed=7 failed=0 total=7
    地址上，就去找真正写它的函数（反汇编）。
 5. **写死的地址过不了下一个镜像。** 探针里按自己的布局写死的槽地址，到了布局不同的合并镜像里就是别人的数据。能按符号取的
    按符号取；实在要写死的，用开关拦住（`layout_probes`）。
-6. **在 A 上排除掉的原因，到了 B 上要重新做一遍才算数。** 把 APM 过滤器、ICG 码这两样在合并镜像里对 BLE 做齐，enable 是通了，
-   合成器还是不锁。这一轮的价值是把它们从 R3.3 的清单上划掉，并且让 `bringup.enable()` 不再依赖探针镜像的布局。
+6. **读数先问「这个时点上它应该是多少」。** enable 之后读到 `98BC=0` 就写成「这三样不够」，其实官方固件在同一个时点也是 0。
+   这一天里两次把读数当结论（定时器那一次，这一次），都是没先对照参照实现在同一时点的值。这一轮真正拿到的只有一样：
+   `bringup.enable()` 不再依赖探针镜像的布局。
+
+## 29.28 合并镜像里的真实链路（2026-11-26）：BLE 的 init 让 Wi-Fi 收不到帧
+
+§29.27.4 结尾留了一件事：两个控制器在同一个镜像里，`esp_wifi_start` 还没有跑。这一节把它跑了。目标很小——Wi-Fi 的 blob 在
+合并镜像里走一遍真实链路（扫描、连接、DHCP、ping 网关），同时 BLE 停在 `enabled`。结果是通的：
+
+```text
+wifi-link: scan[before ble init]: GOT in 2421 ms, esp_wifi_scan_get_ap_num rc=0x0 n=36
+check: ble bringup.init rc=0 ok=1
+bt enable-only: status=2 rounds=40092 evq=1/1/0 pend_ok=2 busy=0
+wifi-link: esp_wifi_scan_get_ap_num rc=0x0 n=37
+wifi-link-probe: CONNECTED in 2055 ms (1 progress reports)
+wifi-link-probe: data path: DHCP bound in 55 ms ip=… router=…
+wifi-link-probe: net: ping done: sent=10 received=10 timed_out=0 rtt min/avg/max=1806/4407/11062 us
+check: ble bringup.enable rc=0 ok=1
+checks: passed=15 failed=0 total=15
+main: verdict=pass
+```
+
+第一次上板不是这样：3 个 AP、连接 `reason=201`，和 §29.25 那道墙一个样子。区别是，这一次每一块零件单独都验证过，放进同一个
+镜像就不行了。查下去的结论是这一节标题的那句话；它正好是 ADR-003 第 4 节早就写下、却一直没有板级证据的那条归属规则的反面。
+
+### 29.28.1 做法
+
+- 构建开关 `-Dcoex-wifi-link`（要求 `-Dcoex-merged`）。section 的顺序：切堆 → Wi-Fi init → Wi-Fi `esp_wifi_start` → BLE init
+  （可选 enable）→ Wi-Fi 扫描、连接、DHCP、ping、断开。
+- 真实链路的主干从探针的 `run()` 里抽成 `linkStart()` / `linkRest()` 两个入口，探针照旧用它们。合并镜像和探针跑的是同一段
+  代码，只是前后多了 BLE。
+- Wi-Fi 每走一步，让 BLE 的 controller 任务走一轮（泵）；这期间关掉 Wi-Fi 侧的让出点。
+- 镜像 1 226 096 字节（只编这一段、不带符号表）。堆 210 240 字节：Wi-Fi 114 688、BLE 95 552；Wi-Fi start 之后它的 arena
+  还剩 64 424 字节。
+
+### 29.28.2 十四轮
+
+每一轮只跑一次。前十二轮在问「是谁弄聋的、能不能修回来」，后两轮是修。逐轮的构建差异在生产仓
+`docs/verification/coex-verification.md` §15.2，这里只留能看出思路的那几列。入库的日志只有轮 1 与最终形态的两次；其余各轮
+的原始日志没有入库，表里的数字是当时的读数。
+
+| 轮  | 条件                                              | BLE init 之前 | 之后                                                   | 结论                                        |
+| --- | ------------------------------------------------- | ------------- | ------------------------------------------------------ | ------------------------------------------- |
+| 1   | BLE 先 init 并 enable，Wi-Fi 后 start             | —             | 3 个 AP，`reason=201`                                  | 没崩、没锁死，链路不通                      |
+| 2   | 同上，BLE 只 init、泵里不轮转                     | —             | 3 个 AP，`reason=204`                                  | 排除泵里的 BLE 轮转；arena 还剩 64 KB       |
+| 3   | 轮 2 加 IDF 真的 modem clock 对象                 | —             | 3 个 AP                                                | `MODEM_SYSCON` 的寄存器一字未变             |
+| 4   | **Wi-Fi 先 start**，再 BLE init                   | —             | 1 个 AP                                                | 仍然聋（Wi-Fi 的标定数据是 262 个非零字节） |
+| 5   | 轮 4 加时基校准                                   | —             | 1 个 AP                                                | 三个时点都是 80 MHz 对 1 MHz，排除时基      |
+| 6   | 轮 4 加寄存器对拍                                 | —             | 1 个 AP                                                | 当时在聋的镜像上的读数没有入库，见 29.28.4  |
+| 7   | 轮 4，把 Wi-Fi 的时钟位或回 `CLK_CONF1`           | —             | 2 个 AP                                                | 时钟位单独不是原因                          |
+| 8   | 轮 4，跳过 BLE 自己的 PHY 打开序列                | —             | 2 个 AP                                                | 排除 `initPhy`                              |
+| 9   | 轮 4，快照里变化过的寄存器全部写回                | —             | 1 个 AP                                                | 写回 42 个，不够                            |
+| 10  | 轮 4，Wi-Fi 停掉再 start                          | —             | 0 个 AP                                                | 驱动重写 MAC 不够                           |
+| 11  | 轮 4，**BLE init 之前先扫一次**                   | **34 个 AP**  | 1 个 AP                                                | 合并镜像里 Wi-Fi 自己是好的：是 BLE 的 init |
+| 12  | 轮 4，快照全写回加 Wi-Fi 停掉再 start             | 37 个 AP      | 连上，ping 8/10（平均 79 ms）                          | 事后补救能通，质量差                        |
+| 13  | BLE 的 init 不再重新标定，时钟位写回；BLE 只 init | —             | 37 个 AP，连上，ping 10/10（平均 3.2 ms）              | 治本                                        |
+| 14  | 同 13，加 BLE enable，泵里轮转                    | 38 个 AP      | 40 个 AP，连上，DHCP 51 ms，ping 10/10，`verdict=pass` | 目标配置                                    |
+
+### 29.28.3 转折点：在 BLE init 之前先扫一次
+
+轮 2 到轮 10 里，只有时基校准（轮 5）与寄存器对拍（轮 6）是纯测量，其余七轮都在改东西：换 IDF 真的 modem clock 对象、
+跳过 BLE 的一段 init、把时钟位或回去、把寄存器按快照全写回、让 Wi-Fi 停掉再 start。最好的一次（轮 12）能通，但 ping 8/10、
+平均 79 ms——像是 Wi-Fi 在一个被动修补过的射频上勉强工作。这些实验共用一个假设：坏掉的是 BLE init 之后的**某个状态**，
+找到它、改回去就行。
+
+转折点是轮 11。它换了问法：不修，先量。在 BLE init **之前**插一次全信道扫描：34 个 AP。合并镜像里 Wi-Fi 自己是好的，是 BLE
+的 init 这一段代码把它弄坏的。有了这一行，「谁干的」就没有悬念，剩下的只是把这一段代码拆开。
+
+回头看，这一次测量应该是第一个实验。它比哪一轮都便宜：不改任何状态，只多扫一次（2.4 秒）。
+
+### 29.28.4 对拍：18 个寄存器，都不是原因
+
+把单独的 Wi-Fi 探针（BLE 没开）与合并镜像放在同一个时点比——都是扫描结束时、连接之前。下面是修好之后的镜像里的读数（转储在
+BLE 的 init 与 enable 之后、写回之前；聋的那些轮的对拍没有入库）。523 个有文档的寄存器里 18 个真的变了，
+另 1 个（`0x207001A4`）是活的计数：`MODEM_LPCON` 8 个、`MODEM_SYSCON` 4 个、`I2C_ANA_MST` 3 个、`MODEM_WIDGETS` 1 个、
+SoC PLL 的配置字 `0x205871E0` 与 `0x20589090` 各 1 个。其中一处读得懂：BLE 的 `btdm_lp_enable_clock` 把
+`MODEM_SYSCON_CLK_CONF1` 整字写成自己的值（`0x0038E7FF` → `0x003FF880`），Wi-Fi 基带的时钟位被关掉 10 个
+（`wifibb_22m` / `40m` / `44m` / `80m` / `40x` / `80x` / `40x1` / `160x1`、`wifimac`、`wifi_apb`），只剩 `wifibb_80x1`。
+
+这个发现是对的。但它不是收不到帧的原因：只或回这几个时钟位是 2 个 AP（轮 7），把快照里变化过的全写回去也不够（轮 9）。
+也就是说，**被破坏的东西不在有文档的寄存器里**。写回本身有没有必要，也没有单独量过——根因修复的那一轮带着它（见 29.28.7）。
+
+既然寄存器对拍答不了，就换成读代码：BLE 的 init 这一段，除了写这些寄存器还做了什么。`bringup.init` 的第 15 步调了 IDF 的
+`esp_phy_load_cal_and_init()`。这个词——重新标定——正好对得上一个早就记过的症状：`osi_impl.zig` 里写过，PHY 停在「刚标定完」
+的状态时，扫描只出 TX 完成中断，一帧都收不到。
+
+中间还岔出去查过时基。合并镜像的扫描只用 2.4 秒，单独探针的日志里是约 9 秒，看起来像时钟快了。用 CPU 的周期计数器校了
+三个时点（Wi-Fi init 后、start 后、BLE init 后），都是 80 MHz 对 1 MHz 的定时器，时基没问题；2.4 秒才是正常值——blob 扫
+信道 1–11（主动，各 120 ms）和 12–14（被动，各 360 ms），9 秒里含停下来打转储的时间。
+
+### 29.28.5 根因：PHY 只认第一次使能
+
+IDF 的 `esp_phy_enable` 只在 modem 标志为 0 时才初始化 PHY（`phy_init.c:324-342`）：第一个使能的模块开时钟、做一次性的标定
+（`esp_phy_load_cal_and_init`）；第二个模块使能时只把自己或进标志，不重做。
+
+本仓的 BLE 适配层是按「单独跑」写的，`bringup.init` 里有两段默认自己就是第一个：
+
+1. 第 15 步的 `esp_phy_load_cal_and_init()`。它看的是 IDF 自己的静态变量 `s_is_phy_calibrated`；本仓的 Wi-Fi 走的是探针的钩子
+   （`init_probe.zig` 的 `phyEnableHook`），不去置这个变量，所以它在镜像里恒为 0。BLE 的 init 一调，就是一次**全量重新标定**，
+   把先 start 的 Wi-Fi 建立好的 PHY 配置冲掉。
+2. `probe_ptr.initPhy()` 自己那套「从零打开」的序列，末尾是一次 `register_chipv7_phy`。单独跳过它不够（轮 8），但按 IDF 的
+   语义，第二个射频不做这件事。
+
+同一个规则从另一个方向也验证了一次，就是轮 1：让 BLE 先 init，PHY 的一次性初始化被它用掉，库的实现只认第一次，Wi-Fi
+start 时什么都不做——Wi-Fi 钩子打出的标定数据是空的：
+
+```text
+wifi-init-probe: _phy_enable(modem=0) -> register_chipv7_phy rc=0; cal_data: version=0 mac=… nonzero=6/1904 head=00 00 00 00 00 00 00 00
+wifi-link: esp_wifi_scan_get_ap_num rc=0x0 n=3
+```
+
+单独探针里同一行是 `version=100`、262 个非零字节。返回码是 0——又是一次「`rc = 0` 不足以宣布成功」（§29.16.3）。
+
+### 29.28.6 修复与结果
+
+把规则落到代码里：Wi-Fi start 返回 0 之后置 `probe_ptr.phy_owned_by_wifi`，BLE 的 init 见到它就跳过第 15 步与 `initPhy()`；
+BLE init 结束后，把时钟 / 电源寄存器按 start 之后的快照写回（13–14 个）。单独的 BLE 探针里这个变量是假，两条分支照旧。
+
+修好之后、写回之前的转储里，MAC 块接收通路的那组字与单独探针的同一时点一致（PTI 表字 `55777555` / `00003377`）。
+
+修完之后是开头那一段：37 个 AP、连上 2055 ms、DHCP 55 ms、ping 10/10、连着 5 秒、本地断开，15/15 项通过。去掉实验开关之后
+又上了两次板，读数一致（第二次带寄存器转储：BLE init 之前 33 个 AP，之后 35 个 AP，连上 2052 ms，DHCP 51 ms，ping 10/10）。
+共存核这一边，胶水零拒绝；blob 比只开 Wi-Fi 时多调了三个钩子（`coex_schm_interval_get`、`coex_schm_curr_phase_get`、
+`coex_schm_process_restart`），正好是生产仓 `coex-verification.md` §12 里「没调到的七个」里的三个；其余与只开 Wi-Fi 时一致。
+
+入库的日志（脱敏副本）：`practice/zig-esp32-s31/logs/coex-merged-wifi-link-boot.log` 是通的那一轮，
+`practice/zig-esp32-s31/logs/coex-merged-wifi-link-deaf-boot.log` 是轮 1。带转储的那一份体量大，只放在生产仓
+（`logs/coex-merged-wifi-link-dump-boot.log`）；29.28.4 的对拍就是拿它与单独探针的 `logs/wifi-link-connect-boot.log` 做的。
+
+### 29.28.7 边界
+
+- **这不是 L4b。** BLE 的射频没有起（R3.3 的 synth 墙），这一轮是「一个射频在收发、另一个 enabled」。两个射频真的抢天线
+  会怎样，仍然没有任何证据。
+- **时钟那一条没有正解。** BLE 的 init 仍整字改写 `CLK_CONF1`，合并镜像是事后按快照写回；正解是时钟配置按两个射频的需求
+  取并集（ADR-003 第 4 节的归属模型，`radio-coex/src/owner.zig` 的寄存器序列没有接）。
+- **合并镜像里只支持 Wi-Fi 先 start 这一种顺序。**
+- **两处跳过与写回是一起加的。** 「只跳过重新标定、不跳过 `initPhy`、不写回时钟位」这一种组合没有单独量过，所以哪一处是
+  充分的、写回是不是必要，都没有定论；能定的只有「三样一起做之后链路正常」与「只做其中一样都不够」（轮 7、轮 8）。
+- `bringup.enable()` 开头那个无条件写（§29.27.4）这一轮是在 Wi-Fi 已经 start 之后执行的，链路照常通过；它对 Wi-Fi 有没有
+  影响没有单独量。
+- 一台 AP（WPA2-PSK、信道 1），没有抓包。根因修复的两种配置加上最终形态的两次，一共上板四次，结论一致。
+
+### 29.28.8 这一节可复用的五条
+
+1. **各自信得过，不等于放在一起信得过。** 每个零件的单变量实验都通过，合起来却坏。这时先别修合并之后的状态，先找出是
+   **哪一段代码**让谁变坏——在可疑的那一步之前插一次同样的测量：之前好、之后坏，那一步就是全部嫌疑。
+2. **有文档的寄存器不是全部状态。** 对拍是这一章的主力仪器，但这一轮对拍里变化过的全写回去也不够：被破坏的东西在 PHY 的
+   标定状态里，寄存器文件上看不见。对拍答不了的时候，换 instrument——读那一段代码做了什么，尤其是它调了谁。
+3. **共享资源的初始化只做一次，这条要由认识双方的代码来保证。** IDF 的 `esp_phy_enable` 靠一个静态变量记住「做过了」；
+   本仓的 Wi-Fi 走钩子、BLE 走 IDF 的函数，两边对「做没做过」的记法不同，于是第二个射频把第一个射频的成果冲掉。各自
+   按「单独跑」写出来的适配层，合在一起时需要一面显式的旗子（`phy_owned_by_wifi`），不能指望各自的默认值。
+4. **「能通」和「对」分开记。** 轮 12 就能通（ping 8/10），如果停在那里，这一节的结论会是「合并镜像要先把寄存器全写回再
+   重启 Wi-Fi」。质量差（丢两个包、rtt 高 25 倍）是「修的是症状」的信号，值得再往下挖到治本的那一轮。
+5. **数字和以前的日志不一样时，先算它应该是多少。** 扫描 2.4 秒对 9 秒，差点被记成「时基错了」；算过每个信道的驻留时间
+   才知道 2.4 秒是对的，9 秒里含打转储的停顿。这和 §29.27.5 的第 6 条是同一件事，换了一个对象。
