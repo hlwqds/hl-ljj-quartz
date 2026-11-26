@@ -1172,6 +1172,15 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 全部通过（第三批交付以来第一次上板；整份 14/14 个 section 全过，`main: verdict=pass`）。细目见
 > `s31-firmware/docs/verification/ble-core-verification.md` §4.3、§5.4。
 
+> [!NOTE] 生产仓在 2026-11-26 补上的：BLE 的 init 与 enable 在合并镜像里跑通
+> `s31-firmware` 的合并镜像（`-Dcoex-merged`）里，BLE controller 的 `init` 与 `enable` 都返回 0，Wi-Fi 的 blob 在同一镜像里
+> 连上真实 AP（上一章末尾那条）。查出的规则是 PHY 的一次性初始化与标定只认第一次使能：BLE 的 init 若在 Wi-Fi 之后重做
+> `probe_ptr.initPhy` 或第 15 步的 `esp_phy_load_cal_and_init`，Wi-Fi 的接收就会退化。**对 27.11.1 的真实广播 / 扫描仍然
+> 没有结论**（路线图 R3.3 的 synth 墙）：合成器是广播使能命令处理之后才上电的，enable 之后读到 `0x201098BC` 的 bit2 为 0
+> 是预期值。这一项不属于
+> Bluetooth Core Specification 5.4 的条文（是 IDF 的 PHY 归属语义），没有新涉 RFC。细目见该仓的
+> `docs/verification/coex-verification.md` §14、§15 与 `docs/adr/ADR-003-ble-wifi-coexistence.md`。
+
 ### 27.11.3 802.15.4 真实收发
 
 **需要什么**：`libphy.a` + **`libbtbb.a`**（基带，与 BLE 共用）+ `esp_ieee802154_*`

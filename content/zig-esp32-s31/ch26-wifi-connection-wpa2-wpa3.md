@@ -1183,6 +1183,13 @@ commit-scalar、commit-element、KCK、confirm），并且用一组真实 WPA3 �
 > 为空，照转储推断会写错；八位组行虽然还在，但不把图上的 Octets 逐格加起来对一遍总长也会读错。细目见该仓的
 > `docs/verification/wifi-ieee80211-verification.md`。
 
+> [!NOTE] 生产仓在 2026-11-26 补上的：与 BLE 同镜的 Wi-Fi 真实链路
+> `s31-firmware` 的合并镜像（`-Dcoex-merged` 加 `-Dcoex-wifi-link`）里，Wi-Fi 的 blob 与 BLE controller 的 blob 同在一个镜像：
+> BLE `init`、`enable` 之后，Wi-Fi 扫描 35 个 AP、连上、DHCP、ping 网关 10/10（16/16 项通过）。前提是 Wi-Fi 先
+> `esp_wifi_start`，并且 BLE 的 init 不再做两段会重做 PHY 的打开与标定的事——只跳过一段，Wi-Fi 的扫描就从三十多个 AP 掉到
+> 1–2 个，而连接、DHCP、ping 的判据照样全过。这一项不属于 IEEE Std 802.11-2016 的条文（共存的设计见 ADR-003），没有新涉
+> RFC。复盘见 [[ch29-modem-wall-postmortem]] §29.28，细目见该仓的 `docs/verification/coex-verification.md` §15。
+
 ---
 
 ## 事实来源
