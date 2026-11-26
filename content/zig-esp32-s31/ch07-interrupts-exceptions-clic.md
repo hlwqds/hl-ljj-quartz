@@ -324,6 +324,14 @@ pub fn route(source: Source, comptime channel: u6) Input {
 
 `channel` 用编译期参数，越界就是编译错误；返回值是 CLIC 输入号，直接拿去 `setPriority` / `enableInput` / 分发表。**一个值在整条链上只有一种含义**，是这类代码最有效的防错手段。
 
+> [!NOTE]
+> 【2026-11-27 补】"一个值在整条链上只有一种含义"在本章的 `clic.zig` 里成立，但**不是本套件里唯一的约定**。生产仓
+> `s31-firmware` 的 `trap.zig` 是另一张分发表：为了与 blob 走的 IDF 链路一致（`_set_isr(n, f, arg)` 的 `n` 是外部中断号
+> 0..31，IDF 的 `interrupt.c` 按 `mcause - 16` 查表），它按**外部中断号**索引，由 `trapDispatch` 把 CLIC 输入号减 16。
+> 把本章的输入号直接交给那张表，查到的就是另一格——2026-11-27 合并镜像里 BLE 广播使能之后的中断风暴，根因就是这里
+> （[[ch29-modem-wall-postmortem|第二十九章]] §29.28.12）。两张表之间交接时只做一次换算，并在启用之前核对"登记的下标
+> 正是查表的那个"。
+
 第二核的矩阵是同一份布局加 `0x800`（`DR_REG_INTERRUPT_CORE1_BASE = DR_REG_INTR0_BASE + 0x800`），跨核投递是 ch14 的 IPI 主题。本章只用 core0。
 
 ### 5. 自动化的“源 → 通道 → 输入”表

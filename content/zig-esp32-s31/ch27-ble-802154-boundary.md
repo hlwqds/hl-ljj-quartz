@@ -1130,6 +1130,9 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 **当前状态**：未做。本章的 `hci.kat_adv_event_params` 是**手工构造**的事件
 参数，注释里写明了它来自规范布局，不是抓包。
 
+【2026-11-27 晚】板子**发**广播已经在生产仓的合并镜像里上了空口（工作站扫描看到 `s31`，见 27.11.2 末尾的 callout）。这里的
+判据是板子**扫**别人的广播，仍未做。
+
 ### 27.11.2 真实连接与 GATT 读写
 
 **需要什么**：27.11.1 的全部 + 一个能发起连接的 peer（手机/另一块板）。
@@ -1180,6 +1183,16 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 是预期值。这一项不属于
 > Bluetooth Core Specification 5.4 的条文（是 IDF 的 PHY 归属语义），没有新涉 RFC。细目见该仓的
 > `docs/verification/coex-verification.md` §14、§15 与 `docs/adr/ADR-003-ble-wifi-coexistence.md`。
+
+> [!SUCCESS] 生产仓在 2026-11-27 晚补上的：BLE 的广播上了空口
+> `s31-firmware` 的合并镜像（`-Dcoex-merged -Dcoex-ble-adv`）经 HCI 发 LE Set Advertising Parameters / Data / Enable，
+> 三条都回 Command Complete、Status 0x00，合成器锁定位（`0x201098BC` 的 bit2）在广播使能后 35 ms 置位；BLE 广播着的时候
+> Wi-Fi 在同一镜像里连上真实 AP、DHCP、ping 10/10（往返平均从 3.5 ms 涨到 45 ms）；工作站的 `bluetoothctl scan on`
+> 看到 `[NEW] Device 02:00:00:00:BB:01 s31`。上一个 callout 里"合成器是广播使能之后才上电的"仍然成立；此后板子失声
+> 的根因是移植层把中断桥登记在了 trap 分发表的下标 24 上，而分发器按外部中断号 8 查表——一个电平中断查不到 handler，
+> 就无限重入（[[ch29-modem-wall-postmortem|第二十九章]] §29.28.12）。**对 27.11.1 仍然只完成了一半**：广播是不可连接的
+> （ADV_NONCONN_IND），扫描、连接与 GATT 都没有做；单独的 BLE 探针（`-Dbt-probe`）没有变化。这一项不属于 Bluetooth Core
+> Specification 5.4 的条文，没有新涉 RFC。细目见该仓的 `docs/verification/coex-verification.md` §17.5。
 
 ### 27.11.3 802.15.4 真实收发
 
@@ -1281,7 +1294,8 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 - [x] 没有任何「扫描到设备 / 连接成功 / 读到特征值 / 入网」的结论
 - [x] 工程没有 `extern` 到任何 BLE/802.15.4 归档符号；`tools/symbols.sh` 只读取证
 - [x] 未修改索引、套件 README、BRINGUP 或任何既有章节工程
-- [ ] 真实广播/扫描（判据见 27.11.1）
+- [ ] 真实广播/扫描（判据见 27.11.1）——2026-11-27 晚：板子**发**广播已在生产仓的合并镜像里上空口（工作站扫描看到 `s31`）；
+      这里判的是板子**扫**别人的广播，仍未做
 - [ ] 真实连接与 GATT 读写（判据见 27.11.2）
 - [ ] 802.15.4 真实收发（判据见 27.11.3）
 - [ ] Thread 入网（判据见 27.11.4）
