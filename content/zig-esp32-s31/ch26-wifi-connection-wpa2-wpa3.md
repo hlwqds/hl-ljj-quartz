@@ -1113,6 +1113,14 @@ F_q 加法交换律与单位元、KCK/PMK/PMKID、confirm 与 send-confirm/篡�
 4. 故意填错密码：串口出现 `WIFI_REASON_MIC_FAILURE = 14`（`:134`），
    并且状态机落到 `BadMic`（**不重试**）——这条最能证明「错误分类」的价值。
 
+> [!info] 进度（2026-11-26）
+> 第 1、2 条已在生产仓的真实链路探针上有证据（WPA2-PSK + CCMP-128，一台 AP）：四条消息都在串口上，消息 3 的 MIC 由本章的
+> 请求方（`wifi-connect` 的 `Supplicant`）校验，`STA_CONNECTED bssid=… ch=1 authmode=3 aid=1` 在发起后约 3.0 秒到达，
+> 之后 ping 网关 10/10（`practice/zig-esp32-s31/logs/wifi-link-connect.log`，入库副本已脱敏；经过见
+> [[ch29-modem-wall-postmortem|ch29]] §29.26）。第 1 条的措辞与实际有两处不同：走握手的不是 hostap，是照本章逻辑写的请求方，
+> 所以日志里没有 `wpa.c:1937`，而是它自己的 `eapol rx msg n` 行；也没有「打开 hostap 的调试打印」这一步。
+> 第 3、4 条还没有证据：探针直接驱动请求方，没有经过 `conn.Machine`；故意填错密码那一轮没有做。
+
 ### 26.11.3 拿到 IP
 
 **做什么**：依赖 ch17（以太网/链路）与 ch19（DHCP）。在 Wi-Fi 上，DHCP 走的是
@@ -1120,6 +1128,12 @@ F_q 加法交换律与单位元、KCK/PMK/PMKID、confirm 与 send-confirm/篡�
 
 **判据**：DHCP ACK 之后 `conn.State.connected` 且 ch19 的地址分配成功；
 在这之前，任何「拿到 IP」的说法都不成立。
+
+> [!info] 进度（2026-11-26）
+> DHCP 已在 Wi-Fi 链路上拿到地址（约 0.1 秒），之后 ping 网关 10/10——用的仍是 ch19 的 DHCP 实现
+> （`net-udp-dhcp-dns`），链路层换成驱动的收帧回调（生产仓新写的 `wifi-blobs/src/data_path.zig`）。
+> 判据里「`conn.State.connected`」那半句还没有证据：数据通路不经过本章的 `conn.Machine`。
+> 这一步顺带修掉一个缺陷：数据通路不答问本机地址的 ARP 请求，网关缓存里没有本机时 ping 就不通（ch29 §29.26）。
 
 ### 26.11.4 SAE 的真实实现
 

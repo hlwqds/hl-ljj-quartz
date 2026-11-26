@@ -1815,3 +1815,174 @@ oracle 的 NVS 里读出来的标定数据，那份文件本来就不该入库�
    读别人给的结论之前先看 map：建议里说的「符号在哪」是可以一句话核对的事实。
 4. **「寄存器读数都正常」不等于访问没被拒。** APM 拒绝访问不报 bus error；此前所有寄存器对照都显示「时钟没问题」，
    而问题根本不在时钟上。
+
+## 29.26 连上之后的三堵墙（2026-11-26）：握手是成功的，数据帧是密文，网关不肯回话
+
+§29.25 把扫描打通了。接着往下走连接：把 SSID 和口令配进驱动、发起连接、等 `WIFI_EVENT_STA_CONNECTED`，再在 IP 层
+做一次 DHCP 和 ping。这一步里 ch26 的请求方（`wifi-connect` 的 `Supplicant`）第一次对着真实 AP 跑，四次握手一次走通。
+麻烦全在握手之后——**握手成功不等于链路通**，中间隔着三堵墙，外加两处小的。
+
+### 29.26.1 先补的：回调表里连接路径的入口
+
+§29.25.3 登记的表只填了 4 项，够扫描用。连接这一路 blob 还要读 8 项，分工照 IDF（`esp_wpa_main.c` 把它们接到 hostap 的
+`wpa_sm_*`）。主要的四个：
+
+| 回调                        | blob 什么时候调               | 我们做什么                                                                                     |
+| --------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `wpa_sta_connect(bssid)`    | 驱动从扫描缓存里选好 BSS 之后 | 按 AP 的 RSNE 选 AKM 与套件、由口令算 PMK（ch26 §26.3）、把本 STA 的 RSNE 交给驱动放进关联请求 |
+| `wpa_sta_connected_cb`      | 关联成功                      | AUTHENTICATION → STAKEYSTART（12.7.10）                                                        |
+| `wpa_sta_rx_eapol`          | AP 的每一帧 EAPOL-Key         | ch26 §26.4 的 4-way：消息 1 → 回 2，消息 3 → 回 4；回应经 `esp_wifi_internal_tx()` 发出        |
+| `wpa_sta_in_4way_handshake` | 握手期间多处                  | 收到消息 1 之后、协商完成之前为真                                                              |
+
+钥匙不是收到消息 3 就装进驱动的：等消息 4 的「发送完成」回调（`eapol_txcb`）才装 PTK、GTK、IGTK，与 IDF 一致——
+对端还没确认，端口不该先加密。装完还要**单独**调一次 `esp_wifi_auth_done_internal()`。这一步漏掉的时候，请求方手里
+钥匙都齐了（`negotiation_done=true ptk=true gtk=true`），驱动照样在 10 秒后报 `handshake timeout`、以 204
+（`4WAY_HANDSHAKE_TIMEOUT`）去关联。IDF 的 `wpa_neg_complete()` 做的就是这件事。
+
+范围只有 RSN + PSK（选出来的 AKM 不是 PSK 就拒绝）：WPA v1、企业、SAE、OWE、FT、DPP 都没接到这张表上。
+
+### 29.26.2 第一堵墙：栈是按 blob 报的尺寸给的
+
+第一次发起连接，握手的四条消息都走完了，紧接着 `store access fault`；另一轮停在断点上，返回地址与栈帧里是 `0xff00ffff`、
+`0xff000000` 这类值（`logs/wifi-link-connect-crash.log`、`logs/wifi-link-connect-watchpoint.log`；停机现场里寄存器与栈的原始转储，入库副本里已删）。
+
+线索在探针的一行日志里：`task[0] wifi entry=… requested stack=6656 -> 16384 B`。blob 建任务时报 6656 字节，那是给**它自己的**
+代码留的；四次握手跑在同一个栈上，而请求方是我们自己的代码——PBKDF2 算 PMK、EAPOL-Key 的编解码、MIC，它用多少栈 blob 不知道。
+给栈填上 `0xA5`、事后从栈底往上数，握手用掉 **9252 字节**：按请求量给，长了 2.6 KiB，压坏了栈下面紧挨着的一个队列对象
+（它的 `item_size` 变成了 `0xFF000000`）。
+
+修法在 `osi_impl.zig`：栈的下限 16 KiB（实测用量的 1.7 倍）；栈底下留 256 字节护栏，泵每一步查一次有没有被踩；
+探针每次报进度都打各任务栈的高水位（`stacks[connected]: 0:wifi=9252/16384`）。
+
+### 29.26.3 第二堵墙：握手成功，DHCP 12 秒没有应答
+
+栈修好之后连上了：`STA_CONNECTED`、aid=1。数据通路一上来却哑了：DHCP 的 DISCOVER 发了三次，12 秒里**一帧都没收到**
+（`logs/wifi-link-connect-badkeys.log`）。
+
+现场指向同一处：握手成功、驱动报成功并进了 RUN 态；我们发出去的帧对端多半解不开（DHCP 服务器不理），我们这边 12 秒里
+交给 IP 栈的帧是 0。两边要么钥匙对不上，要么钥匙没进硬件。
+
+区分这两种情况的办法是直接看硬件。MAC 里有一张密钥表（`hal_crypto_set_key_entry` 写的，条目在 `0x201057F8 + 40 × idx`）：
+条目 4 是成对钥匙的 TK，条目 0 是组钥匙 GTK，都在条目偏移 16 起。探针加了一项核对：把这两格读出来，对请求方手里的钥匙
+逐字节比，**只打位图、不打钥匙**（`equal` 的第 i 位 = 第 i 个字节相等；修复前那一段日志里还带着一份密钥表的原始转储，入库副本里已删）。
+修复前组钥匙那一格的读数（当时的标签写反了，这几行是条目 0）：
+
+```text
+wifi-link-probe: key table entry 0 (pairwise) +0: vs tk equal=0000 | vs gtk equal=0000 | table nonzero=ffff | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +4: vs tk equal=0400 | vs gtk equal=0000 | table nonzero=8fff | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +8: vs tk equal=0000 | vs gtk equal=0000 | table nonzero=88ff | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +12: vs tk equal=0000 | vs gtk equal=0000 | table nonzero=888f | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +16: vs tk equal=0000 | vs gtk equal=8888 | table nonzero=8888 | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +20: vs tk equal=0000 | vs gtk equal=0000 | table nonzero=0888 | tk nonzero=ffff gtk nonzero=ffff
+wifi-link-probe: key table entry 0 (pairwise) +24: vs tk equal=0000 | vs gtk equal=0000 | table nonzero=0088 | tk nonzero=ffff gtk nonzero=ffff
+```
+
+`table nonzero` 那一列是一级一级缩进去的阶梯：`ffff → 8fff → 88ff → 888f → 8888 → 0888 → 0088`。每一格 4 个字节里只留下了
+最后写进去的那一个，前三个被后来的写冲掉了。**密钥表是整字寄存器堆：单字节的写会把整个 32 位字改写。**
+
+为什么会有逐字节的写：镜像里的 `memcpy` 是 Zig 自带的 compiler_rt 实现——一个逐字节的循环，而 blob 装钥匙调的正是 `memcpy`。
+官方镜像里 `memcpy` 是 ROM 的实现，按对齐的字拷。差别在链接脚本：`rom_syms.ld` 里 `memcpy` / `memmove` / `memset` 原来写的也是
+`PROVIDE`——而 `PROVIDE` 只在符号**没人定义**时生效，compiler_rt 恰恰定义了这三个名字。改成赋值（IDF 的同一个文件里这三行
+本来就是赋值），由链接器强制生效，全镜像的内存原语都走 ROM。再读一次密钥表：
+
+```text
+wifi-link-probe: key table entry 4 (pairwise TK): equal bits vs tk=ffff vs gtk=0000 (nonzero=ffff)
+wifi-link-probe: key table entry 0 (group GTK): equal bits vs tk=0000 vs gtk=ffff (nonzero=ffff)
+wifi-link-probe: data path: DHCP bound in 105 ms ip=192.168.31.151 router=192.168.31.1
+```
+
+这一处影响的不只是 Wi-Fi：默认镜像里的 `memcpy` 也换成了 ROM 的实现，上板复验 `main: verdict=pass`。
+
+### 29.26.4 第三堵墙：ping 网关时通时不通
+
+链路通了，ping 却不稳：一轮 9/10，两轮 0/10，DHCP 每次都正常。0/10 的那两轮开着默认的省电模式，所以先怀疑省电。
+关掉省电（`esp_wifi_set_ps(WIFI_PS_NONE)`）的那一轮是 9/10，像是印证了；可是有两处对不上：关了省电也丢 1 帧；而省电开着时
+DHCP 的应答照样在发帧之后 55–63 ms 就到了，回显应答本该也落在同一个醒着的窗口里。
+
+于是不猜了，给数据通路加一条观测：记下最近收到的 16 帧，各自在最后一次发帧之后多久到、是哪一类（ARP / UDP / ICMP）。
+0/10 那一轮的记录（`logs/wifi-link-connect-noarp.log`）：
+
+```text
+wifi-link-probe: rx mark #0: 55095 us after last tx, kind=3, seq=0
+wifi-link-probe: rx mark #1: 62835 us after last tx, kind=3, seq=0
+wifi-link-probe: rx mark #2: 19104 us after last tx, kind=2, seq=0
+wifi-link-probe: rx mark #3: 23904 us after last tx, kind=2, seq=0
+wifi-link-probe: rx mark #4: 34072 us after last tx, kind=2, seq=0
+wifi-link-probe: rx mark #8: 23951 us after last tx, kind=2, seq=0
+wifi-link-probe: data path: frames rx=10 (ignored 0, dropped 0) tx=12 (failed 0)
+```
+
+`kind=3` 是 UDP，两帧 DHCP；`kind=2` 是 ARP，八帧。发出 10 帧回显请求，一帧回显应答都没有回来，回来的是每帧回显之后
+约 20–34 ms 的一帧 ARP（最后一帧在 64 ms 之后），最后两帧回显连 ARP 都不再来了。也就是说：**网关每收到一帧回显请求，
+都先回头问「这个 IP 的 MAC 是谁」**，它在等回答，没有回答就不发应答；问了几次没人理，它那边的邻居表项就作废了。
+
+而 `handleArp` 当时只处理一种 ARP——我们自己问出去的应答，别人的请求直接丢掉。IP 主机必须答问自己地址的 ARP 请求
+（RFC 826），厂商栈也这么做。修法是加上应答，单播给问的人。之后连续四轮 10/10，日志里能看到网关什么时候来问
+（`arp answered 192.168.31.1 (44:f7:70:16:fa:b8) tx rc=0x0`）：入库那一轮在第 1 帧回显之后，另两轮在第 6 帧前后，
+取决于它那边的邻居缓存。
+
+回头再看「关省电 9/10」：多半是那一轮网关的缓存里碰巧还有本机，与省电无关（推断——那一轮还没有逐帧的记录）。
+
+### 29.26.5 两处小的
+
+**NVS 的键表。** `esp_wifi_set_config` 回 `0x1105`。它不把 STA 配置存成一个大块，而是逐字段写成四十多个键
+（`sta.ssid`、`sta.pswd`、`sta.chan`……），绝大多数是 1–2 字节的标量。RAM 版 NVS 原先每个槽自带 2048 字节（为 PHY 标定数据定的），
+8 个槽在第 9 个键就用完，改成 18 个槽又在第 19 个键用完。改成键表加两档 blob 池之后才过。
+
+**回调的返回值也是契约。** 驱动在每一帧 EAPOL 处理完之后都打一条 `wpa_psk handle fail`——明明成功了。反汇编看到驱动在这个
+调用点只拿返回值选一条日志：返回非零才是 `handle succeed`。我们的回调返回的是「发送结果」（成功为 0）；IDF 的
+`wpa_sm_rx_eapol` 返回的是「处理了 1、解不开的帧 0、校验不过 -1」。按 IDF 改过来之后日志才说实话。今天它只影响一条日志，
+但哪天驱动拿这个返回值做分支，反着的值就是故障，所以还是与原版一致。
+
+### 29.26.6 结果与边界
+
+```text
+wpa: eapol rx msg 1 (99 B) -> tx msg 2 (127 B) rc=0
+wpa: eapol rx msg 3 (155 B) -> tx msg 4 (99 B) rc=0
+wifi-blob: wpa_psk handle succeed
+wpa: keys installed after msg 4: ptk rc=0, group keys rc=0, port truevalid
+wifi-link-probe: STA_CONNECTED bssid=44:f7:70:16:fa:ba ch=1 authmode=3 aid=1
+wifi-link-probe: CONNECTED in 3031 ms (1 progress reports)
+wifi-link-probe: net: ping done: sent=10 received=10 timed_out=0 rtt min/avg/max=13103/23077/30179 us
+wifi-link-probe: stayed connected for 5 s
+wifi-link-probe: esp_wifi_disconnect_internal -> DISCONNECTED reason=8
+```
+
+修复之后的四轮（入库的是带共存读数的最后一轮）：
+
+| 轮                | 连上    | DHCP 拿到地址 | ping 网关                        |
+| ----------------- | ------- | ------------- | -------------------------------- |
+| 1                 | 3037 ms | 82 ms         | 10/10，rtt 13.0 / 22.6 / 46.4 ms |
+| 2                 | 2994 ms | 141 ms        | 10/10，12.6 / 19.0 / 23.9 ms     |
+| 3                 | 3017 ms | 129 ms        | 10/10，13.1 / 22.5 / 30.2 ms     |
+| 4（入库的那一份） | 3031 ms | 105 ms        | 10/10，13.1 / 23.1 / 30.2 ms     |
+
+rtt 三个数是最小 / 平均 / 最大。入库日志 `practice/zig-esp32-s31/logs/wifi-link-connect.log` 是脱敏副本。
+
+同一轮里共存核是开着的（`-Dcoex`），探针在 start 后、扫描后、连上、ping 结束、断开前后各取了一组读数：胶水没有拒绝过
+一次调用；blob 的 13 次申请核都回 `0x102`——这些事件在核的事件表里没有配硬件定时器（只有事件 1、2、36、38、45、46 有），
+不是我们这边的错；BLE 没开，核的状态位与硬件定时器都是 0。真实共存的效果要等 BLE 那一边（R3.3）。
+
+边界：
+
+- 一台 AP、一种配置（WPA2-PSK + CCMP-128、信道 1）。SAE、OWE、FT、企业、其余套件、多台 AP、漫游、断线重连、长时间稳定性
+  都没有做，连上之后只观察了 5 秒。
+- 没有抓包。证据是 AP 的回应（关联成功、四次握手走完、DHCP 应答、回显应答）与 MAC 密钥表的核对，不是线上的帧本身。
+- 数据通路只有 DHCP 与 ICMP（生产仓新写的 `wifi-blobs/src/data_path.zig`，没有路由表、没有 socket）；TCP、TLS 还没有接到
+  这条链路上。ch26 的 `conn.Machine` 不在这条路径上。
+- 公开入口 `esp_wifi_connect` / `esp_wifi_disconnect` 还是计数桩，探针调的是驱动的内部入口。
+
+细目在生产仓的 `docs/verification/wifi-ieee80211-verification.md` §11 与 `docs/verification/coex-verification.md` §12。
+
+### 29.26.7 这一节可复用的五条
+
+1. **别人的代码在你的栈上跑，栈深度要自己量。** blob 报的栈深是给它的代码留的。回调里跑的是我们的代码，它用多少
+   只有填上图案、事后数高水位才知道；数出来再给下限，再留一圈护栏。
+2. **「成功」要分层看：协商完成 → 钥匙落进硬件 → 帧上了线 → 对端回了话。** 这一步里前一层成功、后一层失败出现了两次
+   （密钥表、ARP）。每层各留一个直接的观测点，才不会在「驱动说成功」和「对端不回话」之间没有抓手。
+3. **寄存器堆要用对齐的字访问；`PROVIDE` 管不了别人已经定义的符号。** 逐字节的 `memcpy` 写正常内存没有问题，写到整字
+   寄存器堆上每 4 个字节只剩 1 个，而且不报错。链接脚本里想让一个名字无条件指向某个实现，要用赋值。
+4. **IP 主机有一份义务清单。** 能发请求只是半边：答问自己地址的 ARP、答发给自己地址的回显，都是对端能找到本机的前提。
+   「时通时不通」先看对端还缺本机的什么。
+5. **别拿巧合当因果。** 改了一个变量之后结果变好（关省电之后 9/10），先问它能不能解释另外几次的结果；解释不了，
+   就去加观测，而不是接着改。

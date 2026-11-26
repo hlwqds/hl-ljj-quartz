@@ -51,8 +51,8 @@ components/esp_wifi/lib/esp32s31/
 
 > [!warning] 本章的证据边界（重要）
 >
-> ch17 的以太网驱动**已闭环**（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但 ch18 的 ARP/ICMP 真实联调尚未做，板卡也没有可用的 Wi-Fi
-> 连接路径。因此本章**不可能、也不允许**给出下面任何一条结论：
+> ch17 的以太网驱动**已闭环**（2026-11-14：APM ctrl filter 根因，TX 一帧 + RX 两帧均通，见 `practice/zig-esp32-s31/logs/ch17t-apm.log`），但写这一段时 ch18 的 ARP/ICMP 真实联调还没做，板卡也没有可用的 Wi-Fi
+> 连接路径（这两件事后来都通了：以太网见 ch18–ch20 的 lab，Wi-Fi 见下面两个「当前状态」）。因此本章的实验**不可能、也不允许**给出下面任何一条结论：
 >
 > - ✗「板子连上了 Wi-Fi」
 > - ✗「扫描到了 N 个 AP」
@@ -72,7 +72,59 @@ components/esp_wifi/lib/esp32s31/
 > 错误码形状都是真的，内部一行 802.11 都没有。日志里没有「连接」，
 > 因为确实没有发生连接。
 
-## 当前状态（2026-11-26 更新）：首次扫描到真实 AP
+## 当前状态（2026-11-26 更新，晚）：连上真实 AP，DHCP + ping 网关
+
+**结论**：上一节留下的「连接、收发没做」，两步都在生产仓（`s31-firmware`，真实 blob）打通了——WPA2-PSK + CCMP-128，一台 AP。
+真实链路探针在扫描之后接着走：配 STA → 发起连接 → 等 `WIFI_EVENT_STA_CONNECTED` → 核对 MAC 密钥表 → 把驱动的以太网帧接到
+本仓库的 IP 栈（DHCP + ping 网关）→ 再泵 5 秒 → 断开。
+
+```text
+wpa: eapol rx msg 1 (99 B) -> tx msg 2 (127 B) rc=0
+wpa: eapol rx msg 3 (155 B) -> tx msg 4 (99 B) rc=0
+wifi-blob: wpa_psk handle succeed
+wpa: keys installed after msg 4: ptk rc=0, group keys rc=0, port truevalid
+wifi-link-probe: STA_CONNECTED bssid=44:f7:70:16:fa:ba ch=1 authmode=3 aid=1
+wifi-link-probe: CONNECTED in 3031 ms (1 progress reports)
+wifi-link-probe: key table entry 4 (pairwise TK): equal bits vs tk=ffff vs gtk=0000 (nonzero=ffff)
+wifi-link-probe: key table entry 0 (group GTK): equal bits vs tk=0000 vs gtk=ffff (nonzero=ffff)
+wifi-link-probe: data path: DHCP bound in 105 ms ip=192.168.31.151 router=192.168.31.1
+wifi-link-probe: net: ping done: sent=10 received=10 timed_out=0 rtt min/avg/max=13103/23077/30179 us
+wifi-link-probe: stayed connected for 5 s
+wifi-link-probe: esp_wifi_disconnect_internal -> DISCONNECTED reason=8
+```
+
+四次握手由 [[ch26-wifi-connection-wpa2-wpa3|ch26]] 的请求方（`wifi-connect` 的 `Supplicant`）走完：blob 每收到一帧 EAPOL-Key
+就调 `wpa_sta_rx_eapol`，回应经 `esp_wifi_internal_tx()` 发出，钥匙等消息 4「发送完成」才装进驱动。为此登记给 blob 的回调表
+从 4 项填到 12 项，范围只有 RSN + PSK。入库日志是 `practice/zig-esp32-s31/logs/wifi-link-connect.log`——**脱敏副本**。
+（本章的板侧自检仍然是**模拟 blob**，上面这段证据不来自它。）
+
+### 这一次修的四处都在运行时，不在协议侧
+
+**① 任务栈按 blob 报的尺寸给。** blob 建任务时报 6656 字节，那是给它的代码留的；四次握手跑在同一个栈上，实际用 9252 字节，
+长了 2.6 KiB 压坏栈下面的对象。栈的下限改成 16 KiB，底下留护栏。
+
+**② NVS 的键表。** `esp_wifi_set_config` 把 STA 配置逐字段写成四十多个 NVS 键，RAM 版 NVS 装不下（驱动回 `0x1105`）。
+改成键表加分档的 blob 池。
+
+**③ `memcpy` 写密钥表。** 镜像的 `memcpy` 是 compiler_rt 的逐字节循环，而 blob 装钥匙的 MAC 密钥表是整字寄存器堆：
+每 4 个字节只剩最后 1 个。握手照常完成、驱动也报成功，数据帧却双向都解不开。`rom_syms.ld` 把 `memcpy` / `memmove` / `memset`
+用赋值指到 ROM 的实现之后才对得上——**全镜像的内存原语因此都换了**，默认镜像上板 `main: verdict=pass`。
+
+**④ 数据通路不答 ARP 请求。** 网关的邻居缓存里没有本机时，回显应答发不出去，ping 时通时不通。
+
+每一处的现场、怎么找到的，见 [[ch29-modem-wall-postmortem|ch29]] 的 §29.26。
+
+**顺带：共存核在同一轮里的读数。** 探针开着 `-Dcoex`，在 start 后、扫描后、连上、ping 结束、断开前后各取一组：胶水没有拒绝过
+一次调用；blob 的 13 次申请核都回 `0x102`——这些事件在核的事件表里没有配硬件定时器；BLE 没开，核的状态位与硬件定时器
+都是 0。细目见 `s31-firmware/docs/verification/coex-verification.md` §12。
+
+**没有做的**：其余 AKM 与套件（SAE、OWE、FT、企业）、多台 AP、重连、长时间稳定性；把 TCP / TLS 接到这条链路上；抓包；
+PHY 标定数据的持久化。
+
+完整记录在 `s31-firmware/docs/verification/wifi-ieee80211-verification.md` §11；细目见 `practice/zig-esp32-s31/ROADMAP-real-link.md`
+的「R3.2 现状更新（2026-11-26，晚）」。
+
+## 历史：当前状态（2026-11-26 更新）：首次扫描到真实 AP
 
 **结论**：下一节留下的「扫描、连接、收发没做」，扫描这一步已在生产仓（`s31-firmware`，真实 blob）打通。
 真实链路探针在 `esp_wifi_start` 之后发起主动扫描，约 9.1 s 走完全部信道，取到 38 条真实记录：
@@ -105,7 +157,7 @@ wifi-link-probe: esp_wifi_scan_get_ap_records rc=0x0 got=38
 断开通知驱动 [[ch26-wifi-connection-wpa2-wpa3|ch26]] 的请求方，`wpa_parse_wpa_ie` 是 IDF 同名函数的移植——blob 拿它判
 每个 AP 的 authmode，所以扫描结果里 `auth=` 那一列现在来自我们自己的代码。
 
-**没有做的**：连接、收发；把真实记录喂给 ch26 的 `selectCandidates`；抓包；PHY 标定数据的持久化。
+**没有做的**：连接、收发（同日晚已打通，见上一节）；把真实记录喂给 ch26 的 `selectCandidates`；抓包；PHY 标定数据的持久化。
 
 完整记录在 `s31-firmware/docs/verification/wifi-ieee80211-verification.md` §10 与
 `s31-firmware/docs/adr/ADR-001-wifi-blobs-cooperative-yield.md` 文末；细目见 `practice/zig-esp32-s31/ROADMAP-real-link.md`
@@ -558,14 +610,14 @@ S31 归档取到的符号、以及 39 个纯胶水，让 `g_osi_funcs_p` 指向�
 只链 3 份是不够的：`inventory.txt` 第 3 节的口径是 1913 个未定义符号里 1688 个由这 3 份
 自己满足，剩下的 225 个 = **159 个 ROM + 27 个来自其它 S31 归档 + 39 个纯胶水**。
 
-| 维度       | 代价                                                                                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 链接       | 除这 3 份之外还要链 4 份 esp_wifi 归档 + `libphy.a`/`libcoexist.a`；要提供 159 个 ROM 地址、27 个由其它归档提供的符号、39 个纯胶水；缺一个就是链接错误，且错误名与 Wi-Fi 无关               |
-| 初始化     | 要按 IDF 的顺序做：`esp_phy` 上电、NVS 初始化、`esp_event` 循环、`esp_timer`、`esp_pm` 锁                                                                                                   |
-| 内存       | blob 的 `D`/`B` 段（41+82、44+40 个符号）需要落位；本章 SRAM 只剩 `0x7AFC0` 给数据和栈                                                                                                      |
-| 中断       | 必须打开中断、分配 Wi-Fi 中断源——与本章「MIE=0、全轮询」的骨架直接冲突                                                                                                                      |
-| 可判定性   | 一旦跑起来，失败表现为「扫描不到 AP」；没有示波器/抓包时几乎无法归因                                                                                                                        |
-| 本章能做吗 | **不能**：ch17 的链路已闭环（APM ctrl filter，TX/RX 均通）；本章的真实 Wi-Fi 路径已走到扫描（2026-11-26，见文首「当前状态」），板卡连接路径仍不成立；且直链接会把「边界」问题藏进链接错误里 |
+| 维度       | 代价                                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 链接       | 除这 3 份之外还要链 4 份 esp_wifi 归档 + `libphy.a`/`libcoexist.a`；要提供 159 个 ROM 地址、27 个由其它归档提供的符号、39 个纯胶水；缺一个就是链接错误，且错误名与 Wi-Fi 无关     |
+| 初始化     | 要按 IDF 的顺序做：`esp_phy` 上电、NVS 初始化、`esp_event` 循环、`esp_timer`、`esp_pm` 锁                                                                                         |
+| 内存       | blob 的 `D`/`B` 段（41+82、44+40 个符号）需要落位；本章 SRAM 只剩 `0x7AFC0` 给数据和栈                                                                                            |
+| 中断       | 必须打开中断、分配 Wi-Fi 中断源——与本章「MIE=0、全轮询」的骨架直接冲突                                                                                                            |
+| 可判定性   | 一旦跑起来，失败表现为「扫描不到 AP」；没有示波器/抓包时几乎无法归因                                                                                                              |
+| 本章能做吗 | **不能**：ch17 的链路已闭环（APM ctrl filter，TX/RX 均通）；本章的真实 Wi-Fi 路径已走到连接与 IP 层收发（2026-11-26，见文首「当前状态」）；且直链接会把「边界」问题藏进链接错误里 |
 
 ### 25.3.2 策略 B：垫片 + 边界（本章选择）
 
@@ -1174,7 +1226,7 @@ test success
 - blob 通过 ROM 数据符号 `g_osi_funcs_p`（`0x2f07ff44`）拿到 OSI 函数表
   （头文件 128 行声明，S31 有效 126 项），
   并用版本字段 + 结构 MD5 校验兼容性；
-- 本章的骨架没有调度器、没有中断、没有堆，且 ch17 的链路已闭环（APM ctrl filter，TX/RX 均通）；本章的真实 Wi-Fi 路径已走到扫描（2026-11-26），连接未通。
+- 本章的骨架没有调度器、没有中断、没有堆，且 ch17 的链路已闭环（APM ctrl filter，TX/RX 均通）；本章的真实 Wi-Fi 路径已走到连接与 IP 层收发（2026-11-26，见文首「当前状态」）。
 
 ### 25.11.2 选项
 
