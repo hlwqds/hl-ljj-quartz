@@ -2370,7 +2370,9 @@ FAILED，之后不再重发 ARP，七分钟后仍是 FAILED。那几次「0 个�
 > [!success] 装不了包，不等于跑不了程序
 > 路由器没有外网，`apk` 装不了 tcpdump。在工作站上用 `zig cc -target aarch64-linux-musl` 交叉编译了一个静态的 tcpdump
 > （libpcap 1.10.5 + tcpdump 4.99.6，约 1.4 MB），传到路由器的内存盘 `/tmp` 里跑——不是装的包，重启即消失，不改任何
-> 配置。脚本在生产仓的 `tools/ap-side/`。
+> 配置。脚本在生产仓的 `tools/ap-side/`。**【2026-11-27 凌晨更正】**只放内存盘的那份一重启就没，在路由器上敲 `tcpdump`
+> 也是 not found。后来同一个二进制装到了路由器的 `/usr/bin/tcpdump`（flash 上的 overlay，重启不丢，`rm` 即卸载），现在在
+> 路由器上直接敲 `tcpdump` 就能用；工作站的 `~/.local/bin/tcpdump` 是同一个脚本换目标编的。
 
 **空口上的帧。** AP 接口与 `any` 上抓不到管理帧和 EAPOL；真正管用的是每轮临时建的 monitor 接口（与 AP 同射频、同信道，
 退出即删）。五轮共 373 行（其中 5 行是 monitor 接口重复交付的），入库
