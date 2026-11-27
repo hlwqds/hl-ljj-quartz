@@ -1196,6 +1196,11 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 上报都是 100 ms 加 advDelay 的整数倍）。工作站上自编的 tcpdump 记 HCI 流又量了三轮，读数一致（ch29 §29.28.11）。**对 27.11.1 仍然只完成了一半**：广播是不可连接的
 > （ADV_NONCONN_IND），扫描、连接与 GATT 都没有做；单独的 BLE 探针（`-Dbt-probe`）没有变化。这一项不属于 Bluetooth Core
 > Specification 5.4 的条文，没有新涉 RFC。细目见该仓的 `docs/verification/coex-verification.md` §17.5。
+> 【2026-11-27 下午】对真实 controller 又发了一条 Core 5.4 [Vol 4] Part E §7.8.19 的命令：LE Set Host Channel Classification。
+> 信道图按 AP 所在的 2.4 GHz 信道算（信道号与发射频谱掩模取自 IEEE Std 802.11-2016 的 Table 16-6、§17.3.8.4.2、
+> §16.3.7.4）：AP 在信道 1 时把 BLE 数据信道 0–10 标成 bad，图 `00 f8 ff ff 1f`，controller 回 Command Complete、Status 0x00；
+> 同一张图把保留位置上则回 0x12，说明它真的在看参数。只发了不可连接广播，这张图有没有被用上看不出来。细目见该仓
+> `docs/verification/ble-core-verification.md` §10、`coex-verification.md` §19。
 
 ### 27.11.3 802.15.4 真实收发
 
