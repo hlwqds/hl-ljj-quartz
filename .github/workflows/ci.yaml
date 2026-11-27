@@ -14,6 +14,9 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    # macOS 的 runner 从 2026-11-23 起常常 15 分钟内排不上，job 被平台取消（一步都没跑）；那一格不阻塞整个 workflow。
+    # ubuntu 与 windows 两格照常阻塞。
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     permissions:
       contents: write
     steps:
