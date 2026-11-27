@@ -1789,6 +1789,10 @@ R5.13 一行里"核的硬件定时器、BLE 状态位"两条判据读了、都�
 R3.2 的说明与 R5.1 一行里「传到它的内存盘上跑」「放进 AP 的内存盘」是 2026-11-27 凌晨抓那五个轮次时的做法；之后同一个二进制
 装到了路由器的 `/usr/bin/tcpdump`（flash 上的 overlay，重启不丢），现在在路由器上直接敲 `tcpdump` 就能用。
 
+R5.13 的空口一侧（2026-11-27 晚）：工作站的 HCI 监视器记到板子的广播 PDU（`ADV_NONCONN_IND`、Public 地址、Flags 加名字 `s31`，
+RSSI -51 / -25 dBm），空口上的广播间隔量出来是 100 ms（19 段相邻上报都是 100 ms 加 advDelay 的整数倍）；要让每一次广播
+事件都上报，得在 `bluetoothctl` 的 `scan` 子菜单里 `duplicate-data on`。细目见生产仓 `coex-verification.md` §17.5。
+
 **第三批（2026-11-25，`s31-firmware` 提交 `e414e81`、更正 `3faca4e`、抓取窗口 `d1b98fe`）**：只到 L2，没有上板（判据已于 2026-11-25 随第五批镜像在真板上全部通过）。
 
 - 实现：Wi-Fi 侧 OWE（RFC 8110）、EAP-TLS（RFC 5216 / 3748）、请求方 4 次握手按 AKM 选 KDF / MIC / Key Descriptor Version、
