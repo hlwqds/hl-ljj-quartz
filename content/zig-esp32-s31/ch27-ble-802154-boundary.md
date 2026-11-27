@@ -1207,6 +1207,11 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > PHY 由 BLE 的 init 打开时 Wi-Fi 只扫到 4 个 AP（时钟位都在，是标定的问题）；先按 Wi-Fi 的路径打开 PHY、再做 BLE 的 init、
 > 最后 Wi-Fi start 则一切照常（36/36）。这两条的依据是 IDF 源码（`bt/controller/esp32s31/bt.c`），Bluetooth Core Specification
 > 5.4 没有对应的条文，也没有新涉 RFC。
+> 【2026-11-28 更正】上一段有两句作废。**下电路径**：八步连着做本身没有问题，起作用的不是时间——Wi-Fi 聋是因为 BLE 的下电抢在 Wi-Fi 的
+> 任务做完断开的收尾之前（放掉共存申请、放省电锁）；断开之后先让 Wi-Fi 的任务把收尾做完，八步连着做、再连着扫描就正常（28/28）。
+> **「BLE 先起」**：controller 的 init 并不需要 PHY 开着，停的是 init 里那一句 `esp_phy_enable(2)` 在 PHY 没开时调了；给它加上保护之后，
+> BLE 先起、等 Wi-Fi start 打开并标定 PHY 之后才上空口，也可以了（`phy_deferred`，35/35）。生产仓提交 `ad57ad3`（收尾更正 `0fd88b37`），细目在该仓
+> `coex-verification.md` §20.3、§20.4，正文见 [[ch29-modem-wall-postmortem|第二十九章]] §29.28.12 末尾的说明。
 
 ### 27.11.3 802.15.4 真实收发
 
