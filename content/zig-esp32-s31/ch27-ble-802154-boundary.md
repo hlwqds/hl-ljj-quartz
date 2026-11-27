@@ -1201,6 +1201,12 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > §16.3.7.4）：AP 在信道 1 时把 BLE 数据信道 0–10 标成 bad，图 `00 f8 ff ff 1f`，controller 回 Command Complete、Status 0x00；
 > 同一张图把保留位置上则回 0x12，说明它真的在看参数。只发了不可连接广播，这张图有没有被用上看不出来。细目见该仓
 > `docs/verification/ble-core-verification.md` §10、`coex-verification.md` §19。
+> 【2026-11-27 晚】路线图 C9 里 BLE 一侧的两条（生产仓 `coex-verification.md` §20，提交 `65c04f3`）。**下电路径**：照 IDF
+> `bt_controller_disable` 的顺序分八步关掉 BLE——只属于 BLE 的时钟位关了、时钟源写回、Wi-Fi 与 PHY 的位一个不少（三轮读数相同）；
+> controller 的八步连着做之后 Wi-Fi 36 秒里扫不到 AP，每一步之间留 2.5 秒就正常，隔多久、隔在哪几步之间没有定。**「BLE 先起」**：
+> PHY 由 BLE 的 init 打开时 Wi-Fi 只扫到 4 个 AP（时钟位都在，是标定的问题）；先按 Wi-Fi 的路径打开 PHY、再做 BLE 的 init、
+> 最后 Wi-Fi start 则一切照常（36/36）。这两条的依据是 IDF 源码（`bt/controller/esp32s31/bt.c`），Bluetooth Core Specification
+> 5.4 没有对应的条文，也没有新涉 RFC。
 
 ### 27.11.3 802.15.4 真实收发
 
