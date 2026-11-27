@@ -1193,7 +1193,7 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 的根因是移植层把中断桥登记在了 trap 分发表的下标 24 上，而分发器按外部中断号 8 查表——一个电平中断查不到 handler，
 > 就无限重入（[[ch29-modem-wall-postmortem|第二十九章]] §29.28.12）。HCI 层面也记到了广播上报（工作站 `btmon`）：
 > `ADV_NONCONN_IND`、Public 地址、Flags 加名字 `s31`，RSSI -51 / -25 dBm；空口上的广播间隔量出来是 100 ms（19 段相邻
-> 上报都是 100 ms 加 advDelay 的整数倍）。**对 27.11.1 仍然只完成了一半**：广播是不可连接的
+> 上报都是 100 ms 加 advDelay 的整数倍）。工作站上自编的 tcpdump 记 HCI 流又量了三轮，读数一致（ch29 §29.28.11）。**对 27.11.1 仍然只完成了一半**：广播是不可连接的
 > （ADV_NONCONN_IND），扫描、连接与 GATT 都没有做；单独的 BLE 探针（`-Dbt-probe`）没有变化。这一项不属于 Bluetooth Core
 > Specification 5.4 的条文，没有新涉 RFC。细目见该仓的 `docs/verification/coex-verification.md` §17.5。
 

@@ -1791,7 +1791,9 @@ R3.2 的说明与 R5.1 一行里「传到它的内存盘上跑」「放进 AP �
 
 R5.13 的空口一侧（2026-11-27 晚）：工作站的 HCI 监视器记到板子的广播 PDU（`ADV_NONCONN_IND`、Public 地址、Flags 加名字 `s31`，
 RSSI -51 / -25 dBm），空口上的广播间隔量出来是 100 ms（19 段相邻上报都是 100 ms 加 advDelay 的整数倍）；要让每一次广播
-事件都上报，得在 `bluetoothctl` 的 `scan` 子菜单里 `duplicate-data on`。细目见生产仓 `coex-verification.md` §17.5。
+事件都上报，得在 `bluetoothctl` 的 `scan` 子菜单里 `duplicate-data on`。深夜又用工作站上自编的 tcpdump（带蓝牙监视接口与
+打印机补丁，`-i bluetooth-monitor`）记 HCI 流量了三轮，读数一致（47 条、42 行、45 行上报，间隔都是 100 ms；生产仓
+`logs/coex-merged-wifi-link-ble-adv16…18`）。细目见生产仓 `coex-verification.md` §17.5、`docs/HISTORY.md`。
 
 **第三批（2026-11-25，`s31-firmware` 提交 `e414e81`、更正 `3faca4e`、抓取窗口 `d1b98fe`）**：只到 L2，没有上板（判据已于 2026-11-25 随第五批镜像在真板上全部通过）。
 

@@ -2374,6 +2374,15 @@ FAILED，之后不再重发 ARP，七分钟后仍是 FAILED。那几次「0 个�
 > 也是 not found。后来同一个二进制装到了路由器的 `/usr/bin/tcpdump`（flash 上的 overlay，重启不丢，`rm` 即卸载），现在在
 > 路由器上直接敲 `tcpdump` 就能用；工作站的 `~/.local/bin/tcpdump` 是同一个脚本换目标编的。
 
+> [!success] 工具缺功能，也一样：自己改源码编一份
+> 同一个脚本给工作站编的那份，原本认不得蓝牙的 HCI 监视接口（libpcap 编译时要找得到 bluez 的头文件）；认得之后也只会写
+> pcap，读回来是 `UNSUPPORTED` 加十六进制——tcpdump 4.99 起不再解任何蓝牙包。两处都在构建脚本里解决：带 `BLUEZ_INCLUDE`
+> 编 libpcap，再给 tcpdump 打一个补丁（生产仓 `tools/ap-side/tcpdump-4.99.6-bt-monitor.patch`，给它加一个 Bluetooth Linux
+> Monitor 的打印机，只在带 `BLUEZ_INCLUDE` 的构建里打，路由器那份的产物逐字节不变）。于是
+> `tcpdump -i bluetooth-monitor` 自己把 HCI 流打成一行一条，例如
+> `adapter 0, HCI Event: LE Extended Advertising Report (0x3e/0x0d): 1 report, ADV_NONCONN_IND Public 02:00:00:00:bb:01, adv data 8 B, Flags 0x06, Complete Local Name "s31", rssi -51 dBm`。
+> 用它在板子上量广播的三轮读数，与 `btmon` 那一轮一致（§29.28.12）。
+
 **空口上的帧。** AP 接口与 `any` 上抓不到管理帧和 EAPOL；真正管用的是每轮临时建的 monitor 接口（与 AP 同射频、同信道，
 退出即删）。五轮共 373 行（其中 5 行是 monitor 接口重复交付的），入库
 `practice/zig-esp32-s31/logs/coex-merged-wifi-link-ap-frames.log`（邻居的 SSID 与 BSSID 换成标签）。三个结论：
