@@ -72,7 +72,7 @@ components/esp_wifi/lib/esp32s31/
 > 错误码形状都是真的，内部一行 802.11 都没有。日志里没有「连接」，
 > 因为确实没有发生连接。
 
-## 当前状态（2026-11-26 更新，晚）：连上真实 AP，DHCP + ping 网关
+## 当前状态（2026-11-26 更新）：连上真实 AP，DHCP + ping 网关
 
 **结论**：上一节留下的「连接、收发没做」，两步都在生产仓（`s31-firmware`，真实 blob）打通了——WPA2-PSK + CCMP-128，一台 AP。
 真实链路探针在扫描之后接着走：配 STA → 发起连接 → 等 `WIFI_EVENT_STA_CONNECTED` → 核对 MAC 密钥表 → 把驱动的以太网帧接到
@@ -127,7 +127,7 @@ wifi-link-probe: esp_wifi_disconnect_internal -> DISCONNECTED reason=8
 PHY 标定数据的持久化。
 
 完整记录在 `s31-firmware/docs/verification/wifi-ieee80211-verification.md` §11；细目见 `practice/zig-esp32-s31/ROADMAP-real-link.md`
-的「R3.2 现状更新（2026-11-26，晚）」。
+的「R3.2 现状更新（2026-11-26）」。
 
 ## 历史：当前状态（2026-11-26 更新）：首次扫描到真实 AP
 
@@ -166,7 +166,7 @@ wifi-link-probe: esp_wifi_scan_get_ap_records rc=0x0 got=38
 `_coex_pti_get` 的计数桩把出参写成 0，不是缺了共存核；胶水按 IDF 关闭分支作答、核不启动时链路照常。所以这里仍是两处。
 见 [[ch29-modem-wall-postmortem|ch29]] 的 §29.27。
 
-**没有做的**：连接、收发（同日晚已打通，见上一节）；把真实记录喂给 ch26 的 `selectCandidates`；抓包；PHY 标定数据的持久化。
+**没有做的**：连接、收发（同日已打通，见上一节）；把真实记录喂给 ch26 的 `selectCandidates`；抓包；PHY 标定数据的持久化。
 
 完整记录在 `s31-firmware/docs/verification/wifi-ieee80211-verification.md` §10 与
 `s31-firmware/docs/adr/ADR-001-wifi-blobs-cooperative-yield.md` 文末；细目见 `practice/zig-esp32-s31/ROADMAP-real-link.md`

@@ -1130,7 +1130,7 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 **当前状态**：未做。本章的 `hci.kat_adv_event_params` 是**手工构造**的事件
 参数，注释里写明了它来自规范布局，不是抓包。
 
-【2026-11-27 晚】板子**发**广播已经在生产仓的合并镜像里上了空口（工作站扫描看到 `s31`，见 27.11.2 末尾的 callout）。这里的
+【2026-11-27 清晨】板子**发**广播已经在生产仓的合并镜像里上了空口（工作站扫描看到 `s31`，见 27.11.2 末尾的 callout）。这里的
 判据是板子**扫**别人的广播，仍未做。
 
 ### 27.11.2 真实连接与 GATT 读写
@@ -1183,9 +1183,9 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > 是预期值。这一项不属于
 > Bluetooth Core Specification 5.4 的条文（是 IDF 的 PHY 归属语义），没有新涉 RFC。细目见该仓的
 > `docs/verification/coex-verification.md` §14、§15 与 `docs/adr/ADR-003-ble-wifi-coexistence.md`。
-> 【2026-11-27 晚：合成器在合并镜像里锁定了，见下一个 callout。】
+> 【2026-11-27 清晨：合成器在合并镜像里锁定了，见下一个 callout。】
 
-> [!SUCCESS] 生产仓在 2026-11-27 晚补上的：BLE 的广播上了空口
+> [!SUCCESS] 生产仓在 2026-11-27 清晨补上的：BLE 的广播上了空口
 > `s31-firmware` 的合并镜像（`-Dcoex-merged -Dcoex-ble-adv`）经 HCI 发 LE Set Advertising Parameters / Data / Enable，
 > 三条都回 Command Complete、Status 0x00，合成器锁定位（`0x201098BC` 的 bit2）在广播使能后 35 ms 置位；BLE 广播着的时候
 > Wi-Fi 在同一镜像里连上真实 AP、DHCP、ping 10/10（往返平均从 3.5 ms 涨到 45 ms）；工作站的 `bluetoothctl scan on`
@@ -1201,13 +1201,13 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 > §16.3.7.4）：AP 在信道 1 时把 BLE 数据信道 0–10 标成 bad，图 `00 f8 ff ff 1f`，controller 回 Command Complete、Status 0x00；
 > 同一张图把保留位置上则回 0x12，说明它真的在看参数。只发了不可连接广播，这张图有没有被用上看不出来。细目见该仓
 > `docs/verification/ble-core-verification.md` §10、`coex-verification.md` §19。
-> 【2026-11-27 晚】路线图 C9 里 BLE 一侧的两条（生产仓 `coex-verification.md` §20，提交 `65c04f3`）。**下电路径**：照 IDF
+> 【2026-11-27 下午】路线图 C9 里 BLE 一侧的两条（生产仓 `coex-verification.md` §20，提交 `65c04f3`）。**下电路径**：照 IDF
 > `bt_controller_disable` 的顺序分八步关掉 BLE——只属于 BLE 的时钟位关了、时钟源写回、Wi-Fi 与 PHY 的位一个不少（三轮读数相同）；
 > controller 的八步连着做之后 Wi-Fi 36 秒里扫不到 AP，每一步之间留 2.5 秒就正常，隔多久、隔在哪几步之间没有定。**「BLE 先起」**：
 > PHY 由 BLE 的 init 打开时 Wi-Fi 只扫到 4 个 AP（时钟位都在，是标定的问题）；先按 Wi-Fi 的路径打开 PHY、再做 BLE 的 init、
 > 最后 Wi-Fi start 则一切照常（36/36）。这两条的依据是 IDF 源码（`bt/controller/esp32s31/bt.c`），Bluetooth Core Specification
 > 5.4 没有对应的条文，也没有新涉 RFC。
-> 【2026-11-28 更正】上一段有两句作废。**下电路径**：八步连着做本身没有问题，起作用的不是时间——Wi-Fi 聋是因为 BLE 的下电抢在 Wi-Fi 的
+> 【2026-11-27 晚更正】上一段有两句作废。**下电路径**：八步连着做本身没有问题，起作用的不是时间——Wi-Fi 聋是因为 BLE 的下电抢在 Wi-Fi 的
 > 任务做完断开的收尾之前（放掉共存申请、放省电锁）；断开之后先让 Wi-Fi 的任务把收尾做完，八步连着做、再连着扫描就正常（28/28）。
 > **「BLE 先起」**：controller 的 init 并不需要 PHY 开着，停的是 init 里那一句 `esp_phy_enable(2)` 在 PHY 没开时调了；给它加上保护之后，
 > BLE 先起、等 Wi-Fi start 打开并标定 PHY 之后才上空口，也可以了（`phy_deferred`，35/35）。生产仓提交 `ad57ad3`（收尾更正 `0fd88b37`），细目在该仓
@@ -1313,7 +1313,7 @@ ch23–ch25 的镜像都有，`elf2image` 自己插的。
 - [x] 没有任何「扫描到设备 / 连接成功 / 读到特征值 / 入网」的结论
 - [x] 工程没有 `extern` 到任何 BLE/802.15.4 归档符号；`tools/symbols.sh` 只读取证
 - [x] 未修改索引、套件 README、BRINGUP 或任何既有章节工程
-- [ ] 真实广播/扫描（判据见 27.11.1）——2026-11-27 晚：板子**发**广播已在生产仓的合并镜像里上空口（工作站扫描看到 `s31`）；
+- [ ] 真实广播/扫描（判据见 27.11.1）——2026-11-27 清晨：板子**发**广播已在生产仓的合并镜像里上空口（工作站扫描看到 `s31`）；
       这里判的是板子**扫**别人的广播，仍未做
 - [ ] 真实连接与 GATT 读写（判据见 27.11.2）
 - [ ] 802.15.4 真实收发（判据见 27.11.3）
