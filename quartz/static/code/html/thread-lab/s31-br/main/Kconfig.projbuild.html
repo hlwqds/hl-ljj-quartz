@@ -1,0 +1,16 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>menu "Thread lab: S31 border router"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    config LAB_WIFI_SSID</span></span>
+<span class="line"><span>        string "Backbone Wi-Fi SSID (lab hotspot)"</span></span>
+<span class="line"><span>        default ""</span></span>
+<span class="line"><span>        help</span></span>
+<span class="line"><span>            The border router joins this network as a station. Wi-Fi and Thread share</span></span>
+<span class="line"><span>            one radio, so a SoftAP next to Thread is not usable on this board. The value</span></span>
+<span class="line"><span>            lives in the gitignored sdkconfig, never in the committed sources.</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    config LAB_WIFI_PASSWORD</span></span>
+<span class="line"><span>        string "Backbone Wi-Fi password"</span></span>
+<span class="line"><span>        default ""</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>endmenu</span></span>
+<span class="line"><span></span></span></code></pre>

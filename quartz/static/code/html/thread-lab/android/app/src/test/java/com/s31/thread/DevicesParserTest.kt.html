@@ -1,0 +1,138 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import org.junit.Assert.assertEquals</span></span>
+<span class="line"><span>import org.junit.Assert.assertNotNull</span></span>
+<span class="line"><span>import org.junit.Assert.assertNull</span></span>
+<span class="line"><span>import org.junit.Assert.assertTrue</span></span>
+<span class="line"><span>import org.junit.Test</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>class DevicesParserTest {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun parsesNormalPayloadFromProtocol() {</span></span>
+<span class="line"><span>        val raw = """</span></span>
+<span class="line"><span>            {</span></span>
+<span class="line"><span>              "network": "OpenThread-5832",</span></span>
+<span class="line"><span>              "panid": 12286,</span></span>
+<span class="line"><span>              "channel": 15,</span></span>
+<span class="line"><span>              "role": "leader",</span></span>
+<span class="line"><span>              "nodes": [</span></span>
+<span class="line"><span>                {"name": "S31-BR", "role": "leader", "rloc16": "0xfc00", "extaddr": "fe7bb701f5f1125d"},</span></span>
+<span class="line"><span>                {"name": "C6-NODE", "role": "router", "rloc16": "0x1c00", "extaddr": "0a1b2c3d4e5f6071"}</span></span>
+<span class="line"><span>              ]</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        """.trimIndent()</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val info = DevicesParser.parse(raw)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        assertNotNull(info)</span></span>
+<span class="line"><span>        info!!</span></span>
+<span class="line"><span>        assertEquals("OpenThread-5832", info.network)</span></span>
+<span class="line"><span>        assertEquals(12286, info.panid)</span></span>
+<span class="line"><span>        assertEquals(15, info.channel)</span></span>
+<span class="line"><span>        assertEquals("leader", info.role)</span></span>
+<span class="line"><span>        assertEquals(2, info.nodes.size)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val s31 = info.nodes[0]</span></span>
+<span class="line"><span>        assertEquals("S31-BR", s31.name)</span></span>
+<span class="line"><span>        assertEquals("leader", s31.role)</span></span>
+<span class="line"><span>        assertEquals("0xfc00", s31.rloc16)</span></span>
+<span class="line"><span>        assertEquals("fe7bb701f5f1125d", s31.extaddr)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val c6 = info.nodes[1]</span></span>
+<span class="line"><span>        assertEquals("C6-NODE", c6.name)</span></span>
+<span class="line"><span>        assertEquals("router", c6.role)</span></span>
+<span class="line"><span>        assertEquals("0x1c00", c6.rloc16)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun emptyObjectFallsBackToDefaults() {</span></span>
+<span class="line"><span>        val info = DevicesParser.parse("{}")</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        assertNotNull(info)</span></span>
+<span class="line"><span>        info!!</span></span>
+<span class="line"><span>        assertEquals("", info.network)</span></span>
+<span class="line"><span>        assertEquals(DevicesParser.UNAVAILABLE, info.panid)</span></span>
+<span class="line"><span>        assertEquals(DevicesParser.UNAVAILABLE, info.channel)</span></span>
+<span class="line"><span>        assertEquals("", info.role)</span></span>
+<span class="line"><span>        assertTrue(info.nodes.isEmpty())</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun emptyNodesListYieldsNoRows() {</span></span>
+<span class="line"><span>        val raw = """{"network":"OpenThread-5832","panid":12286,"channel":15,"role":"leader","nodes":[]}"""</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val info = DevicesParser.parse(raw)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        assertNotNull(info)</span></span>
+<span class="line"><span>        assertTrue(info!!.nodes.isEmpty())</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun nodeWithoutNameFallsBackToExtaddrSuffix() {</span></span>
+<span class="line"><span>        val raw = """{"nodes":[{"role":"child","rloc16":"0x4001","extaddr":"aabbccddeeff0012"}]}"""</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val info = DevicesParser.parse(raw)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        assertNotNull(info)</span></span>
+<span class="line"><span>        assertEquals(1, info!!.nodes.size)</span></span>
+<span class="line"><span>        assertEquals("node-0012", info.nodes[0].name)</span></span>
+<span class="line"><span>        assertEquals("child", info.nodes[0].role)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun nullAndMissingFieldsAreNormalized() {</span></span>
+<span class="line"><span>        val raw = """{"network":null,"panid":12286,"channel":15,"role":"leader",</span></span>
+<span class="line"><span>            "nodes":[{"name":null,"role":null,"rloc16":null,"extaddr":null}]}"""</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val info = DevicesParser.parse(raw)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        assertNotNull(info)</span></span>
+<span class="line"><span>        info!!</span></span>
+<span class="line"><span>        assertEquals("", info.network)</span></span>
+<span class="line"><span>        assertEquals(1, info.nodes.size)</span></span>
+<span class="line"><span>        assertEquals("node-????", info.nodes[0].name)</span></span>
+<span class="line"><span>        assertEquals("", info.nodes[0].role)</span></span>
+<span class="line"><span>        assertEquals("", info.nodes[0].rloc16)</span></span>
+<span class="line"><span>        assertEquals("", info.nodes[0].extaddr)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun nonArrayAndMalformedNodeEntriesAreIgnored() {</span></span>
+<span class="line"><span>        val raw = """{"network":"n","nodes":"oops"}"""</span></span>
+<span class="line"><span>        val info1 = DevicesParser.parse(raw)</span></span>
+<span class="line"><span>        assertNotNull(info1)</span></span>
+<span class="line"><span>        assertTrue(info1!!.nodes.isEmpty())</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val raw2 = """{"nodes":[null,42,{"name":"ok","role":"router","rloc16":"0x0800","extaddr":"1122334455667788"},"junk"]}"""</span></span>
+<span class="line"><span>        val info2 = DevicesParser.parse(raw2)</span></span>
+<span class="line"><span>        assertNotNull(info2)</span></span>
+<span class="line"><span>        assertEquals(1, info2!!.nodes.size)</span></span>
+<span class="line"><span>        assertEquals("ok", info2.nodes[0].name)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun invalidJsonReturnsNull() {</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parse("not json at all"))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parse(""))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parse("[1,2,3]"))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun discoveryReplyYieldsAnnouncedHttpPort() {</span></span>
+<span class="line"><span>        assertEquals(80, DevicesParser.parseDiscovery("""{"device":"s31-thread-br","port":80}"""))</span></span>
+<span class="line"><span>        assertEquals(8080, DevicesParser.parseDiscovery("""{"device":"s31-thread-br","port":8080}"""))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun discoveryRejectsDatagramsFromOtherSources() {</span></span>
+<span class="line"><span>        // Another host on the hotspot must not be mistaken for the border router.</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery("""{"device":"c6-node","port":80}"""))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery("""{"port":80}"""))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery("""{"device":"s31-thread-br","port":0}"""))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery("""{"device":"s31-thread-br","port":70000}"""))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery("not json"))</span></span>
+<span class="line"><span>        assertNull(DevicesParser.parseDiscovery(""))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

@@ -1,0 +1,217 @@
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1-dirty 2nd stage bootloader
+I (26) boot: compile time Dec  1 2026 21:39:51
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (33) boot.esp32s31: SPI Speed      : 80MHz
+I (37) boot.esp32s31: SPI Mode       : DIO
+I (41) boot.esp32s31: SPI Flash Size : 16MB
+I (45) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (52) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (65) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00400000
+I (79) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40150020 size=34e58h (216664) map
+I (125) esp_image: segment 1: paddr=00044e80 vaddr=2f000000 size=0b198h ( 45464) load
+I (135) esp_image: segment 2: paddr=00050020 vaddr=40000020 size=149c34h (1350708) map
+I (356) esp_image: segment 3: paddr=00199c5c vaddr=2f00b198 size=0a10ch ( 41228) load
+I (366) esp_image: segment 4: paddr=001a3d70 vaddr=2f015300 size=050dch ( 20700) load
+I (376) boot: Loaded app from partition at offset 0x10000
+I (377) boot: Disabling RNG early entropy source...
+I (387) cpu_start: Multicore app
+I (396) cpu_start: GPIO 59 and 58 are used as console UART I/O pins
+I (396) cpu_start: Pro cpu start user code
+I (396) cpu_start: cpu freq: 320000000 Hz
+I (398) app_init: Application information:
+I (402) app_init: Project name:     s31_thread_br
+I (406) app_init: App version:      v4.5.2-782-g95578f0f-dirty
+I (412) app_init: Compile time:     Dec  1 2026 23:01:07
+I (417) app_init: ELF file SHA256:  232552348...
+I (421) app_init: ESP-IDF:          v6.1-dirty
+I (425) efuse_init: Min chip rev:     v0.0
+I (429) efuse_init: Max chip rev:     v0.99 
+I (433) efuse_init: Chip rev:         v0.0
+I (437) heap_init: Initializing. RAM available for dynamic allocation:
+I (443) heap_init: At 2F02B080 len 0004FF30 (319 KiB): RAM
+I (448) heap_init: At 2F07AFB0 len 000041C0 (16 KiB): RAM
+I (454) heap_init: At 2E000000 len 00007FE8 (31 KiB): RTCRAM
+I (460) spi_flash: detected chip: generic
+I (462) spi_flash: flash io: dio
+I (466) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (472) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (478) coexist: coex firmware version: a830d28
+I (483) coexist: coexist rom version cdcf52b
+I (487) main_task: Started on CPU0
+I (507) main_task: Calling app_main()
+[5n
+Type 'help' to get the list of commands.
+Use UP/DOWN arrows to navigate through command history.
+Press TAB when typing command name to auto-complete.
+
+Your terminal application does not support escape sequences.
+
+Line editing and history features are disabled.
+
+On Windows, try using Windows Terminal or Putty instead.
+s31-br> I (1527) pp: pp rom version: 395df10
+I (1557) net80211: net80211 rom version: 395df10
+I (1567) wifi:wifi driver task: 2f035040, prio:23, stack:6656, core=0
+I (1567) wifi:wifi firmware version: e12a754
+I (1567) wifi:wifi certification version: v7.0
+I (1567) wifi:config NVS flash: enabled
+I (1567) wifi:config nano formatting: disabled
+I (1577) wifi:mac_version:HAL_MAC_ESP32AX_764,ut_version:N, band mode:0x1
+I (1587) wifi:Init data frame dynamic rx buffer num: 32
+I (1587) wifi:Init static rx mgmt buffer num: 5
+I (1597) wifi:Init management short buffer num: 32
+I (1597) wifi:Init dynamic tx buffer num: 32
+I (1597) wifi:Init static tx FG buffer num: 2
+I (1607) wifi:Init static rx buffer size: 1700 (rxctrl:64, csi:512)
+I (1607) wifi:Init static rx buffer num: 10
+I (1617) wifi:Init dynamic rx buffer num: 32
+I (1617) wifi_init: rx ba win: 6
+I (1617) wifi_init: accept mbox: 6
+I (1627) wifi_init: tcpip mbox: 32
+I (1627) wifi_init: udp mbox: 6
+I (1627) wifi_init: tcp mbox: 6
+I (1637) wifi_init: tcp tx win: 5760
+I (1637) wifi_init: tcp rx win: 5760
+I (1637) wifi_init: tcp mss: 1440
+I (1647) wifi_init: WiFi IRAM OP enabled
+I (1647) wifi_init: WiFi RX IRAM OP enabled
+I (1647) wifi_init: WiFi SLP IRAM OP enabled
+I (1657) phy_init: phy_version 100,dd4c590,Jul 14 2026,10:33:03
+W (1737) wifi:(phy)rate:0x0(  LP-1Mbps), pwr:20, txing:20
+W (1737) wifi:(phy)rate:0x1(  LP-2Mbps), pwr:20, txing:20
+W (1737) wifi:(phy)rate:0x2(LP-5.5Mbps), pwr:20, txing:20
+W (1747) wifi:(phy)rate:0x3( LP-11Mbps), pwr:20, txing:20
+W (1747) wifi:(phy)rate:0x5(  SP-2Mbps), pwr:20, txing:20
+W (1747) wifi:(phy)rate:0x6(SP-5.5Mbps), pwr:20, txing:20
+W (1757) wifi:(phy)rate:0x7( SP-11Mbps), pwr:20, txing:20
+W (1757) wifi:(phy)rate:0x8(    48Mbps), pwr:18, txing:18
+W (1767) wifi:(phy)rate:0x9(    24Mbps), pwr:19, txing:19
+W (1777) wifi:(phy)rate:0xa(    12Mbps), pwr:20, txing:20
+W (1777) wifi:(phy)rate:0xb(     6Mbps), pwr:20, txing:20
+W (1777) wifi:(phy)rate:0xc(    54Mbps), pwr:18, txing:18
+W (1787) wifi:(phy)rate:0xd(    36Mbps), pwr:19, txing:19
+W (1797) wifi:(phy)rate:0xe(    18Mbps), pwr:20, txing:20
+W (1797) wifi:(phy)rate:0xf(     9Mbps), pwr:20, txing:20
+W (1807) wifi:(phy)rate:0x10, mcs:0x0, pwr(bw20:20, bw40:19), txing:20
+W (1807) wifi:(phy)rate:0x11, mcs:0x1, pwr(bw20:20, bw40:19), txing:20
+W (1817) wifi:(phy)rate:0x12, mcs:0x2, pwr(bw20:20, bw40:19), txing:20
+W (1817) wifi:(phy)rate:0x13, mcs:0x3, pwr(bw20:20, bw40:19), txing:20
+W (1827) wifi:(phy)rate:0x14, mcs:0x4, pwr(bw20:19, bw40:18), txing:19
+W (1837) wifi:(phy)rate:0x15, mcs:0x5, pwr(bw20:19, bw40:18), txing:19
+W (1837) wifi:(phy)rate:0x16, mcs:0x6, pwr(bw20:18, bw40:17), txing:18
+W (1847) wifi:(phy)rate:0x17, mcs:0x7, pwr(bw20:18, bw40:17), txing:18
+W (1857) wifi:(phy)rate:0x18, mcs:0x8, pwr(bw20:16, bw40:16), txing:16
+W (1857) wifi:(phy)rate:0x19, mcs:0x9, pwr(bw20:15, bw40:15), txing:15
+I (1867) wifi:11ax coex: WDEVAX_PTI0(0x55777555), WDEVAX_PTI1(0x00003377).
+
+I (1877) wifi:mode : sta (1c:29:04:d1:99:28)
+I (1877) wifi:enable tsf
+I (1877) wifi:Set ps type: 0, coexist: 1
+
+I (1887) wifi:Coexist!!! Wi-Fi station would only keep waked when available
+
+I (2607) wifi:(he)max.RxAMPDULenExponentExtension:3, max.RxAMPDUpre-EOFpaddingBytes:8388607(0x7fffff)
+I (2607) wifi:(mac)omc_ul_mu_data_disable_rx:0
+I (2617) wifi:(phy)ppe_thresholds_present:1, nominal_packet_padding:0
+I (2617) wifi:(phy)dcm tx(constellation:0, nss:0), dcm rx(constellation:0, nss:0)
+I (2627) wifi:(phy)rx_mcs_map:0xfffa, tx_mcs_map:0xfffa, stbc_tx:0, bfmer(su:0, mu:0), ldpc:1, max_rate:172
+I (2637) wifi:(phy)nsts:2, ru_index_bitmap:0x7(242:1, 484:1, 996:1, 2*996:0)
+I (2647) wifi:(phy)threshold_bits:36, nsts_num:2, ru_num:3, he_cap->len:28, ppe_threshold_len:6(6,11,4)
+I (2657) wifi:(ppe)RU242, NSTS0, PPE16:0, PPE8:7, nominal_packet_padding:2
+I (2657) wifi:(opr)len:7, TWT Required:0, VHT Opr Info Present:0, 6GHz Opr Info Present:0, Co-Hosted BSS:0(max_indicator:0), Basic MCS and NSS:0xfffc
+I (2667) wifi:(opr)len:7, Default PE Duration:4, TXOP RTS Threshold:0(0 us), ER-SU-Disable:0
+I (2677) wifi:(opr)len:7, BSS Color:0, disabled:0, Partial BSS Color:0
+I (2687) wifi:new:<4,0>, old:<1,0>, ap:<255,255>, sta:<4,0>, prof:1, snd_ch_cfg:0x0
+I (2697) wifi:(connect)dot11_authmode:0x6, pairwise_cipher:0x3, group_cipher:0x3
+I (2697) wifi:state: init -> auth (0xb0)
+I (2957) wifi:state: auth -> assoc (0x0)
+I (2967) wifi:Association refused temporarily time 1464, comeback time 1564 (TUs)
+I (4567) wifi:state: assoc -> auth (0xb0)
+I (4787) wifi:state: auth -> assoc (0x0)
+I (4797) wifi:(assoc)RESP, Extended Capabilities length:8, operating_mode_notification:0
+I (4797) wifi:(assoc)RESP, Extended Capabilities, MBSSID:0, TWT Responder:0, OBSS Narrow Bandwidth RU In OFDMA Tolerance:0
+I (4807) wifi:Extended Capabilities length:8, operating_mode_notification:1
+I (4807) wifi:(he)max.RxAMPDULenExponentExtension:3, max.RxAMPDUpre-EOFpaddingBytes:8388607(0x7fffff)
+I (4817) wifi:(mac)omc_ul_mu_data_disable_rx:0
+I (4827) wifi:(phy)ppe_thresholds_present:1, nominal_packet_padding:0
+I (4827) wifi:(phy)dcm tx(constellation:0, nss:0), dcm rx(constellation:0, nss:0)
+I (4837) wifi:(phy)rx_mcs_map:0xfffa, tx_mcs_map:0xfffa, stbc_tx:0, bfmer(su:0, mu:0), ldpc:1, max_rate:172
+I (4847) wifi:(phy)nsts:2, ru_index_bitmap:0x7(242:1, 484:1, 996:1, 2*996:0)
+I (4857) wifi:(phy)threshold_bits:36, nsts_num:2, ru_num:3, he_cap->len:28, ppe_threshold_len:6(6,11,4)
+I (4867) wifi:(ppe)RU242, NSTS0, PPE16:0, PPE8:7, nominal_packet_padding:2
+I (4867) wifi:(opr)len:7, TWT Required:0, VHT Opr Info Present:0, 6GHz Opr Info Present:0, Co-Hosted BSS:0(max_indicator:0), Basic MCS and NSS:0xfffc
+I (4887) wifi:(opr)len:7, Default PE Duration:4, TXOP RTS Threshold:0(0 us), ER-SU-Disable:0
+I (4887) wifi:(opr)len:7, BSS Color:0, disabled:0, Partial BSS Color:0
+I (4897) wifi:state: assoc -> run (0x10)
+I (4897) wifi:(he)ppe_thresholds_present:1, nominal_packet_padding(rx:0, cfg:2)
+I (4907) wifi:(trc)phytype:CBW20-SGI, snr:79, maxRate:172, highestRateIdx:0
+W (4917) wifi:(trc)band:2G, phymode:3, highestRateIdx:0, lowestRateIdx:11, dataSchedTableSize:14
+I (4927) wifi:(trc)band:2G, rate(S-MCS7, rateIdx:0), ampdu(rate:S-MCS7, schedIdx(0, stop:8)), snr:79, ampduState:wait operational
+I (4937) wifi:ifidx:0, rssi:-16, nf:-95, phytype(0x3, CBW20-SGI), phymode(0x7, 11ax), max_rate:172, he:1, vht:0, ht:1
+I (4947) wifi:(ht)max.RxAMPDULenExponent:3(65535 bytes), MMSS:6(8 us)
+I (4977) wifi:(extcap)mbssid:0, enhanced_mbssid_advertise:0, complete_nontxbssid_profiles:0, twt_responder: 0
+I (4987) wifi:connected with test, aid = 1, channel 4, BW20, bssid = 1e:1a:a3:c9:51:71
+I (4987) wifi:security: WPA3-SAE HUNT_AND_PECK, phy: ax, rssi: -16, cipher(pairwise:0x3, group:0x3), pmf:1
+I (4997) wifi:pm start, type: 0, twt_start:0
+
+I (5007) wifi:pm start, type:0, aid:0x1, trans-BSSID:1e:1a:a3:c9:51:71, BSSID[5]:0x71, mbssid(max-indicator:0, index:0), he:1
+I (5017) wifi:set rx beacon pti, rx_bcn_pti: 10, bcn_timeout: 25000, mt_pti: 10, mt_time: 10000
+I (5017) wifi:[ADDBA]TX addba request, tid:0, dialogtoken:1, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x0)
+I (5037) wifi:[ADDBA]TX addba request, tid:7, dialogtoken:2, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x20)
+I (5047) wifi:[ADDBA]TX addba request, tid:5, dialogtoken:3, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x0)
+I (5057) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (5057) wifi:[ADDBA]RX addba response, status:0, tid:0/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+I (5067) wifi:[ADDBA]RX addba response, status:0, tid:7/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+I (5077) wifi:[ADDBA]RX addba response, status:0, tid:5/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+W (5137) wifi:<ba-add>idx:0, ifx:0, tid:0, TAHI:0x1007151, TALO:0xc9a31a1e, (ssn:2104, win:64, cur_ssn:2104), CONF:0xc0000001
+I (6217) esp_netif_handlers: sta ip: 10.64.93.219, mask: 255.255.255.0, gw: 10.64.93.4
+I (6887) s31_br: Wi-Fi STA up: SSID=test ip=10.64.93.219
+I (6887) s31_br: Discovery responder listening on UDP 49199
+I (6887) OPENTHREAD: Host connection mode none
+I (6887) phy: libbtbb version: d5590f7, Jul 14 2026, 10:33:07
+I(6897) OPENTHREAD:[I] CslTxScheduler: Set frame request ahead: 20000 usec
+I(6897) OPENTHREAD:[I] ChildSupervsn-: Timeout: 0 -> 190
+I(6927) OPENTHREAD:[I] Settings------: Read NetworkInfo {rloc:0x4c00, extaddr:a691b287a99ebf8a, role:leader, mode:0x0f, version:5, keyseq:0x0, ...
+I(6937) OPENTHREAD:[I] Settings------: ... pid:0x78829bc3, mlecntr:0x5248, maccntr:0x5220, mliid:3106271233032115}
+I (6947) OPENTHREAD: OpenThread attached to netif
+> I (6947) OPENTHREAD: OpenThread enter mainloop
+I (6967) OPENTHREAD: Platform UDP bound to port 53
+I (6967) OPENTHREAD: Platform UDP bound to port 49153
+I(6977) OPENTHREAD:[N] Mle-----------: Role disabled -> detached
+I (6977) s31_br: Thread auto start applied (fixed dataset, 106 TLV bytes)
+W (6977) OPENTHREAD: process_thread_receive failed: ESP_FAIL
+I (6987) s31_br: HTTP server started on port 80: GET /status GET /devices
+I (6997) s31_br: S31 Thread Border Router started (fw 0.1.0)
+I (6997) main_task: Returned from app_main()
+I (7017) OT_STATE: netif up
+I(7027) OPENTHREAD:[N] BorderRouting-: BR ULA prefix: fde1:d6f7:c2e3::/48 (loaded)
+I(7037) OPENTHREAD:[N] BorderRouting-: Local on-link prefix: fdfe:7bb7:1f5:125d::/64
+I (7037) s31_br: Border router initialized (backbone = Wi-Fi STA)
+I (7047) s31_br: Thread state: role=detached network=OpenThread-5832 panid=0x5832 channel=24 neighbors=0
+I(7847) OPENTHREAD:[N] Mle-----------: Role detached -> leader
+I(7857) OPENTHREAD:[N] Mle-----------: Partition ID 0x78829bc3
+I (7877) OPENTHREAD: Platform UDP bound to port 49154
+I (7887) OPENTHREAD: NAT64 ready
+W (8037) OPENTHREAD: Failed to send ND6 message
+E(8037) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+I (8687) s31_br: Discovery probe from 10.64.93.4:44424
+W (8697) wifi:<ba-add>idx:1, ifx:0, tid:7, TAHI:0x1007151, TALO:0xc9a31a1e, (ssn:9, win:64, cur_ssn:9), CONF:0xc0007001
+I (12047) s31_br: Thread state: role=leader network=OpenThread-5832 panid=0x5832 channel=24 neighbors=1
+W (12057) OPENTHREAD: Failed to send ND6 message
+E(12057) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (16077) OPENTHREAD: Failed to send ND6 message
+E(16077) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed

@@ -1,0 +1,25 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import java.net.Inet4Address</span></span>
+<span class="line"><span>import java.net.InetAddress</span></span>
+<span class="line"><span>import java.nio.ByteBuffer</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>/** IPv4 subnet arithmetic for the border router discovery broadcast. */</span></span>
+<span class="line"><span>object Subnet {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private const val PREFIX_MAX = 32</span></span>
+<span class="line"><span>    private const val MASK_ALL = 0xffffffffL</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /**</span></span>
+<span class="line"><span>     * Subnet-directed broadcast address of the network holding [address]/[prefix]</span></span>
+<span class="line"><span>     * (10.64.93.255 for 10.64.93.4/24). Null for non-IPv4 input or a bad prefix length.</span></span>
+<span class="line"><span>     */</span></span>
+<span class="line"><span>    fun broadcast(address: InetAddress, prefix: Int): InetAddress? {</span></span>
+<span class="line"><span>        if (address !is Inet4Address || prefix !in 0..PREFIX_MAX) return null</span></span>
+<span class="line"><span>        val host = ByteBuffer.wrap(address.address).int.toLong() and MASK_ALL</span></span>
+<span class="line"><span>        val mask = if (prefix == 0) 0L else (MASK_ALL shl (PREFIX_MAX - prefix)) and MASK_ALL</span></span>
+<span class="line"><span>        val broadcast = host or (mask xor MASK_ALL)</span></span>
+<span class="line"><span>        return InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(broadcast.toInt()).array())</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

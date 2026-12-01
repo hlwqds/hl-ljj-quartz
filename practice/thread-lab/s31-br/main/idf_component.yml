@@ -1,0 +1,7 @@
+## IDF Component Manager Manifest File
+dependencies:
+  ## mdns is required by the prebuilt border router library (border agent DNS-SD)
+  espressif/mdns: "^1.0.3"
+  ## Required IDF version
+  idf:
+    version: ">=5.0"

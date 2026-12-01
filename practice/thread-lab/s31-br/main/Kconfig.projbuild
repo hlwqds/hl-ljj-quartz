@@ -1,0 +1,15 @@
+menu "Thread lab: S31 border router"
+
+    config LAB_WIFI_SSID
+        string "Backbone Wi-Fi SSID (lab hotspot)"
+        default ""
+        help
+            The border router joins this network as a station. Wi-Fi and Thread share
+            one radio, so a SoftAP next to Thread is not usable on this board. The value
+            lives in the gitignored sdkconfig, never in the committed sources.
+
+    config LAB_WIFI_PASSWORD
+        string "Backbone Wi-Fi password"
+        default ""
+
+endmenu

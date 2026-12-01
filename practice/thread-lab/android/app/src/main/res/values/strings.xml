@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">S31 Thread</string>
+    <string name="refresh">Refresh</string>
+    <string name="url_hint">S31 URL (empty = auto)</string>
+    <string name="header_disconnected">Not connected — no Thread network data</string>
+    <string name="header_format">%1$s · PAN %2$s · CH %3$s · role: %4$s</string>
+    <string name="waiting_status">Turn on the phone hotspot; the S31 border router joins it and is found automatically</string>
+    <string name="node_rloc_format" translatable="false">RLOC16: %1$s</string>
+    <string name="node_extaddr_format" translatable="false">EUI-64: %1$s</string>
+</resources>

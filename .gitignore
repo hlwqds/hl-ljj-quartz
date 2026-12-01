@@ -98,6 +98,13 @@ practice/zig-esp32-s31/**/build*/
 practice/zig-esp32-s31/**/managed_components/
 practice/zig-esp32-s31/**/sdkconfig
 practice/zig-esp32-s31/**/sdkconfig.old
+# Thread 双节点实验室（practice/thread-lab/<工程>，一层深）
+practice/thread-lab/*/build*/
+practice/thread-lab/*/managed_components/
+practice/thread-lab/*/sdkconfig
+practice/thread-lab/*/sdkconfig.old
+practice/thread-lab/*/.gradle/
+practice/thread-lab/*/.kotlin/
 .mimosa/
 qemu.pid
 

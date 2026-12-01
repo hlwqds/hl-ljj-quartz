@@ -1,0 +1,95 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import org.json.JSONArray</span></span>
+<span class="line"><span>import org.json.JSONException</span></span>
+<span class="line"><span>import org.json.JSONObject</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>data class ThreadNode(</span></span>
+<span class="line"><span>    val name: String,</span></span>
+<span class="line"><span>    val role: String,</span></span>
+<span class="line"><span>    val rloc16: String,</span></span>
+<span class="line"><span>    val extaddr: String,</span></span>
+<span class="line"><span>)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>data class DevicesInfo(</span></span>
+<span class="line"><span>    val network: String,</span></span>
+<span class="line"><span>    val panid: Int,</span></span>
+<span class="line"><span>    val channel: Int,</span></span>
+<span class="line"><span>    val role: String,</span></span>
+<span class="line"><span>    val nodes: List&#x3C;ThreadNode>,</span></span>
+<span class="line"><span>)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>/**</span></span>
+<span class="line"><span> * Parses the `GET /devices` payload described in practice/thread-lab/PROTOCOL.md.</span></span>
+<span class="line"><span> * Missing fields degrade to defaults instead of throwing; null-typed values arrive</span></span>
+<span class="line"><span> * as the string "null" from org.json and are normalized away.</span></span>
+<span class="line"><span> */</span></span>
+<span class="line"><span>object DevicesParser {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    const val UNAVAILABLE = -1</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** `device` id of the S31 border router (PROTOCOL.md `GET /status` and discovery). */</span></span>
+<span class="line"><span>    const val BORDER_ROUTER_DEVICE = "s31-thread-br"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    fun parse(raw: String): DevicesInfo? {</span></span>
+<span class="line"><span>        val root = try {</span></span>
+<span class="line"><span>            JSONObject(raw)</span></span>
+<span class="line"><span>        } catch (e: JSONException) {</span></span>
+<span class="line"><span>            return null</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val nodes = mutableListOf&#x3C;ThreadNode>()</span></span>
+<span class="line"><span>        val array = root.optJSONArray("nodes")</span></span>
+<span class="line"><span>        if (array != null) {</span></span>
+<span class="line"><span>            for (i in 0 until array.length()) {</span></span>
+<span class="line"><span>                parseNode(array.optJSONObject(i))?.let { nodes.add(it) }</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        return DevicesInfo(</span></span>
+<span class="line"><span>            network = optString(root, "network"),</span></span>
+<span class="line"><span>            panid = root.optInt("panid", UNAVAILABLE),</span></span>
+<span class="line"><span>            channel = root.optInt("channel", UNAVAILABLE),</span></span>
+<span class="line"><span>            role = optString(root, "role"),</span></span>
+<span class="line"><span>            nodes = nodes,</span></span>
+<span class="line"><span>        )</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /**</span></span>
+<span class="line"><span>     * Parses the UDP discovery reply (PROTOCOL.md): the HTTP port announced by a border</span></span>
+<span class="line"><span>     * router, or null when the datagram did not come from one (other device id, bad JSON,</span></span>
+<span class="line"><span>     * unusable port).</span></span>
+<span class="line"><span>     */</span></span>
+<span class="line"><span>    fun parseDiscovery(raw: String): Int? {</span></span>
+<span class="line"><span>        val root = try {</span></span>
+<span class="line"><span>            JSONObject(raw)</span></span>
+<span class="line"><span>        } catch (e: JSONException) {</span></span>
+<span class="line"><span>            return null</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        if (optString(root, "device") != BORDER_ROUTER_DEVICE) return null</span></span>
+<span class="line"><span>        val port = root.optInt("port", -1)</span></span>
+<span class="line"><span>        return if (port in 1..65535) port else null</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun parseNode(obj: JSONObject?): ThreadNode? {</span></span>
+<span class="line"><span>        if (obj == null) return null</span></span>
+<span class="line"><span>        val extaddr = optString(obj, "extaddr")</span></span>
+<span class="line"><span>        val name = optString(obj, "name").ifEmpty { fallbackName(extaddr) }</span></span>
+<span class="line"><span>        return ThreadNode(</span></span>
+<span class="line"><span>            name = name,</span></span>
+<span class="line"><span>            role = optString(obj, "role"),</span></span>
+<span class="line"><span>            rloc16 = optString(obj, "rloc16"),</span></span>
+<span class="line"><span>            extaddr = extaddr,</span></span>
+<span class="line"><span>        )</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** PROTOCOL.md: devices without a reported name use `node-&#x3C;last 4 of extaddr>`. */</span></span>
+<span class="line"><span>    fun fallbackName(extaddr: String): String =</span></span>
+<span class="line"><span>        if (extaddr.length >= 4) "node-" + extaddr.takeLast(4) else "node-????"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun optString(obj: JSONObject, key: String): String {</span></span>
+<span class="line"><span>        val value = obj.optString(key, "")</span></span>
+<span class="line"><span>        return if (value == "null" || value == JSONObject.NULL.toString()) "" else value</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

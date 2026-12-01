@@ -1,0 +1,37 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import java.net.InetAddress</span></span>
+<span class="line"><span>import org.junit.Assert.assertEquals</span></span>
+<span class="line"><span>import org.junit.Assert.assertNull</span></span>
+<span class="line"><span>import org.junit.Test</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>class SubnetTest {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun hostBitsAreSetForCommonPrefixLengths() {</span></span>
+<span class="line"><span>        // Android hotspot defaults: randomized /24 today, 192.168.43.x class-C historically.</span></span>
+<span class="line"><span>        assertEquals("10.64.93.255", broadcast("10.64.93.4", 24))</span></span>
+<span class="line"><span>        assertEquals("192.168.43.255", broadcast("192.168.43.1", 24))</span></span>
+<span class="line"><span>        assertEquals("192.168.255.255", broadcast("192.168.1.20", 16))</span></span>
+<span class="line"><span>        assertEquals("10.0.0.7", broadcast("10.0.0.5", 30))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun extremePrefixLengthsAndNonZeroLastOctet() {</span></span>
+<span class="line"><span>        assertEquals("10.64.93.219", broadcast("10.64.93.219", 32))</span></span>
+<span class="line"><span>        assertEquals("255.255.255.255", broadcast("10.64.93.219", 0))</span></span>
+<span class="line"><span>        assertEquals("10.64.93.127", broadcast("10.64.93.100", 25))</span></span>
+<span class="line"><span>        assertEquals("10.64.93.255", broadcast("10.64.93.200", 25))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Test</span></span>
+<span class="line"><span>    fun rejectsNonIpv4AndBadPrefix() {</span></span>
+<span class="line"><span>        assertNull(Subnet.broadcast(InetAddress.getByName("fe80::1"), 64))</span></span>
+<span class="line"><span>        assertNull(Subnet.broadcast(InetAddress.getByName("10.64.93.4"), 33))</span></span>
+<span class="line"><span>        assertNull(Subnet.broadcast(InetAddress.getByName("10.64.93.4"), -1))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun broadcast(address: String, prefix: Int): String? =</span></span>
+<span class="line"><span>        Subnet.broadcast(InetAddress.getByName(address), prefix)?.hostAddress</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

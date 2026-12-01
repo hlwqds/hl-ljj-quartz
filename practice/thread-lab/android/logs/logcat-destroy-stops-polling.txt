@@ -1,0 +1,2 @@
+12-01 21:33:34.020 24477 24477 I S31Thread: MainActivity created, polling every 2000ms
+12-01 21:33:52.559 24477 24477 I S31Thread: MainActivity destroyed, polling stopped

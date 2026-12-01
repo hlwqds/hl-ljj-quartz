@@ -1,0 +1,49 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>plugins {</span></span>
+<span class="line"><span>    id("com.android.application")</span></span>
+<span class="line"><span>    id("org.jetbrains.kotlin.android")</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>android {</span></span>
+<span class="line"><span>    namespace = "com.s31.thread"</span></span>
+<span class="line"><span>    compileSdk = 37</span></span>
+<span class="line"><span>    compileSdkMinor = 0</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    defaultConfig {</span></span>
+<span class="line"><span>        applicationId = "com.s31.thread"</span></span>
+<span class="line"><span>        minSdk = 26</span></span>
+<span class="line"><span>        targetSdk = 37</span></span>
+<span class="line"><span>        versionCode = 1</span></span>
+<span class="line"><span>        versionName = "0.1.0"</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    buildTypes {</span></span>
+<span class="line"><span>        release {</span></span>
+<span class="line"><span>            isMinifyEnabled = false</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    compileOptions {</span></span>
+<span class="line"><span>        sourceCompatibility = JavaVersion.VERSION_17</span></span>
+<span class="line"><span>        targetCompatibility = JavaVersion.VERSION_17</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    kotlinOptions {</span></span>
+<span class="line"><span>        jvmTarget = "17"</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    buildFeatures {</span></span>
+<span class="line"><span>        viewBinding = true</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>dependencies {</span></span>
+<span class="line"><span>    implementation("androidx.core:core-ktx:1.15.0")</span></span>
+<span class="line"><span>    implementation("androidx.appcompat:appcompat:1.7.0")</span></span>
+<span class="line"><span>    implementation("androidx.recyclerview:recyclerview:1.3.2")</span></span>
+<span class="line"><span>    implementation("com.squareup.okhttp3:okhttp:4.12.0")</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    testImplementation("junit:junit:4.13.2")</span></span>
+<span class="line"><span>    // Real org.json implementation for JVM unit tests (android.jar only ships stubs).</span></span>
+<span class="line"><span>    testImplementation("org.json:json:20240303")</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

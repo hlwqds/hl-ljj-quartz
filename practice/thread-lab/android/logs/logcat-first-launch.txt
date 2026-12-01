@@ -1,0 +1,4 @@
+--------- beginning of main
+12-01 23:51:15.170 31601 31601 W S31Thread: Turn on the phone hotspot; the S31 border router joins it and is found automatically
+12-01 23:51:15.170 31601 31601 I S31Thread: MainActivity created, polling every 2000ms
+12-01 23:51:15.307 31601 31629 I S31Thread: Border router discovered at http://10.64.93.219:80

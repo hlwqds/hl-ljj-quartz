@@ -42,6 +42,7 @@ const PROJECT_GLOBS = [
   "practice/onvif-labs", // ONVIF 设备端实验室（单项目多子目录：SPEC + lab01–lab06）
   "practice/lwip-labs", // 公约与调研
   "practice/zig-esp32-s31/*", // Zig × ESP32-S31 章节工程（形态 A/B）
+  "practice/thread-lab", // Thread 双节点实验室（S31 Border Router + C6 节点 + Android App）
 ]
 
 /** 项目级排除：整目录不进浏览页（相对仓库根，posix 分隔）。
@@ -66,6 +67,8 @@ const SKIP_DIRS = [
   ".mimosa",
   ".zig-cache",
   "zig-out",
+  ".gradle",
+  ".kotlin",
   "logs", // 串口原始日志（bring-up 证据），不进浏览页
 ]
 
@@ -74,10 +77,11 @@ const PD_OVERRIDE = {
   hwbasics: "嵌入式硬件基础实验",
   "lwip-labs": "lwIP 公约与调研",
   "onvif-labs": "ONVIF 设备端实验室",
+  "thread-lab": "Thread 双节点实验室",
 }
 
 /** 生成物文件名跳过（源文件 sdkconfig.defaults 及 .ci/.debug 变体保留） */
-const SKIP_FILES = new Set(["sdkconfig"])
+const SKIP_FILES = new Set(["sdkconfig", "sdkconfig.old"])
 /** 凭据文件跳过（wifi_secrets.h / onvif_secrets.h 等，gitignore 掉的真值；
  * *.example 模板不匹配此模式，照常发布） */
 const SKIP_FILE_RE = /secrets\.h$/
@@ -114,6 +118,8 @@ function langOf(rel) {
       ".cjs": "javascript",
       ".ts": "typescript",
       ".tsx": "tsx",
+      ".kt": "kotlin",
+      ".kts": "kotlin",
       ".html": "html",
       ".css": "css",
       ".sv": "systemverilog",

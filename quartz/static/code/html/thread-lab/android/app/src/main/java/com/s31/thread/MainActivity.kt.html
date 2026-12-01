@@ -1,0 +1,312 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import android.Manifest</span></span>
+<span class="line"><span>import android.content.pm.PackageManager</span></span>
+<span class="line"><span>import android.net.ConnectivityManager</span></span>
+<span class="line"><span>import android.net.Network</span></span>
+<span class="line"><span>import android.net.NetworkCapabilities</span></span>
+<span class="line"><span>import android.os.Bundle</span></span>
+<span class="line"><span>import android.os.Handler</span></span>
+<span class="line"><span>import android.os.Looper</span></span>
+<span class="line"><span>import android.util.Log</span></span>
+<span class="line"><span>import android.widget.Button</span></span>
+<span class="line"><span>import android.widget.EditText</span></span>
+<span class="line"><span>import android.widget.TextView</span></span>
+<span class="line"><span>import androidx.appcompat.app.AppCompatActivity</span></span>
+<span class="line"><span>import androidx.core.app.ActivityCompat</span></span>
+<span class="line"><span>import androidx.core.content.ContextCompat</span></span>
+<span class="line"><span>import androidx.recyclerview.widget.LinearLayoutManager</span></span>
+<span class="line"><span>import androidx.recyclerview.widget.RecyclerView</span></span>
+<span class="line"><span>import okhttp3.Call</span></span>
+<span class="line"><span>import okhttp3.Callback</span></span>
+<span class="line"><span>import okhttp3.HttpUrl.Companion.toHttpUrlOrNull</span></span>
+<span class="line"><span>import okhttp3.OkHttpClient</span></span>
+<span class="line"><span>import okhttp3.Request</span></span>
+<span class="line"><span>import okhttp3.Response</span></span>
+<span class="line"><span>import java.io.IOException</span></span>
+<span class="line"><span>import java.net.DatagramPacket</span></span>
+<span class="line"><span>import java.net.DatagramSocket</span></span>
+<span class="line"><span>import java.net.Inet4Address</span></span>
+<span class="line"><span>import java.net.InetAddress</span></span>
+<span class="line"><span>import java.net.InetSocketAddress</span></span>
+<span class="line"><span>import java.net.SocketTimeoutException</span></span>
+<span class="line"><span>import java.text.SimpleDateFormat</span></span>
+<span class="line"><span>import java.util.Date</span></span>
+<span class="line"><span>import java.util.Locale</span></span>
+<span class="line"><span>import java.util.concurrent.ExecutorService</span></span>
+<span class="line"><span>import java.util.concurrent.Executors</span></span>
+<span class="line"><span>import java.util.concurrent.TimeUnit</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>class MainActivity : AppCompatActivity() {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    companion object {</span></span>
+<span class="line"><span>        private const val TAG = "S31Thread"</span></span>
+<span class="line"><span>        private const val POLL_INTERVAL_MS = 2000L</span></span>
+<span class="line"><span>        private const val PERMISSION_REQUEST_CODE = 1</span></span>
+<span class="line"><span>        private const val DISCOVERY_PORT = 49199</span></span>
+<span class="line"><span>        private const val DISCOVERY_TIMEOUT_MS = 1000</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private lateinit var urlField: EditText</span></span>
+<span class="line"><span>    private lateinit var statusView: TextView</span></span>
+<span class="line"><span>    private lateinit var headerView: TextView</span></span>
+<span class="line"><span>    private lateinit var nodeAdapter: NodeAdapter</span></span>
+<span class="line"><span>    private lateinit var connectivity: ConnectivityManager</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private val mainHandler = Handler(Looper.getMainLooper())</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** UDP discovery only; OkHttp runs its own dispatcher. */</span></span>
+<span class="line"><span>    private val discoveryExecutor: ExecutorService = Executors.newSingleThreadExecutor()</span></span>
+<span class="line"><span>    private val httpClient = OkHttpClient.Builder()</span></span>
+<span class="line"><span>        .connectTimeout(3, TimeUnit.SECONDS)</span></span>
+<span class="line"><span>        .readTimeout(3, TimeUnit.SECONDS)</span></span>
+<span class="line"><span>        .callTimeout(5, TimeUnit.SECONDS)</span></span>
+<span class="line"><span>        .build()</span></span>
+<span class="line"><span>    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Volatile</span></span>
+<span class="line"><span>    private var pendingCall: Call? = null</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** True while a /devices request is awaiting its response (bounded by callTimeout).</span></span>
+<span class="line"><span>     * Written from OkHttp dispatcher threads and read on main — must be volatile. */</span></span>
+<span class="line"><span>    @Volatile</span></span>
+<span class="line"><span>    private var requestInFlight = false</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** True while a discovery probe is waiting for an answer; written on discoveryExecutor. */</span></span>
+<span class="line"><span>    @Volatile</span></span>
+<span class="line"><span>    private var discoveryInFlight = false</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** `http://&#x3C;ip>[:port]` announced by the border router's UDP discovery (PROTOCOL.md).</span></span>
+<span class="line"><span>     * The hotspot DHCP address changes between hotspot sessions, so it is never stored:</span></span>
+<span class="line"><span>     * any failed poll clears it and the next tick discovers again. */</span></span>
+<span class="line"><span>    @Volatile</span></span>
+<span class="line"><span>    private var discoveredBase: String? = null</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    @Volatile</span></span>
+<span class="line"><span>    private var destroyed = false</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private val pollRunnable = Runnable { pollDevices() }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    override fun onCreate(savedInstanceState: Bundle?) {</span></span>
+<span class="line"><span>        super.onCreate(savedInstanceState)</span></span>
+<span class="line"><span>        setContentView(R.layout.activity_main)</span></span>
+<span class="line"><span>        connectivity = getSystemService(ConnectivityManager::class.java)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        urlField = findViewById(R.id.urlField)</span></span>
+<span class="line"><span>        statusView = findViewById(R.id.statusView)</span></span>
+<span class="line"><span>        headerView = findViewById(R.id.headerView)</span></span>
+<span class="line"><span>        nodeAdapter = NodeAdapter()</span></span>
+<span class="line"><span>        findViewById&#x3C;RecyclerView>(R.id.nodeList).apply {</span></span>
+<span class="line"><span>            layoutManager = LinearLayoutManager(this@MainActivity)</span></span>
+<span class="line"><span>            adapter = nodeAdapter</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        findViewById&#x3C;Button>(R.id.refreshButton).setOnClickListener {</span></span>
+<span class="line"><span>            mainHandler.removeCallbacks(pollRunnable)</span></span>
+<span class="line"><span>            pendingCall?.cancel()</span></span>
+<span class="line"><span>            // A cancelled request never reports back, so clear its in-flight mark here.</span></span>
+<span class="line"><span>            requestInFlight = false</span></span>
+<span class="line"><span>            pollDevices()</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        showNotConnected(getString(R.string.waiting_status))</span></span>
+<span class="line"><span>        requestLocalNetworkPermissions()</span></span>
+<span class="line"><span>        mainHandler.post(pollRunnable)</span></span>
+<span class="line"><span>        Log.i(TAG, "MainActivity created, polling every ${POLL_INTERVAL_MS}ms")</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** Manual base URL; empty means "discover the border router on the phone hotspot". */</span></span>
+<span class="line"><span>    private fun manualBaseUrl(): String =</span></span>
+<span class="line"><span>        urlField.text.toString().trim().removeSuffix("/")</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun requestLocalNetworkPermissions() {</span></span>
+<span class="line"><span>        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK)</span></span>
+<span class="line"><span>            != PackageManager.PERMISSION_GRANTED</span></span>
+<span class="line"><span>        ) {</span></span>
+<span class="line"><span>            ActivityCompat.requestPermissions(</span></span>
+<span class="line"><span>                this,</span></span>
+<span class="line"><span>                arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK),</span></span>
+<span class="line"><span>                PERMISSION_REQUEST_CODE,</span></span>
+<span class="line"><span>            )</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun pollDevices() {</span></span>
+<span class="line"><span>        if (destroyed) return</span></span>
+<span class="line"><span>        // Fixed-rate cadence: the next tick is scheduled at issue time. A request still</span></span>
+<span class="line"><span>        // in flight (callTimeout bounds it) makes this tick a no-op instead of cancelling</span></span>
+<span class="line"><span>        // a slow but live exchange with the border router.</span></span>
+<span class="line"><span>        scheduleNext()</span></span>
+<span class="line"><span>        if (requestInFlight || discoveryInFlight) return</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        val base = manualBaseUrl().ifEmpty { discoveredBase }</span></span>
+<span class="line"><span>        if (base == null) {</span></span>
+<span class="line"><span>            discoverBorderRouter()</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        val url = "$base/devices".toHttpUrlOrNull()</span></span>
+<span class="line"><span>        if (url == null) {</span></span>
+<span class="line"><span>            showNotConnected("Invalid base URL \"$base\" — expected http://&#x3C;ip>[:port]")</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        statusView.text = "Requesting $base/devices …"</span></span>
+<span class="line"><span>        val call = httpClient.newCall(Request.Builder().url(url).get().build())</span></span>
+<span class="line"><span>        pendingCall = call</span></span>
+<span class="line"><span>        requestInFlight = true</span></span>
+<span class="line"><span>        call.enqueue(object : Callback {</span></span>
+<span class="line"><span>            override fun onFailure(call: Call, e: IOException) {</span></span>
+<span class="line"><span>                if (destroyed || call.isCanceled()) return</span></span>
+<span class="line"><span>                requestInFlight = false</span></span>
+<span class="line"><span>                val reason = e.message ?: e.javaClass.simpleName</span></span>
+<span class="line"><span>                mainHandler.post {</span></span>
+<span class="line"><span>                    if (destroyed) return@post</span></span>
+<span class="line"><span>                    showUnreachable("Not connected: cannot reach $base ($reason)")</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>            override fun onResponse(call: Call, response: Response) {</span></span>
+<span class="line"><span>                if (destroyed || call.isCanceled()) return</span></span>
+<span class="line"><span>                response.use { resp -></span></span>
+<span class="line"><span>                    val body = runCatching { resp.body?.string() }.getOrNull()</span></span>
+<span class="line"><span>                    requestInFlight = false</span></span>
+<span class="line"><span>                    val info = body?.let { DevicesParser.parse(it) }</span></span>
+<span class="line"><span>                    mainHandler.post {</span></span>
+<span class="line"><span>                        if (destroyed) return@post</span></span>
+<span class="line"><span>                        when {</span></span>
+<span class="line"><span>                            !resp.isSuccessful -></span></span>
+<span class="line"><span>                                showUnreachable("HTTP ${resp.code} from $base/devices")</span></span>
+<span class="line"><span>                            body == null -></span></span>
+<span class="line"><span>                                showUnreachable("Empty response body from $base/devices")</span></span>
+<span class="line"><span>                            info == null -></span></span>
+<span class="line"><span>                                showUnreachable("Invalid JSON from $base/devices")</span></span>
+<span class="line"><span>                            else -> renderDevices(info, base)</span></span>
+<span class="line"><span>                        }</span></span>
+<span class="line"><span>                    }</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        })</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun renderDevices(info: DevicesInfo, base: String) {</span></span>
+<span class="line"><span>        val pan = if (info.panid == DevicesParser.UNAVAILABLE) "----"</span></span>
+<span class="line"><span>        else String.format(Locale.US, "0x%04X", info.panid)</span></span>
+<span class="line"><span>        val channel = if (info.channel == DevicesParser.UNAVAILABLE) "--" else info.channel.toString()</span></span>
+<span class="line"><span>        headerView.text = getString(R.string.header_format, info.network, pan, channel, info.role)</span></span>
+<span class="line"><span>        nodeAdapter.submit(info.nodes)</span></span>
+<span class="line"><span>        statusView.text = "Updated ${timeFormat.format(Date())} · ${info.nodes.size} node(s) · $base/devices OK"</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun showNotConnected(message: String) {</span></span>
+<span class="line"><span>        headerView.text = getString(R.string.header_disconnected)</span></span>
+<span class="line"><span>        nodeAdapter.submit(emptyList())</span></span>
+<span class="line"><span>        statusView.text = message</span></span>
+<span class="line"><span>        Log.w(TAG, message)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** A discovered address is only trusted while it keeps answering. */</span></span>
+<span class="line"><span>    private fun showUnreachable(message: String) {</span></span>
+<span class="line"><span>        discoveredBase = null</span></span>
+<span class="line"><span>        showNotConnected(message)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** Broadcasts one discovery probe on the hotspot; on success polls immediately. */</span></span>
+<span class="line"><span>    private fun discoverBorderRouter() {</span></span>
+<span class="line"><span>        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK)</span></span>
+<span class="line"><span>            != PackageManager.PERMISSION_GRANTED</span></span>
+<span class="line"><span>        ) {</span></span>
+<span class="line"><span>            showNotConnected("Searching: waiting for the local network permission " +</span></span>
+<span class="line"><span>                "(needed to reach the hotspot).")</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        val network = hotspotNetwork()</span></span>
+<span class="line"><span>        if (network == null) {</span></span>
+<span class="line"><span>            showNotConnected("Searching: no phone hotspot network found. Turn the hotspot on " +</span></span>
+<span class="line"><span>                "(the S31 must have joined it), or type the S31 address above.")</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        discoveryInFlight = true</span></span>
+<span class="line"><span>        statusView.text = "Searching for the border router on the hotspot…"</span></span>
+<span class="line"><span>        discoveryExecutor.execute {</span></span>
+<span class="line"><span>            val found = try {</span></span>
+<span class="line"><span>                probeBorderRouter(network)</span></span>
+<span class="line"><span>            } catch (e: SocketTimeoutException) {</span></span>
+<span class="line"><span>                null // nobody answered within DISCOVERY_TIMEOUT_MS: normal while the S31 is off</span></span>
+<span class="line"><span>            } catch (e: Exception) {</span></span>
+<span class="line"><span>                Log.w(TAG, "discovery probe failed", e)</span></span>
+<span class="line"><span>                null</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>            discoveredBase = found</span></span>
+<span class="line"><span>            discoveryInFlight = false</span></span>
+<span class="line"><span>            if (found != null) {</span></span>
+<span class="line"><span>                Log.i(TAG, "Border router discovered at $found")</span></span>
+<span class="line"><span>                mainHandler.post { if (!destroyed) pollDevices() }</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /**</span></span>
+<span class="line"><span>     * One subnet-directed broadcast on [network]; returns the announced `http://&#x3C;ip>[:port]`.</span></span>
+<span class="line"><span>     * Throws SocketTimeoutException when no border router answers. The socket is bound to</span></span>
+<span class="line"><span>     * the hotspot Network and addressed to that subnet's broadcast address: with the same</span></span>
+<span class="line"><span>     * socket, a limited broadcast (255.255.255.255) was never received by the border router.</span></span>
+<span class="line"><span>     */</span></span>
+<span class="line"><span>    private fun probeBorderRouter(network: Network): String {</span></span>
+<span class="line"><span>        val broadcast = hotspotBroadcast(network)</span></span>
+<span class="line"><span>        DatagramSocket(null).use { socket -></span></span>
+<span class="line"><span>            socket.broadcast = true</span></span>
+<span class="line"><span>            socket.soTimeout = DISCOVERY_TIMEOUT_MS</span></span>
+<span class="line"><span>            socket.bind(InetSocketAddress(0))</span></span>
+<span class="line"><span>            network.bindSocket(socket)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>            socket.send(DatagramPacket(byteArrayOf(0x3f), 1, broadcast, DISCOVERY_PORT))</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>            val buf = ByteArray(256)</span></span>
+<span class="line"><span>            while (true) {</span></span>
+<span class="line"><span>                val reply = DatagramPacket(buf, buf.size)</span></span>
+<span class="line"><span>                socket.receive(reply)</span></span>
+<span class="line"><span>                val port = DevicesParser.parseDiscovery(String(buf, reply.offset, reply.length))</span></span>
+<span class="line"><span>                if (port != null) {</span></span>
+<span class="line"><span>                    return "http://${reply.address.hostAddress}:$port"</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** The phone's own hotspot as seen by ConnectivityService: Wi-Fi, local-only. */</span></span>
+<span class="line"><span>    @Suppress("DEPRECATION") // allNetworks is polled only while the border router is unknown</span></span>
+<span class="line"><span>    private fun hotspotNetwork(): Network? =</span></span>
+<span class="line"><span>        connectivity.allNetworks.firstOrNull { network -></span></span>
+<span class="line"><span>            connectivity.getNetworkCapabilities(network)?.let {</span></span>
+<span class="line"><span>                it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &#x26;&#x26;</span></span>
+<span class="line"><span>                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK)</span></span>
+<span class="line"><span>            } == true</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    /** Subnet-directed broadcast of the hotspot's first IPv4 address (10.64.93.255 for 10.64.93.4/24). */</span></span>
+<span class="line"><span>    private fun hotspotBroadcast(network: Network): InetAddress {</span></span>
+<span class="line"><span>        val linkAddress = connectivity.getLinkProperties(network)</span></span>
+<span class="line"><span>            ?.linkAddresses?.firstOrNull { it.address is Inet4Address }</span></span>
+<span class="line"><span>            ?: throw IOException("hotspot network has no IPv4 address")</span></span>
+<span class="line"><span>        return Subnet.broadcast(linkAddress.address, linkAddress.prefixLength)</span></span>
+<span class="line"><span>            ?: throw IOException(</span></span>
+<span class="line"><span>                "bad hotspot prefix ${linkAddress.address}/${linkAddress.prefixLength}")</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private fun scheduleNext() {</span></span>
+<span class="line"><span>        if (destroyed) return</span></span>
+<span class="line"><span>        mainHandler.removeCallbacks(pollRunnable)</span></span>
+<span class="line"><span>        mainHandler.postDelayed(pollRunnable, POLL_INTERVAL_MS)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    override fun onDestroy() {</span></span>
+<span class="line"><span>        destroyed = true</span></span>
+<span class="line"><span>        mainHandler.removeCallbacksAndMessages(null)</span></span>
+<span class="line"><span>        pendingCall?.cancel()</span></span>
+<span class="line"><span>        httpClient.dispatcher.cancelAll()</span></span>
+<span class="line"><span>        httpClient.connectionPool.evictAll()</span></span>
+<span class="line"><span>        discoveryExecutor.shutdownNow()</span></span>
+<span class="line"><span>        Log.i(TAG, "MainActivity destroyed, polling stopped")</span></span>
+<span class="line"><span>        super.onDestroy()</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

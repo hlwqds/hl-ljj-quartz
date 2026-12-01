@@ -1,0 +1,45 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>package com.s31.thread</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import android.view.LayoutInflater</span></span>
+<span class="line"><span>import android.view.ViewGroup</span></span>
+<span class="line"><span>import android.widget.TextView</span></span>
+<span class="line"><span>import androidx.recyclerview.widget.RecyclerView</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>class NodeAdapter : RecyclerView.Adapter&#x3C;NodeAdapter.ViewHolder>() {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    private val items = mutableListOf&#x3C;ThreadNode>()</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    fun submit(nodes: List&#x3C;ThreadNode>) {</span></span>
+<span class="line"><span>        items.clear()</span></span>
+<span class="line"><span>        items.addAll(nodes)</span></span>
+<span class="line"><span>        notifyDataSetChanged()</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {</span></span>
+<span class="line"><span>        val view = LayoutInflater.from(parent.context)</span></span>
+<span class="line"><span>            .inflate(R.layout.item_node, parent, false)</span></span>
+<span class="line"><span>        return ViewHolder(view)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    override fun onBindViewHolder(holder: ViewHolder, position: Int) {</span></span>
+<span class="line"><span>        val node = items[position]</span></span>
+<span class="line"><span>        holder.name.text = node.name</span></span>
+<span class="line"><span>        holder.role.text = node.role</span></span>
+<span class="line"><span>        holder.rloc.text = holder.rloc.context.getString(</span></span>
+<span class="line"><span>            R.string.node_rloc_format, node.rloc16,</span></span>
+<span class="line"><span>        )</span></span>
+<span class="line"><span>        holder.extaddr.text = holder.extaddr.context.getString(</span></span>
+<span class="line"><span>            R.string.node_extaddr_format, node.extaddr,</span></span>
+<span class="line"><span>        )</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    override fun getItemCount(): Int = items.size</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    class ViewHolder(view: android.view.View) : RecyclerView.ViewHolder(view) {</span></span>
+<span class="line"><span>        val name: TextView = view.findViewById(R.id.nodeName)</span></span>
+<span class="line"><span>        val role: TextView = view.findViewById(R.id.nodeRole)</span></span>
+<span class="line"><span>        val rloc: TextView = view.findViewById(R.id.nodeRloc)</span></span>
+<span class="line"><span>        val extaddr: TextView = view.findViewById(R.id.nodeExtaddr)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span></code></pre>

@@ -1,0 +1,25 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>pluginManagement {</span></span>
+<span class="line"><span>    repositories {</span></span>
+<span class="line"><span>        google {</span></span>
+<span class="line"><span>            content {</span></span>
+<span class="line"><span>                includeGroupByRegex("com\\.android.*")</span></span>
+<span class="line"><span>                includeGroupByRegex("com\\.google.*")</span></span>
+<span class="line"><span>                includeGroupByRegex("androidx.*")</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        mavenCentral()</span></span>
+<span class="line"><span>        gradlePluginPortal()</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>dependencyResolutionManagement {</span></span>
+<span class="line"><span>    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)</span></span>
+<span class="line"><span>    repositories {</span></span>
+<span class="line"><span>        google()</span></span>
+<span class="line"><span>        mavenCentral()</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>rootProject.name = "s31-thread"</span></span>
+<span class="line"><span>include(":app")</span></span>
+<span class="line"><span></span></span></code></pre>
