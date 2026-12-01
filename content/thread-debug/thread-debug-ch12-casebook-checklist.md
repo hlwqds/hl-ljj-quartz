@@ -11,7 +11,7 @@ tags: [thread-debug, Thread, OpenThread, Debugging, Hardware]
 > [!info] Thread 调试实战系列 0. [[thread-debug|系列索引]]
 > 上一章：[[thread-debug-ch11-certification-pretest|第十一章：认证与预测试]]
 > **第十二章：案例手册与调试清单**（当前章）
-> 下一章：全系列完——可按 12.4 的知识地图回 [[wifi-hw-debug|WiFi 硬件调试实战]] 或 [[ble-debug|蓝牙调试实战]] 走复习路线
+> 下一章：[[thread-debug-ch13-dual-node-capture|第十三章：双节点实验的空口抓包实战]]。复习路线仍可按 12.4 的知识地图回 [[wifi-hw-debug|WiFi 硬件调试实战]] 或 [[ble-debug|蓝牙调试实战]]
 
 ## 12.1 一句话收回全系列的方法
 

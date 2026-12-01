@@ -9,13 +9,15 @@ Pixel 8a ──热点── S31 (Wi-Fi STA + Thread BR) ──802.15.4 ch24─�
    App ──HTTP 80 / UDP 49199──▶ S31 的 DHCP 地址
 ```
 
-| 路径          | 说明                                                           |
-| ------------- | -------------------------------------------------------------- |
-| `s31-br/`     | S31 Border Router 固件（HTTP `/devices`、`/status`，UDP 发现） |
-| `c6-node/`    | C6 Thread 节点固件（开机自动入网）                             |
-| `android/`    | Android App（自动发现 + 2 秒轮询设备列表）                     |
-| `PROTOCOL.md` | 固件与 App 的共同契约（发现报文、JSON 字段、dataset）          |
-| `SPEC.md`     | 需求、设计决策与实测结论                                       |
+| 路径          | 说明                                                                                |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `s31-br/`     | S31 Border Router 固件（HTTP `/devices`、`/status`，UDP 发现）                      |
+| `c6-node/`    | C6 Thread 节点固件（开机自动入网）                                                  |
+| `android/`    | Android App（自动发现 + 2 秒轮询设备列表）                                          |
+| `PROTOCOL.md` | 固件与 App 的共同契约（发现报文、JSON 字段、dataset）                               |
+| `SPEC.md`     | 需求、设计决策与实测结论                                                            |
+| `common/`     | 两块板共用的固件组件（`lab_ot_tap`，抓帧导出）                                      |
+| `sniff/`      | Thread 空口抓包：工具、五个流程的抓包文件和串口原文，见 [抓包说明](sniff/README.md) |
 
 ## 复现步骤
 

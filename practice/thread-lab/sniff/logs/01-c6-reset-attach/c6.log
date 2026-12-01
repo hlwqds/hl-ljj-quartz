@@ -1,0 +1,121 @@
+OT-TAP R 257983584 70 -10 41d8613258ffff8abf9ea987b291a67f3b01f04d4c4d4c48fa0015186200000000000001f1ddbe10e948814d783f1c5a99fa24338f78c5fa750198fe71ef7e6bdc3d19ecf60a
+ESP-ROM:esp32c6-20220919
+Build:Sep 19 2022
+rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:2
+load:0x40875730,len:0x1648
+load:0x4086b910,len:0xdbc
+load:0x4086e610,len:0x31f0
+entry 0x4086b91a
+I (23) boot: ESP-IDF v6.1-dirty 2nd stage bootloader
+I (24) boot: compile time Dec  1 2026 21:29:40
+I (24) boot: chip revision: v0.2
+I (24) boot: efuse block revision: v0.3
+I (27) boot.esp32c6: SPI Speed      : 80MHz
+I (31) boot.esp32c6: SPI Mode       : DIO
+I (35) boot.esp32c6: SPI Flash Size : 2MB
+I (39) boot: Enabling RNG early entropy source...
+I (43) boot: Partition Table:
+I (46) boot: ## Label            Usage          Type ST Offset   Length
+I (52) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (59) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (65) boot:  2 factory          factory app      00 00 00010000 00177000
+I (72) boot: End of partition table
+I (75) esp_image: segment 0: paddr=00010020 vaddr=420e0020 size=3a284h (238212) map
+I (129) esp_image: segment 1: paddr=0004a2ac vaddr=40800000 size=05d6ch ( 23916) load
+I (135) esp_image: segment 2: paddr=00050020 vaddr=42000020 size=dd8f0h (907504) map
+I (311) esp_image: segment 3: paddr=0012d918 vaddr=40805d6c size=0d8e0h ( 55520) load
+I (327) boot: Loaded app from partition at offset 0x10000
+I (328) boot: Disabling RNG early entropy source...
+I (338) cpu_start: Unicore app
+I (346) cpu_start: GPIO 17 and 16 are used as console UART I/O pins
+I (347) cpu_start: Pro cpu start user code
+I (347) cpu_start: cpu freq: 160000000 Hz
+I (349) app_init: Application information:
+I (352) app_init: Project name:     esp_ot_cli
+I (356) app_init: App version:      v4.5.2-783-g3064c11f-dirty
+I (362) app_init: Compile time:     Dec  2 2026 00:37:19
+I (367) app_init: ELF file SHA256:  9260ba190...
+I (371) app_init: ESP-IDF:          v6.1-dirty
+I (376) efuse_init: Min chip rev:     v0.0
+I (379) efuse_init: Max chip rev:     v0.99 
+I (383) efuse_init: Chip rev:         v0.2
+I (387) heap_init: Initializing. RAM available for dynamic allocation:
+I (394) heap_init: At 4081E7B0 len 0005DE60 (375 KiB): RAM
+I (399) heap_init: At 4087C610 len 00002F54 (11 KiB): RAM
+I (404) heap_init: At 50000000 len 00003FE8 (15 KiB): RTCRAM
+I (410) spi_flash: detected chip: generic
+I (413) spi_flash: flash io: dio
+W (416) spi_flash: Detected size(8192k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (429) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (434) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (441) coexist: coex firmware version: a830d28
+I (445) coexist: coexist rom version 5b8dcfa
+I (450) main_task: Started on CPU0
+I (450) main_task: Calling app_main()
+[5n
+Type 'help' to get the list of commands.
+Use UP/DOWN arrows to navigate through command history.
+Press TAB when typing command name to auto-complete.
+
+Your terminal application does not support escape sequences.
+
+Line editing and history features are disabled.
+
+On Windows, try using Windows Terminal or Putty instead.
+esp32c6> I (1460) OPENTHREAD: Host connection mode none
+I (1490) phy_init: phy_version 345,552b044,Jul 14 2026,10:37:00
+I (1530) phy: libbtbb version: e4897a5, Jul 14 2026, 10:37:04
+I(1530) OPENTHREAD:[I] CslTxScheduler: Set frame request ahead: 20000 usec
+I(1530) OPENTHREAD:[I] ChildSupervsn-: Timeout: 0 -> 190
+I(1560) OPENTHREAD:[I] Settings------: Read NetworkInfo {rloc:0x6000, extaddr:90649bfffe90cdfc, role:router, mode:0x0f, version:5, keyseq:0x0, ...
+I(1560) OPENTHREAD:[I] Settings------: ... pid:0x72ed7c6b, mlecntr:0x2b3c, maccntr:0x2afa, mliid:140658dec2e7d56d}
+I (1570) OPENTHREAD: OpenThread attached to netif
+> I (1580) OPENTHREAD: OpenThread enter mainloop
+I (1580) ot-tap: 802.15.4 frame tap enabled (queue 64)
+I (1590) C6-NODE: extaddr <- factory EUI-64: OK
+I (1590) C6-NODE: otSetStateChangedCallback: OK
+I (1610) C6-NODE: otDatasetSetActiveTlvs (106 bytes): OK
+I (1610) C6-NODE: otIp6SetEnabled(true): OK
+I(1610) OPENTHREAD:[N] Mle-----------: Role disabled -> detached
+I (1620) C6-NODE: otThreadSetEnabled(true): OK
+I (1620) OT_STATE: netif up
+I (1620) C6-NODE: network channel=24 panid=0x5832 extpanid=fe7bb701f5f1125d
+I (1630) C6-NODE: state=detached rloc16=0x6000 partition_id=0 extaddr=90649bfffe90cdfc
+I (1640) C6-NODE: addr fd75:cbde:7c66:47bd:0:ff:fe00:6000
+I (1640) C6-NODE: addr fd75:cbde:7c66:47bd:1406:58de:c2e7:d56d
+I (1650) C6-NODE: addr fe80:0:0:0:9264:9bff:fe90:cdfc
+I (1630) main_task: Returned from app_main()
+OT-TAP T 1265226 61 - 41d8cc3258fffffccd90feff9b64907f3b02f04d4c4d4cd8c800153c2b00000000000001384f743cd6c8a3f0f2674c5de2010a40fe3ef5204ca9ef0000
+OT-TAP R 4805047 70 -10 41d8623258ffff8abf9ea987b291a67f3b01f04d4c4d4c9fab0015196200000000000001c1933ac5a1e96f82ade18559fb435e485ff280009cf9b78d062cc85c8804e058f60a
+OT-TAP T 6660615 61 - 41d8cd3258fffffccd90feff9b64907f3b02f04d4c4d4cfcce00153d2b00000000000001f4a35735f9b17081053d02a22931385dd5813480c4b48d0000
+I(7460) OPENTHREAD:[N] Mle-----------: Role detached -> router
+I(7470) OPENTHREAD:[N] Mle-----------: Partition ID 0x72ed7c6b
+OT-TAP R 7056979 108 -10 61dc633258fccd90feff9b64908abf9ea987b291a67f33f04d4c4d4ccd0700151a62000000000000018e7a2223fdb817f17d548fc20bf46af936ee4dc4859eeb75a9a477e8ede412cb28836b41a701fb5a728f1c531ee7becb1afbb7cfbbf58a5d5e1659d245292e8caff60a
+I (7480) C6-NODE: network channel=24 panid=0x5832 extpanid=fe7bb701f5f1125d
+I (7490) C6-NODE: state=router rloc16=0x6000 partition_id=1928166507 extaddr=90649bfffe90cdfc
+I (7500) C6-NODE: addr fd75:cbde:7c66:47bd:0:ff:fe00:6000
+I (7510) C6-NODE: addr fd75:cbde:7c66:47bd:1406:58de:c2e7:d56d
+I (7510) C6-NODE: addr fe80:0:0:0:9264:9bff:fe90:cdfc
+OT-TAP T 7116480 61 - 61dcce32588abf9ea987b291a6fccd90feff9b64907f33f04d4c4d4cc1ff00153e2b0000000000000198b7172263ff69a7f557eecc20128f94845f0000
+OT-TAP T 7150547 61 - 61dcce32588abf9ea987b291a6fccd90feff9b64907f33f04d4c4d4cc1ff00153e2b0000000000000198b7172263ff69a7f557eecc20128f94845f0000
+OT-TAP R 7187477 126 -10 79dc643258fccd90feff9b64908abf9ea987b291a60dcc61000001004d1e0aa5a6cbbf012e7fba9d08cc1d41cd51a7d613b89eb8dc306d22ae74f321ffe592fb9bdcadc5d105ecbc3ac640fbfa3b6c7662721314d453d29a202953b48512400229e0c82d65b940fbfc9edfe689889d0e4cdf16bfeda99c76d5401b42f60a
+I (7670) OT_STATE: Set dns server address: FDE1:D6F7:C2E3:2::808:808
+I (7670) C6-NODE: network channel=24 panid=0x5832 extpanid=fe7bb701f5f1125d
+I (7670) C6-NODE: state=router rloc16=0x6000 partition_id=1928166507 extaddr=90649bfffe90cdfc
+I (7680) C6-NODE: addr fde1:d6f7:c2e3:1:2705:24f5:7a3a:bc24
+I (7690) C6-NODE: addr fd75:cbde:7c66:47bd:0:ff:fe00:6000
+I (7690) C6-NODE: addr fd75:cbde:7c66:47bd:1406:58de:c2e7:d56d
+I (7700) C6-NODE: addr fe80:0:0:0:9264:9bff:fe90:cdfc
+OT-TAP R 7255975 76 -10 69dc653258fccd90feff9b64908abf9ea987b291a60dd06100000123d3136def750b5c8f4be2f6e4266e0dd377b19ead87760091d8b4c8c24644af1da5a917c2456fca6dd207e846be52f60a
+OT-TAP T 7570776 121 - 59d8cf3258fffffccd90feff9b64900dfa2a000001c0a65d787f3b01f04d4c4d4cff3a00153f2b000000000000011173efb4bdc541b89e1577496dc95de761251d4a7da8cb2dcf7a83b0ba84f469c056f5e303375b667f7cc635ec3a2acdf41c11a046e702fb975edfbb163ff0902c09e64ab4000000000000
+OT-TAP T 7590624 70 - 49d8d03258fffffccd90feff9b64900dfb2a000001e0a65d781014da7747e9c23e4f8e6bb32ea2497b53ca829ecc64982cd99cc573bd6e98684157594089184c1d4a7da8cb2d
+OT-TAP T 7854447 70 - 41d8d13258fffffccd90feff9b64907f3b01f04d4c4d4c5a0e0015402b0000000000000132a61aceb7f5ef3c1e8d51b7a9bcc12747a43e71c9539beaea955a8521dd08b5cb2d
+OT-TAP T 9400602 70 - 41d8d23258fffffccd90feff9b64907f3b01f04d4c4d4c28070015412b00000000000001d788b1c8d74ee0af080e2349419a9e3a4f5ffe6a6eedc12da669dd4b32feb0eccb2d
+OT-TAP T 13824422 70 - 41d8d33258fffffccd90feff9b64907f3b01f04d4c4d4cd09e0015422b00000000000001323ff46f926bde382684de09bd1eeef992b1b9cb5d21532daa880c54819e1d17cb2d
+OT-TAP R 21795012 70 -10 41d8663258ffff8abf9ea987b291a67f3b01f04d4c4d4ca73800151c62000000000000013e2108e7274ba5ed3bef7da35208848a804565c2ab5e0e6cc0ba6e9b59beab94f60a
+OT-TAP T 22084479 70 - 41d8d43258fffffccd90feff9b64907f3b01f04d4c4d4c13580015432b000000000000013137889eca2f0b0a5a45ca87696b8d52c99ead01bca5c681994332fd1f45512ccb2d
+OT-TAP R 29384962 70 -10 41d8673258ffff8abf9ea987b291a67f3b01f04d4c4d4c6ebb00151d6200000000000001e130ceacab62daafb1fd9e7be1e70e8feb3a278b6f9a2f5f54a5c3b11f7795abf609
+OT-TAP T 32170613 70 - 41d8d53258fffffccd90feff9b64907f3b01f04d4c4d4c2f440015442b000000000000015da33509cb93778ed94c3b2848a0ebc71208ecd367251ece904580626442dc91cb2d
+OT-TAP T 40694598 70 - 41d8d63258fffffccd90feff9b64907f3b01f04d4c4d4c630f0015452b0000000000000194f0c5a1bc8d67409c13952bb1e8bca414ae7c0a75496a1696bc530d750b3ca8cb2d

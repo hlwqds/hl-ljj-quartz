@@ -1,0 +1,13 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>menu "Thread lab: 802.15.4 frame tap"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    config LAB_OT_TAP</span></span>
+<span class="line"><span>        bool "Print every 802.15.4 frame sent or received as OT-TAP lines on the console UART"</span></span>
+<span class="line"><span>        default n</span></span>
+<span class="line"><span>        help</span></span>
+<span class="line"><span>            One "OT-TAP &#x3C;T|R> &#x3C;time_us> &#x3C;len> &#x3C;rssi> &#x3C;hex>" line per frame, for</span></span>
+<span class="line"><span>            tools/ot_tap.py. Frames are copied at interrupt time into a queue and</span></span>
+<span class="line"><span>            printed by a low-priority task, so radio timing is not affected; the</span></span>
+<span class="line"><span>            lines interleave with the normal logs on the same console.</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>endmenu</span></span>
+<span class="line"><span></span></span></code></pre>

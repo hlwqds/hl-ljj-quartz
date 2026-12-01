@@ -1,0 +1,18 @@
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold"># thread-lab 共享固件组件</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">套件内各工程共用的固件代码，一个组件一个目录。工程通过组件清单（</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`main/idf_component.yml`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">）用相对路径引用：</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```yaml</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">dependencies:</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  lab_ot_tap:</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">    path: ../../common/lab_ot_tap</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-light-font-weight:bold;--shiki-dark:#79B8FF;--shiki-dark-font-weight:bold">## 组件</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| 目录          | 作用                                                                                                                                                                             |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">| </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`lab_ot_tap/`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> | 把 OpenThread MAC 层收发的每一帧经控制台串口导出成 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`OT-TAP`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 行，由 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`sniff/tools/ot_tap.py`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 转成 pcapng。默认关闭，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`idf.py menuconfig`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 里打开「Thread lab: 802.15.4 frame tap」。 |</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">两个工程都开了 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`MINIMAL_BUILD`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">，</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`main`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 不显式声明依赖时只链接组件管理器解析出的依赖闭包。所以新组件要写在清单里，写进 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`EXTRA_COMPONENT_DIRS`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 或 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`PRIV_REQUIRES`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 都不能让它进入 </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">`main`</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> 的头文件搜索路径。</span></span>
+<span class="line"></span></code></pre>

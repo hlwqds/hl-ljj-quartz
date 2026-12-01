@@ -29,6 +29,7 @@
 #include "esp_openthread_types.h"
 #include "esp_ot_config.h"
 #include "esp_vfs_eventfd.h"
+#include "lab_ot_tap.h"
 #include "nvs_flash.h"
 #include "ot_examples_common.h"
 
@@ -212,6 +213,8 @@ void app_main(void)
     };
 
     ESP_ERROR_CHECK(esp_openthread_start(&config));
+    /* No-op unless CONFIG_LAB_OT_TAP is enabled (see sniff/README.md). */
+    ESP_ERROR_CHECK(lab_ot_tap_start());
 #if CONFIG_OPENTHREAD_CLI_ESP_EXTENSION
     esp_cli_custom_command_init();
 #endif

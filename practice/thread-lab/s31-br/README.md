@@ -16,6 +16,7 @@ ESP32-S31-Korvo-1 上的 Thread Border Router：Wi-Fi STA 接手机热点，802.
 - 断线：`WIFI_EVENT_STA_DISCONNECTED` 时自动 `esp_wifi_connect()`，热点开关无需重启。
 - 设备列表：本机 + `otThreadGetNextNeighborInfo()`；邻居里的 Leader 通过与 Leader RLOC 比较标出。
 - `DIAG_NO_THREAD=1`：编出不含 Thread 的诊断固件，用来区分 Wi-Fi 问题和共存问题。
+- 抓包：`idf.py --preview menuconfig` 打开「Thread lab: 802.15.4 frame tap」，串口会输出每一帧的 `OT-TAP` 行，用法见 [抓包说明](../sniff/README.md)。
 
 ## 构建与烧录
 

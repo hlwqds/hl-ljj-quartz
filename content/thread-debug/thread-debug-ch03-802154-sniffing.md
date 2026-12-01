@@ -24,6 +24,7 @@ tags: [thread-debug, Thread, OpenThread, Debugging, RF]
 
 > [!note] 本章证据口径
 > sniffer 固件烧录与 Wireshark 配置以 OpenThread 官方文档（openthread.io _Packets and Wireshark_ 类指南）与 Nordic 官方文档口径标注，步骤随工具版本演进以到手版本文档为准；Wireshark 界面项以当前官方文档为准；帧解析示例均为**格式示意/教学复盘案例，取材自常见故障模式综述**，字段值用于讲解结构而非实测记录。本章不虚构任何实测读数。
+> 用真板子抓到的完整帧序、密钥表怎么填，见 [[thread-debug-ch13-dual-node-capture|第十三章]]。
 
 ## 3.1 为什么 Thread 的真话在空口
 

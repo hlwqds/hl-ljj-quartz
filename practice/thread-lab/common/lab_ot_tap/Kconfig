@@ -1,0 +1,12 @@
+menu "Thread lab: 802.15.4 frame tap"
+
+    config LAB_OT_TAP
+        bool "Print every 802.15.4 frame sent or received as OT-TAP lines on the console UART"
+        default n
+        help
+            One "OT-TAP <T|R> <time_us> <len> <rssi> <hex>" line per frame, for
+            tools/ot_tap.py. Frames are copied at interrupt time into a queue and
+            printed by a low-priority task, so radio timing is not affected; the
+            lines interleave with the normal logs on the same console.
+
+endmenu

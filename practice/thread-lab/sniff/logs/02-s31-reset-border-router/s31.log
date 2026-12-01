@@ -1,0 +1,279 @@
+OT-TAP T 258533476 70 - 41d8683258ffff8abf9ea987b291a67f3b01f04d4c4d4c8ee800151e62000000000000015b8fbd2baf78fab10b58c4d5e1415f2f0079ad397424b067fab7416f0bbbdb52114a
+W (261247) OPENTHREAD: Failed to send ND6 message
+E(261247) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+ESP-ROM:esp32s31-20251218
+Build:Dec 18 2025
+rst:0x1 (POWERON),boot:0x58 (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x2f0740c0,len:0x168c
+load:0x2f06a2b0,len:0xc7c
+load:0x2f06cfb0,len:0x3368
+entry 0x2f06a2ba
+I (26) boot: ESP-IDF v6.1-dirty 2nd stage bootloader
+I (26) boot: compile time Dec  1 2026 21:39:51
+I (26) boot: Multicore bootloader
+I (28) boot: chip revision: v0.0
+I (29) boot: efuse block revision: v0.2
+I (33) boot.esp32s31: SPI Speed      : 80MHz
+I (37) boot.esp32s31: SPI Mode       : DIO
+I (41) boot.esp32s31: SPI Flash Size : 16MB
+I (45) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (52) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (65) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00400000
+I (79) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=40150020 size=34ed8h (216792) map
+I (125) esp_image: segment 1: paddr=00044f00 vaddr=2f000000 size=0b118h ( 45336) load
+I (135) esp_image: segment 2: paddr=00050020 vaddr=40000020 size=149fe8h (1351656) map
+I (356) esp_image: segment 3: paddr=0019a010 vaddr=2f00b118 size=0a18ch ( 41356) load
+I (366) esp_image: segment 4: paddr=001a41a4 vaddr=2f015300 size=050e4h ( 20708) load
+I (377) boot: Loaded app from partition at offset 0x10000
+I (377) boot: Disabling RNG early entropy source...
+I (387) cpu_start: Multicore app
+I (396) cpu_start: GPIO 59 and 58 are used as console UART I/O pins
+I (396) cpu_start: Pro cpu start user code
+I (396) cpu_start: cpu freq: 320000000 Hz
+I (398) app_init: Application information:
+I (402) app_init: Project name:     s31_thread_br
+I (406) app_init: App version:      v4.5.2-783-g3064c11f-dirty
+I (412) app_init: Compile time:     Dec  2 2026 00:29:46
+I (417) app_init: ELF file SHA256:  27c433a08...
+I (421) app_init: ESP-IDF:          v6.1-dirty
+I (425) efuse_init: Min chip rev:     v0.0
+I (429) efuse_init: Max chip rev:     v0.99 
+I (433) efuse_init: Chip rev:         v0.0
+I (437) heap_init: Initializing. RAM available for dynamic allocation:
+I (443) heap_init: At 2F02D5C0 len 0004D9F0 (310 KiB): RAM
+I (448) heap_init: At 2F07AFB0 len 000041C0 (16 KiB): RAM
+I (454) heap_init: At 2E000000 len 00007FE8 (31 KiB): RTCRAM
+I (460) spi_flash: detected chip: generic
+I (463) spi_flash: flash io: dio
+I (466) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (472) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (479) coexist: coex firmware version: a830d28
+I (483) coexist: coexist rom version cdcf52b
+I (487) main_task: Started on CPU0
+I (507) main_task: Calling app_main()
+[5n
+Type 'help' to get the list of commands.
+Use UP/DOWN arrows to navigate through command history.
+Press TAB when typing command name to auto-complete.
+
+Your terminal application does not support escape sequences.
+
+Line editing and history features are disabled.
+
+On Windows, try using Windows Terminal or Putty instead.
+s31-br> I (1527) pp: pp rom version: 395df10
+I (1557) net80211: net80211 rom version: 395df10
+I (1567) wifi:wifi driver task: 2f037608, prio:23, stack:6656, core=0
+I (1567) wifi:wifi firmware version: e12a754
+I (1567) wifi:wifi certification version: v7.0
+I (1567) wifi:config NVS flash: enabled
+I (1567) wifi:config nano formatting: disabled
+I (1577) wifi:mac_version:HAL_MAC_ESP32AX_764,ut_version:N, band mode:0x1
+I (1587) wifi:Init data frame dynamic rx buffer num: 32
+I (1587) wifi:Init static rx mgmt buffer num: 5
+I (1597) wifi:Init management short buffer num: 32
+I (1597) wifi:Init dynamic tx buffer num: 32
+I (1597) wifi:Init static tx FG buffer num: 2
+I (1607) wifi:Init static rx buffer size: 1700 (rxctrl:64, csi:512)
+I (1607) wifi:Init static rx buffer num: 10
+I (1617) wifi:Init dynamic rx buffer num: 32
+I (1617) wifi_init: rx ba win: 6
+I (1617) wifi_init: accept mbox: 6
+I (1627) wifi_init: tcpip mbox: 32
+I (1627) wifi_init: udp mbox: 6
+I (1627) wifi_init: tcp mbox: 6
+I (1637) wifi_init: tcp tx win: 5760
+I (1637) wifi_init: tcp rx win: 5760
+I (1637) wifi_init: tcp mss: 1440
+I (1647) wifi_init: WiFi IRAM OP enabled
+I (1647) wifi_init: WiFi RX IRAM OP enabled
+I (1647) wifi_init: WiFi SLP IRAM OP enabled
+I (1657) phy_init: phy_version 100,dd4c590,Jul 14 2026,10:33:03
+W (1737) wifi:(phy)rate:0x0(  LP-1Mbps), pwr:20, txing:20
+W (1737) wifi:(phy)rate:0x1(  LP-2Mbps), pwr:20, txing:20
+W (1737) wifi:(phy)rate:0x2(LP-5.5Mbps), pwr:20, txing:20
+W (1737) wifi:(phy)rate:0x3( LP-11Mbps), pwr:20, txing:20
+W (1747) wifi:(phy)rate:0x5(  SP-2Mbps), pwr:20, txing:20
+W (1747) wifi:(phy)rate:0x6(SP-5.5Mbps), pwr:20, txing:20
+W (1757) wifi:(phy)rate:0x7( SP-11Mbps), pwr:20, txing:20
+W (1757) wifi:(phy)rate:0x8(    48Mbps), pwr:18, txing:18
+W (1767) wifi:(phy)rate:0x9(    24Mbps), pwr:19, txing:19
+W (1767) wifi:(phy)rate:0xa(    12Mbps), pwr:20, txing:20
+W (1777) wifi:(phy)rate:0xb(     6Mbps), pwr:20, txing:20
+W (1777) wifi:(phy)rate:0xc(    54Mbps), pwr:18, txing:18
+W (1787) wifi:(phy)rate:0xd(    36Mbps), pwr:19, txing:19
+W (1797) wifi:(phy)rate:0xe(    18Mbps), pwr:20, txing:20
+W (1797) wifi:(phy)rate:0xf(     9Mbps), pwr:20, txing:20
+W (1797) wifi:(phy)rate:0x10, mcs:0x0, pwr(bw20:20, bw40:19), txing:20
+W (1807) wifi:(phy)rate:0x11, mcs:0x1, pwr(bw20:20, bw40:19), txing:20
+W (1817) wifi:(phy)rate:0x12, mcs:0x2, pwr(bw20:20, bw40:19), txing:20
+W (1817) wifi:(phy)rate:0x13, mcs:0x3, pwr(bw20:20, bw40:19), txing:20
+W (1827) wifi:(phy)rate:0x14, mcs:0x4, pwr(bw20:19, bw40:18), txing:19
+W (1827) wifi:(phy)rate:0x15, mcs:0x5, pwr(bw20:19, bw40:18), txing:19
+W (1837) wifi:(phy)rate:0x16, mcs:0x6, pwr(bw20:18, bw40:17), txing:18
+W (1847) wifi:(phy)rate:0x17, mcs:0x7, pwr(bw20:18, bw40:17), txing:18
+W (1857) wifi:(phy)rate:0x18, mcs:0x8, pwr(bw20:16, bw40:16), txing:16
+W (1857) wifi:(phy)rate:0x19, mcs:0x9, pwr(bw20:15, bw40:15), txing:15
+I (1867) wifi:11ax coex: WDEVAX_PTI0(0x55777555), WDEVAX_PTI1(0x00003377).
+
+I (1867) wifi:mode : sta (1c:29:04:d1:99:28)
+I (1877) wifi:enable tsf
+I (1877) wifi:Set ps type: 0, coexist: 1
+
+I (1877) wifi:Coexist!!! Wi-Fi station would only keep waked when available
+
+I (2607) wifi:(he)max.RxAMPDULenExponentExtension:3, max.RxAMPDUpre-EOFpaddingBytes:8388607(0x7fffff)
+I (2607) wifi:(mac)omc_ul_mu_data_disable_rx:0
+I (2617) wifi:(phy)ppe_thresholds_present:1, nominal_packet_padding:0
+I (2617) wifi:(phy)dcm tx(constellation:0, nss:0), dcm rx(constellation:0, nss:0)
+I (2627) wifi:(phy)rx_mcs_map:0xfffa, tx_mcs_map:0xfffa, stbc_tx:0, bfmer(su:0, mu:0), ldpc:1, max_rate:172
+I (2637) wifi:(phy)nsts:2, ru_index_bitmap:0x7(242:1, 484:1, 996:1, 2*996:0)
+I (2637) wifi:(phy)threshold_bits:36, nsts_num:2, ru_num:3, he_cap->len:28, ppe_threshold_len:6(6,11,4)
+I (2647) wifi:(ppe)RU242, NSTS0, PPE16:0, PPE8:7, nominal_packet_padding:2
+I (2657) wifi:(opr)len:7, TWT Required:0, VHT Opr Info Present:0, 6GHz Opr Info Present:0, Co-Hosted BSS:0(max_indicator:0), Basic MCS and NSS:0xfffc
+I (2667) wifi:(opr)len:7, Default PE Duration:4, TXOP RTS Threshold:0(0 us), ER-SU-Disable:0
+I (2677) wifi:(opr)len:7, BSS Color:0, disabled:0, Partial BSS Color:0
+I (2687) wifi:new:<4,0>, old:<1,0>, ap:<255,255>, sta:<4,0>, prof:1, snd_ch_cfg:0x0
+I (2697) wifi:(connect)dot11_authmode:0x6, pairwise_cipher:0x3, group_cipher:0x3
+I (2697) wifi:state: init -> auth (0xb0)
+I (2917) wifi:state: auth -> assoc (0x0)
+I (2917) wifi:Association refused temporarily time 1464, comeback time 1564 (TUs)
+I (4527) wifi:state: assoc -> auth (0xb0)
+I (4797) wifi:state: auth -> assoc (0x0)
+I (4797) wifi:(assoc)RESP, Extended Capabilities length:8, operating_mode_notification:0
+I (4797) wifi:(assoc)RESP, Extended Capabilities, MBSSID:0, TWT Responder:0, OBSS Narrow Bandwidth RU In OFDMA Tolerance:0
+I (4807) wifi:Extended Capabilities length:8, operating_mode_notification:1
+I (4817) wifi:(he)max.RxAMPDULenExponentExtension:3, max.RxAMPDUpre-EOFpaddingBytes:8388607(0x7fffff)
+I (4827) wifi:(mac)omc_ul_mu_data_disable_rx:0
+I (4827) wifi:(phy)ppe_thresholds_present:1, nominal_packet_padding:0
+I (4837) wifi:(phy)dcm tx(constellation:0, nss:0), dcm rx(constellation:0, nss:0)
+I (4837) wifi:(phy)rx_mcs_map:0xfffa, tx_mcs_map:0xfffa, stbc_tx:0, bfmer(su:0, mu:0), ldpc:1, max_rate:172
+I (4847) wifi:(phy)nsts:2, ru_index_bitmap:0x7(242:1, 484:1, 996:1, 2*996:0)
+I (4857) wifi:(phy)threshold_bits:36, nsts_num:2, ru_num:3, he_cap->len:28, ppe_threshold_len:6(6,11,4)
+I (4867) wifi:(ppe)RU242, NSTS0, PPE16:0, PPE8:7, nominal_packet_padding:2
+I (4867) wifi:(opr)len:7, TWT Required:0, VHT Opr Info Present:0, 6GHz Opr Info Present:0, Co-Hosted BSS:0(max_indicator:0), Basic MCS and NSS:0xfffc
+I (4887) wifi:(opr)len:7, Default PE Duration:4, TXOP RTS Threshold:0(0 us), ER-SU-Disable:0
+I (4897) wifi:(opr)len:7, BSS Color:0, disabled:0, Partial BSS Color:0
+I (4897) wifi:state: assoc -> run (0x10)
+I (4907) wifi:(he)ppe_thresholds_present:1, nominal_packet_padding(rx:0, cfg:2)
+I (4907) wifi:(trc)phytype:CBW20-SGI, snr:77, maxRate:172, highestRateIdx:0
+W (4917) wifi:(trc)band:2G, phymode:3, highestRateIdx:0, lowestRateIdx:11, dataSchedTableSize:14
+I (4927) wifi:(trc)band:2G, rate(S-MCS7, rateIdx:0), ampdu(rate:S-MCS7, schedIdx(0, stop:8)), snr:77, ampduState:wait operational
+I (4937) wifi:ifidx:0, rssi:-18, nf:-95, phytype(0x3, CBW20-SGI), phymode(0x7, 11ax), max_rate:172, he:1, vht:0, ht:1
+I (4947) wifi:(ht)max.RxAMPDULenExponent:3(65535 bytes), MMSS:6(8 us)
+I (4987) wifi:(extcap)mbssid:0, enhanced_mbssid_advertise:0, complete_nontxbssid_profiles:0, twt_responder: 0
+I (4987) wifi:connected with test, aid = 1, channel 4, BW20, bssid = 1e:1a:a3:c9:51:71
+I (4997) wifi:security: WPA3-SAE HUNT_AND_PECK, phy: ax, rssi: -18, cipher(pairwise:0x3, group:0x3), pmf:1
+I (5007) wifi:pm start, type: 0, twt_start:0
+
+I (5007) wifi:pm start, type:0, aid:0x1, trans-BSSID:1e:1a:a3:c9:51:71, BSSID[5]:0x71, mbssid(max-indicator:0, index:0), he:1
+I (5017) wifi:set rx beacon pti, rx_bcn_pti: 10, bcn_timeout: 25000, mt_pti: 10, mt_time: 10000
+I (5027) wifi:[ADDBA]TX addba request, tid:0, dialogtoken:1, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x0)
+I (5037) wifi:[ADDBA]TX addba request, tid:7, dialogtoken:2, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x20)
+I (5047) wifi:[ADDBA]TX addba request, tid:5, dialogtoken:3, bufsize:32, A-MSDU:0(not supported), policy:1(IMR), ssn:0(0x0)
+I (5057) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (5067) wifi:[ADDBA]RX addba response, status:0, tid:0/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+I (5077) wifi:[ADDBA]RX addba response, status:0, tid:7/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+I (5087) wifi:[ADDBA]RX addba response, status:0, tid:5/tb:1(0xa1), bufsize:16, batimeout:0, txa_wnd:16
+W (5147) wifi:<ba-add>idx:0, ifx:0, tid:0, TAHI:0x1007151, TALO:0xc9a31a1e, (ssn:4, win:64, cur_ssn:4), CONF:0xc0000001
+I (6167) esp_netif_handlers: sta ip: 10.64.93.219, mask: 255.255.255.0, gw: 10.64.93.4
+I (6887) s31_br: Wi-Fi STA up: SSID=test ip=10.64.93.219
+I (6887) s31_br: Discovery responder listening on UDP 49199
+I (6887) OPENTHREAD: Host connection mode none
+I (6887) phy: libbtbb version: d5590f7, Jul 14 2026, 10:33:07
+I(6897) OPENTHREAD:[I] CslTxScheduler: Set frame request ahead: 20000 usec
+I(6897) OPENTHREAD:[I] ChildSupervsn-: Timeout: 0 -> 190
+I(6927) OPENTHREAD:[I] Settings------: Read NetworkInfo {rloc:0x4c00, extaddr:a691b287a99ebf8a, role:leader, mode:0x0f, version:5, keyseq:0x0, ...
+I(6937) OPENTHREAD:[I] Settings------: ... pid:0x72ed7c6b, mlecntr:0x65e8, maccntr:0x65ad, mliid:3106271233032115}
+I (6947) OPENTHREAD: OpenThread attached to netif
+> I (6947) OPENTHREAD: OpenThread enter mainloop
+I (6947) ot-tap: 802.15.4 frame tap enabled (queue 64)
+I (6987) OPENTHREAD: Platform UDP bound to port 53
+I (6987) OPENTHREAD: Platform UDP bound to port 49153
+I(6997) OPENTHREAD:[N] Mle-----------: Role disabled -> detached
+W (6997) OPENTHREAD: process_thread_receive failed: ESP_FAIL
+I (7007) OT_STATE: netif up
+I (6997) s31_br: Thread auto start applied (fixed dataset, 106 TLV bytes)
+I(7027) OPENTHREAD:[N] BorderRouting-: BR ULA prefix: fde1:d6f7:c2e3::/48 (loaded)
+I(7027) OPENTHREAD:[N] BorderRouting-: Local on-link prefix: fdfe:7bb7:1f5:125d::/64
+I (7027) s31_br: Border router initialized (backbone = Wi-Fi STA)
+I (7037) s31_br: HTTP server started on port 80: GET /status GET /devices
+I (7037) s31_br: S31 Thread Border Router started (fw 0.1.0)
+I (7047) main_task: Returned from app_main()
+I (7047) s31_br: Thread state: role=detached network=OpenThread-5832 panid=0x5832 channel=24 neighbors=0
+OT-TAP T 6590952 61 - 41d8963258ffff8abf9ea987b291a67f3b02f04d4c4d4cd6360015e8650000000000000186fc73b9416bb84cf6766492208f9597c3356c9f5074020000
+OT-TAP R 7009530 108 -9 61dcd732588abf9ea987b291a6fccd90feff9b64907f33f04d4c4d4c89ac0015462b0000000000000151d7d099f01e43e759d55223d5c0ccd6e8548de9b6437a3702c5ac3051c79652bdc23b1c2d27ce089ae15a339a049318d585dee62cf012d7cd83490434f39319bff70b
+I(7477) OPENTHREAD:[N] Mle-----------: Role detached -> leader
+I(7497) OPENTHREAD:[N] Mle-----------: Partition ID 0x72ed7c6b
+I (7517) OPENTHREAD: Platform UDP bound to port 49154
+I (7527) OPENTHREAD: NAT64 ready
+OT-TAP T 7082504 61 - 61dc973258fccd90feff9b64908abf9ea987b291a67f33f04d4c4d4c404c0015e96500000000000001b835dc3a5419eed01248d16f256dd50f58f20000
+OT-TAP R 7099971 126 -9 79dcd832588abf9ea987b291a6fccd90feff9b64900dfc2a000001da28f2e3e2939fe68dac7d9fcf733126a9c622efe885926805cfdfdf4c7006f30650abd6520b7256b6fd6135a4757b92a1ff7fde6b4d05b123bfecd993145e8b2a355ed4bf348ea5aec26f6df02f7d83aec6726ed5d52a8e51c0b736bb1fd780fbf70b
+OT-TAP R 7108405 76 -9 69dcd932588abf9ea987b291a6fccd90feff9b64900dfd2a000001e7e1bba5aaba00207a95ad5ccd70a005710d251b01dc7d20fcdd8f6f84064cb0c6d35f1283f84b441008fcd6b28b5cf70b
+OT-TAP T 7161708 121 - 59d8983258ffff8abf9ea987b291a60dad65000001c0a6bb637f3b01f04d4c4d4ca9c10015ea6500000000000001a3e48ee12fe93889e1511d0cc3948e9667b43784fc16391dd4657b83c2c878a3f72cdeca4b100f404ce5758667d86d3c48b392ea45e126d38267592be14088663d57c73a37000000000000
+OT-TAP T 7167329 121 - 59d8983258ffff8abf9ea987b291a60dae65000001c0a6bb637f3b01f04d4c4d4ca9c10015ea6500000000000001a3e48ee12fe93889e1511d0cc3948e9667b43784fc16391dd4657b83c2c878a3f72cdeca4b100f404ce5758667d86d3c48b392ea45e126d38267592be14088663d57c73a37000000000000
+OT-TAP T 7183851 121 - 59d8983258ffff8abf9ea987b291a60daf65000001c0a6bb637f3b01f04d4c4d4ca9c10015ea6500000000000001a3e48ee12fe93889e1511d0cc3948e9667b43784fc16391dd4657b83c2c878a3f72cdeca4b100f404ce5758667d86d3c48b392ea45e126d38267592be14088663d57c73a37000000000000
+W (7677) OPENTHREAD: Failed to send ND6 message
+E(7687) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP T 7203742 70 - 49d8993258ffff8abf9ea987b291a60db065000001e0a6bb631099b181f33456cc25d95bf91d2e3b922fac709775ec67a3d0c8ab80d7b7296306d3483a61b0f73784fc16391d
+OT-TAP T 7233619 91 - 41d89a3258ffff8abf9ea987b291a67f3b01f04d4c4d4c8dbc0015eb6500000000000001fbcf1985f317dca659e84df16f1b5ee94cfabbd3ab1c9346cc3aa616065af4f1589f6043599fa52786fd4351320d36f886e74086058667
+OT-TAP T 7243696 91 - 41d89a3258ffff8abf9ea987b291a67f3b01f04d4c4d4c8dbc0015eb6500000000000001fbcf1985f317dca659e84df16f1b5ee94cfabbd3ab1c9346cc3aa616065af4f1589f6043599fa52786fd4351320d36f886e74086058667
+OT-TAP T 7263513 91 - 41d89a3258ffff8abf9ea987b291a67f3b01f04d4c4d4c8dbc0015eb6500000000000001fbcf1985f317dca659e84df16f1b5ee94cfabbd3ab1c9346cc3aa616065af4f1589f6043599fa52786fd4351320d36f886e74086058667
+OT-TAP T 7283518 91 - 41d89a3258ffff8abf9ea987b291a67f3b01f04d4c4d4c8dbc0015eb6500000000000001fbcf1985f317dca659e84df16f1b5ee94cfabbd3ab1c9346cc3aa616065af4f1589f6043599fa52786fd4351320d36f886e74086058667
+OT-TAP T 7303468 97 - 41d89b3258ffff8abf9ea987b291a67f3b01f04d4c4d4c66d60015ec6500000000000001cb2dd6bab70f40d9cf754b19cf58c29250dab7c24bbc651768a59117d48907447d63dca3d3a81ce3774a65c4675215fb63de0aeb0d36b4b2c66830b392
+OT-TAP R 7394312 97 -9 41d8da3258fffffccd90feff9b64907f3b01f04d4c4d4ca0660015482b00000000000001bb0c1a7b2ad3c23f42cf31b8b9020ad0712892960f0e55d49ee8311cd64f087502a3e4310be5dd7ec6fc702ec1c701a2da018c95cfe450b14826f0f70b
+OT-TAP T 7718148 70 - 41d89c3258ffff8abf9ea987b291a67f3b01f04d4c4d4c0ba30015ed6500000000000001a139882316d5fe358bf597a6d28b4936ecba885902201890ae78e5cd54f313e87d63
+OT-TAP T 9523577 70 - 41d89d3258ffff8abf9ea987b291a67f3b01f04d4c4d4cacce0015ee65000000000000012c37633db619bfc73ed308e90b803b3ddf85c0814e039139352c1fdd340142ec7d63
+OT-TAP T 9543645 70 - 41d89d3258ffff8abf9ea987b291a67f3b01f04d4c4d4cacce0015ee65000000000000012c37633db619bfc73ed308e90b803b3ddf85c0814e039139352c1fdd340142ec7d63
+OT-TAP T 9641874 124 - 41d89e3258ffff8abf9ea987b291a67f3b01f04d4c4d4c96670015ef650000000000000107a608316898f3b2fe90b1470d1f53d210f928ecfbfcceebf81d3e36afcf829f3f033bfc5c7ef676dee655fc8a907b28f6c6bf4072415e6eb2c9933cc3c760eb601c73b8872cdded6907a14194d42e537e4f4a1f26d10000
+W (10277) wifi:<ba-add>idx:1, ifx:0, tid:7, TAHI:0x1007151, TALO:0xc9a31a1e, (ssn:8, win:64, cur_ssn:8), CONF:0xc0007001
+W (11707) OPENTHREAD: Failed to send ND6 message
+E(11707) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+I (12057) s31_br: Thread state: role=leader network=OpenThread-5832 panid=0x5832 channel=24 neighbors=1
+OT-TAP T 11943698 121 - 59d89f3258ffff8abf9ea987b291a60db165000001c0a6bb647f3b01f04d4c4d4ca6c30015f06500000000000001f3c4d304fb4d44781a4e2d827da087c040bc8f7870eab71370d4d037f7e19b4f7b2eff6366a6d4386c68719c365b3d9c3a49016e516722223a065c287a51f561c6f342bab7537e4f4a1f26
+OT-TAP T 11953531 121 - 59d89f3258ffff8abf9ea987b291a60db265000001c0a6bb647f3b01f04d4c4d4ca6c30015f06500000000000001f3c4d304fb4d44781a4e2d827da087c040bc8f7870eab71370d4d037f7e19b4f7b2eff6366a6d4386c68719c365b3d9c3a49016e516722223a065c287a51f561c6f342bab7537e4f4a1f26
+OT-TAP T 11973547 121 - 59d89f3258ffff8abf9ea987b291a60db365000001c0a6bb647f3b01f04d4c4d4ca6c30015f06500000000000001f3c4d304fb4d44781a4e2d827da087c040bc8f7870eab71370d4d037f7e19b4f7b2eff6366a6d4386c68719c365b3d9c3a49016e516722223a065c287a51f561c6f342bab7537e4f4a1f26
+OT-TAP T 11993576 121 - 59d89f3258ffff8abf9ea987b291a60db465000001c0a6bb647f3b01f04d4c4d4ca6c30015f06500000000000001f3c4d304fb4d44781a4e2d827da087c040bc8f7870eab71370d4d037f7e19b4f7b2eff6366a6d4386c68719c365b3d9c3a49016e516722223a065c287a51f561c6f342bab7537e4f4a1f26
+OT-TAP T 12013524 70 - 49d8a03258ffff8abf9ea987b291a60db565000001e0a6bb6410f9d3adae3d07d0e215858509355bd190b848b7e19cc3af5114f7c99c8c392d4b14246abe72948f7870eab713
+OT-TAP R 12099404 121 -8 59d8dc3258fffffccd90feff9b64900dfe2a000001f52466fd65e60df9a5c216e91619f456c414e9446730faf293d259da4fd104ef1eddef3b508dd66430239965ac6c8021adb78134d514666c0851a5c3da1a226536f662799d96b689cb234124920b21c0c2bb2dd4eac62e73e3fa40b380e398e27731f80b
+OT-TAP R 12117709 70 -9 49d8dd3258fffffccd90feff9b64900dff2a0000013fbeec17e973c6b73ec57891332575290948e193e6ab5dbe203f606a5a8505b1d5eb13c1f8da0df5a92a8bcf490314f70b
+OT-TAP T 13613536 70 - 41d8a13258ffff8abf9ea987b291a67f3b01f04d4c4d4c41370015f16500000000000001bd7c4edae245c0f5f0ed725294a2b71ddf7684f08f29758a4bd10c69d4d981b0b713
+OT-TAP T 13633508 70 - 41d8a13258ffff8abf9ea987b291a67f3b01f04d4c4d4c41370015f16500000000000001bd7c4edae245c0f5f0ed725294a2b71ddf7684f08f29758a4bd10c69d4d981b0b713
+W (15727) OPENTHREAD: Failed to send ND6 message
+E(15727) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP T 19063737 70 - 41d8a23258ffff8abf9ea987b291a67f3b01f04d4c4d4c34530015f2650000000000000108c15a76c99d47f49ac3f34f159f9978524f57fa6ca0dd50c62220ab0942c43fb713
+W (19737) OPENTHREAD: Failed to send ND6 message
+E(19737) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (23757) OPENTHREAD: Failed to send ND6 message
+E(23757) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (27777) OPENTHREAD: Failed to send ND6 message
+E(27777) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP T 30393527 70 - 41d8a33258ffff8abf9ea987b291a67f3b01f04d4c4d4c78090015f3650000000000000196923f855f01d216c908b05827b01c5224f1399e27d1c2c579a5b75505526033b713
+OT-TAP T 30413544 70 - 41d8a33258ffff8abf9ea987b291a67f3b01f04d4c4d4c78090015f3650000000000000196923f855f01d216c908b05827b01c5224f1399e27d1c2c579a5b75505526033b713
+OT-TAP T 30433453 70 - 41d8a33258ffff8abf9ea987b291a67f3b01f04d4c4d4c78090015f3650000000000000196923f855f01d216c908b05827b01c5224f1399e27d1c2c579a5b75505526033b713
+W (31797) OPENTHREAD: Failed to send ND6 message
+E(31797) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (35817) OPENTHREAD: Failed to send ND6 message
+E(35817) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP R 35867861 70 -8 41d8e03258fffffccd90feff9b64907f3b01f04d4c4d4c846f00154d2b00000000000001dd4c69a5f5cdc98b8843a5869475f899fbd231580beaad27e0597efb17a1ab40f80b
+W (39837) OPENTHREAD: Failed to send ND6 message
+E(39837) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP T 42923475 70 - 41d8a43258ffff8abf9ea987b291a67f3b01f04d4c4d4c4c850015f4650000000000000136d7bc7c592261e3396745285810cafcde562434a3aa251299ee1b847d4dda66b713
+W (43847) OPENTHREAD: Failed to send ND6 message
+E(43847) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (47867) OPENTHREAD: Failed to send ND6 message
+E(47867) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (51887) OPENTHREAD: Failed to send ND6 message
+E(51887) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+W (55907) OPENTHREAD: Failed to send ND6 message
+E(55907) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed
+OT-TAP T 56183704 70 - 41d8a53258ffff8abf9ea987b291a67f3b01f04d4c4d4c31090015f565000000000000015e1d3a84ed5375eb6f6374a76d7ee06fbdb4e4c903627e8f896eb0c4fe001a01b713
+OT-TAP T 56203443 70 - 41d8a53258ffff8abf9ea987b291a67f3b01f04d4c4d4c31090015f565000000000000015e1d3a84ed5375eb6f6374a76d7ee06fbdb4e4c903627e8f896eb0c4fe001a01b713
+OT-TAP T 56223502 70 - 41d8a53258ffff8abf9ea987b291a67f3b01f04d4c4d4c31090015f565000000000000015e1d3a84ed5375eb6f6374a76d7ee06fbdb4e4c903627e8f896eb0c4fe001a01b713
+W (59927) OPENTHREAD: Failed to send ND6 message
+E(59927) OPENTHREAD:[C] BorderRouting-: Failed to send RS 1/3 - Failed

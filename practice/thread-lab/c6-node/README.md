@@ -7,6 +7,7 @@ ESP32-C6 上的 Thread 节点固件，基于 ESP-IDF `ot_cli` 示例：开机用
 - `c6_thread_auto_start()`：`otDatasetSetActiveTlvs` + `otIp6SetEnabled` + `otThreadSetEnabled`，dataset 与 S31 相同（见 [PROTOCOL.md](../PROTOCOL.md)）。
 - 扩展地址固定为出厂 802.15.4 EUI-64（`otLinkSetExtendedAddress`），S31 靠它把本机认成 `C6-NODE`；必须在 Thread 使能前调用。
 - 角色或地址变化时打印 `state=<role> rloc16=0x.... partition_id=... extaddr=...` 和全部 IPv6 地址。
+- 抓包：`idf.py menuconfig` 打开「Thread lab: 802.15.4 frame tap」，串口会输出每一帧的 `OT-TAP` 行，用法见 [抓包说明](../sniff/README.md)。
 
 ## 构建与烧录
 

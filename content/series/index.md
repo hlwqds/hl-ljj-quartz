@@ -25,7 +25,7 @@ title: 📚 系列总览
 | [[wifi-airtime\|WiFi 空口调度实战]]                | 8     | 图传争抢解剖：DCF/测量/聚合/WMM/ATF/pacing                                           |
 | [[wifi-hw-debug\|WiFi 硬件调试实战]]               | 12    | 射频入门续作：空口抓包、连不上/掉线/吞吐案例、功耗与认证预测试                       |
 | [[ble-debug\|蓝牙调试实战]]                        | 12    | BLE 为主：广播/连接/GATT 抓包、掉线/吞吐/功耗案例、认证预测试                        |
-| [[thread-debug\|Thread 调试实战]]                  | 12    | 802.15.4 抓包、OpenThread 组网/BR 外网、SED 低功耗与 Matter 配网                     |
+| [[thread-debug\|Thread 调试实战]]                  | 13    | 802.15.4 抓包、OpenThread 组网/BR 外网、SED 低功耗、Matter 配网与双节点实测抓包      |
 | [[radio-coexist\|无线共存调试实战]]                | 8     | 收官篇：WiFi×蓝牙×Thread 同板，频谱/片上/网络三层共存调试                            |
 | [[rpi-lab\|树莓派实验室]]                          | 8     | 仪器、对端与 Linux 反向解剖                                                          |
 | [[linux-driver-deep-dive\|Linux 设备驱动开发详解]] | 2     | 通用 OS 里的驱动世界（连载中）                                                       |

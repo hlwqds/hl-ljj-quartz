@@ -63,6 +63,12 @@ dependencies:
     source:
       type: idf
     version: 6.1.0
+  lab_ot_tap:
+    dependencies: []
+    source:
+      path: ../common/lab_ot_tap
+      type: local
+    version: '*'
   ot_examples_common:
     dependencies:
     - name: espressif/iperf-cmd
@@ -85,8 +91,9 @@ direct_dependencies:
 - esp-qa/coexist-cmd
 - espressif/esp_ot_cli_extension
 - idf
+- lab_ot_tap
 - ot_examples_common
 - ot_led
-manifest_hash: 9283ecc281b4c4b25c4995552aaa9a6fbcd829aeb2ee01ee7a9391bcf5d80866
+manifest_hash: fc6320afb25be4f88dc9bc7bf3b727abe006c7906d32dd109f2cd25f0b3c04c6
 target: esp32c6
 version: 3.0.0
