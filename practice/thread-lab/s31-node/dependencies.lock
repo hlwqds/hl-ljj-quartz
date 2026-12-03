@@ -1,0 +1,117 @@
+dependencies:
+  cmd_system:
+    dependencies: []
+    source:
+      path: ../../../../../esp/esp-idf/examples/system/console/advanced/components/cmd_system
+      type: local
+    version: '*'
+  esp-qa/coexist-cmd:
+    component_hash: 71156a75746d1da3d5534b9acd45be37c293395e271f9712db197ce810555ae5
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 0.0.2
+  espressif/esp_ot_cli_extension:
+    component_hash: 1f2cc33cca0d2c50d5f5af13b65c1a6c07453258317f034f1a20e84a2f2dbcc7
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.0.3
+  espressif/iperf:
+    component_hash: 347409903a97d7b2a03c51c1cdca3ebca98b72d5b4db150dab18b10a752d7a0b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.3'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.0.4
+  espressif/iperf-cmd:
+    component_hash: a57aac97272ddc4f4e6f7f20734a78d44d5341667e56b644ca075c2ed04741be
+    dependencies:
+    - name: espressif/iperf
+      registry_url: https://components.espressif.com
+      require: private
+      version: =1.0.4
+    - name: idf
+      require: private
+      version: '>=4.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.4
+  espressif/led_strip:
+    component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 3.1.1
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+  lab_ot_node:
+    dependencies:
+    - name: idf
+      version: '>=4.1.0'
+    - name: lab_ot_tap
+      path: ../lab_ot_tap
+    - name: lab_ot_traffic
+      path: ../lab_ot_traffic
+    source:
+      path: ../common/lab_ot_node
+      type: local
+    version: '*'
+  lab_ot_tap:
+    dependencies: []
+    source:
+      path: ../common/lab_ot_tap
+      type: local
+    version: '*'
+  lab_ot_traffic:
+    dependencies: []
+    source:
+      path: ../common/lab_ot_traffic
+      type: local
+    version: '*'
+  ot_examples_common:
+    dependencies:
+    - name: espressif/iperf-cmd
+      version: ^1.0.2
+    - name: cmd_system
+      path: ${IDF_PATH}/examples/system/console/advanced/components/cmd_system
+    source:
+      path: ../../../../../esp/esp-idf/examples/openthread/ot_common_components/ot_examples_common
+      type: local
+    version: '*'
+  ot_led:
+    dependencies:
+    - name: espressif/led_strip
+      version: ^3.0.0
+    source:
+      path: ../../../../../esp/esp-idf/examples/openthread/ot_common_components/ot_led
+      type: local
+    version: '*'
+direct_dependencies:
+- esp-qa/coexist-cmd
+- espressif/esp_ot_cli_extension
+- idf
+- lab_ot_node
+- ot_examples_common
+- ot_led
+manifest_hash: 3b2854ccd9d428edf1f9038b0eb1a61b43e55e68b2c96a4fae2882fc749eb208
+target: esp32s31
+version: 3.0.0

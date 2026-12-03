@@ -63,10 +63,28 @@ dependencies:
     source:
       type: idf
     version: 6.1.0
+  lab_ot_node:
+    dependencies:
+    - name: idf
+      version: '>=4.1.0'
+    - name: lab_ot_tap
+      path: ../lab_ot_tap
+    - name: lab_ot_traffic
+      path: ../lab_ot_traffic
+    source:
+      path: ../common/lab_ot_node
+      type: local
+    version: '*'
   lab_ot_tap:
     dependencies: []
     source:
       path: ../common/lab_ot_tap
+      type: local
+    version: '*'
+  lab_ot_traffic:
+    dependencies: []
+    source:
+      path: ../common/lab_ot_traffic
       type: local
     version: '*'
   ot_examples_common:
@@ -91,9 +109,9 @@ direct_dependencies:
 - esp-qa/coexist-cmd
 - espressif/esp_ot_cli_extension
 - idf
-- lab_ot_tap
+- lab_ot_node
 - ot_examples_common
 - ot_led
-manifest_hash: fc6320afb25be4f88dc9bc7bf3b727abe006c7906d32dd109f2cd25f0b3c04c6
+manifest_hash: 3b2854ccd9d428edf1f9038b0eb1a61b43e55e68b2c96a4fae2882fc749eb208
 target: esp32c6
 version: 3.0.0

@@ -1,0 +1,12 @@
+# Capture profile: frame tap on and a console fast enough to carry every OT-TAP
+# line. A line is up to ~300 characters; a 32 KB transfer is about 300 frames per
+# hop and the middle node logs both hops, which overruns the tap queue at 115200.
+#
+# Pass this on EVERY idf.py invocation, so that reloading the defaults keeps the
+# profile (a sdkconfig value that still equals the plain default takes this one):
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tap" build
+# The console then needs the same baud: ot_tap.py --baud 2000000,
+# idf.py monitor -B 2000000.
+CONFIG_LAB_OT_TAP=y
+CONFIG_ESP_CONSOLE_UART_CUSTOM=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=2000000

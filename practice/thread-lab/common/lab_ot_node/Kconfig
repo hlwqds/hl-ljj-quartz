@@ -1,0 +1,10 @@
+menu "Thread lab: node"
+
+    config LAB_OT_NODE_NAME
+        string "Log tag of this node"
+        default "NODE"
+        help
+            The tag on this node's role and address lines, e.g. "C6-NODE". It is
+            only a label: nodes are told apart by their extended address.
+
+endmenu

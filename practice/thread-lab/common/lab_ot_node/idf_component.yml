@@ -1,0 +1,8 @@
+## IDF Component Manager Manifest File
+dependencies:
+  idf:
+    version: ">=4.1.0"
+  lab_ot_tap:
+    path: ../lab_ot_tap
+  lab_ot_traffic:
+    path: ../lab_ot_traffic

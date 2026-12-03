@@ -2,7 +2,7 @@
 title: "Thread 调试实战（十三）：双节点实验的空口抓包实战"
 date: 2026-12-02 02:10:00
 pin: false
-description: "用两块板子抓自己网络的 802.15.4 帧：Wi-Fi 网卡为什么抓不到 Thread，节点固件里的抓帧回调怎么把收发的每一帧导出成 pcapng，Thread 密钥在 Wireshark 里怎么填，以及入网、Border Router 重新入网、地址查询、链路维持、Leader 切换五个流程的真实帧序。"
+description: "用两块板子抓自己网络的 802.15.4 帧：Wi-Fi 网卡为什么抓不到 Thread，节点固件里的抓帧回调怎么把收发的每一帧导出成 pcapng，Thread 密钥在 Wireshark 里怎么填，入网、Border Router 重新入网、地址查询、链路维持、Leader 切换五个流程的真实帧序，以及三块板两跳发送一个 32 KB UDP 报文的成功率和驱动报的重传直方图。"
 tags: [thread-debug, Thread, OpenThread, Debugging, Hardware]
 ---
 
@@ -61,13 +61,16 @@ OpenThread 提供回调 `otLinkSetPcapCallback`。收到的帧在 MAC 层过滤�
 
 ```text
 OT-TAP <T|R> <time_us> <len> <rssi|-> <十六进制 PSDU>
+OT-TAP D <time_us> <OK|NOACK|CCA|ABORT|ERR> <seq> <frame counter>
 ```
 
 `T` 是本节点发的，`R` 是收到的，`time_us` 是节点自己的微秒时钟。这个选项默认关闭，在 `idf.py menuconfig` 的「Thread lab: 802.15.4 frame tap」里打开。
 
-电脑这一侧由 [ot_tap.py](/static/code/#/thread-lab/sniff/tools/ot_tap.py) 把两块板的输出合成一个 pcapng。它做三件事：
+每一条 `T` 后面跟着一条 `D`，是这次尝试的结果：`OK` 收到了 ACK，`NOACK` 上了空口却没等到 ACK，`CCA` 是信道忙、这一份根本没有发出去。13.5 的五个流程是只有 `T`、`R` 两种格式的固件抓的；13.7 的三块板实验两种都有，重传数就来自这里。
 
-1. **合并**。两块板同时抓时，每一次传输尝试取发送方的副本作为数据包，接收方的那一份写进注释：`received by the c6 tap, rssi -10 dBm`，或者 `not seen by the c6 tap`。
+电脑这一侧由 [ot_tap.py](/static/code/#/thread-lab/sniff/tools/ot_tap.py) 把各块板的输出合成一个 pcapng。它做三件事：
+
+1. **合并**。多块板同时抓时，每一次传输尝试取发送方的副本作为数据包，接收方的那一份写进注释：`received by the c6 tap, rssi -10 dBm`，或者 `not seen by the c6 tap`。
 2. **对齐时钟**。帧间隔用节点自己的时钟，串口再慢也不会把帧序拉开；两个时钟之间用配对的收发副本对齐；节点重启后时钟归零，工具按时钟段分别处理。
 3. **还原发送帧**。节点发的帧在射频加密之前被抓到，是带安全头的明文，MIC 的位置是占位字节。工具去掉安全头和占位，Wireshark 就能直接读。
 
@@ -184,7 +187,7 @@ S31 是 Leader。让 S31 执行 `ot thread stop`，过 215 秒再 `ot thread sta
 
 ## 13.6 抓包里看到的重传
 
-每个抓包按发送方数三样。「发送」是传输次数，重传的每一份单独算；「其中重传」是同一帧又发了一份、而这一份对端没有记录到的次数，同一帧的另一份记录到了；「对端没记录到」是每一份对端都没有记录到的帧数。
+每个抓包按发送方数三样。「发送」是传输次数，重传的每一份单独算；「其中重传」是同一帧又发了一份、而这一份对端没有记录到的次数，同一帧的另一份记录到了；「对端没记录到」也是传输次数，数的是对端一份都没记录到的那些帧，它们每上空口一次算一次。这样的帧一共 54 个，共 58 次传输，其中 4 个各发了两次。
 
 | 流程            | S31 发送 | 其中重传 | 对端没记录到 | C6 发送 | 其中重传 | 对端没记录到 |
 | --------------- | -------- | -------- | ------------ | ------- | -------- | ------------ |
@@ -198,13 +201,47 @@ S31 是 Leader。让 S31 执行 `ot thread stop`，过 215 秒再 `ot thread sta
 
 - 两个节点都在重传。Leader 切换以外的四个流程里，S31 的 79 次传输有 37 次是重传，C6 的 50 次里有 8 次。前面几份对端没记录到、最后一份才记录到的例子很多：Link Accept 发了 4 次，Child ID Request 发了 3 次，`a/sd` 的应答发了 3 次，对端都只收到最后一份。
 - S31 发的帧，C6 每一帧都至少记录到一份，五个流程无一例外。
-- C6 发的帧里有 58 帧 S31 一份都没记录到，全是广播或多播（Advertisement、Announce、发到 ff02::2 和 ff03::2 的请求），没有一帧单播。其中只有 2 帧（ping 流程里 C6 转发的 `a/aq`）发出时 S31 正处在自己的发送过程里，半双工的射频发的时候收不到；其余 56 帧 S31 当时没有在发送。
+- C6 发的帧里有 54 帧 S31 一份都没记录到，全是广播或多播（Advertisement、Announce、发到 ff02::2 和 ff03::2 的请求），没有一帧单播。其中只有 2 帧（ping 流程里 C6 转发的 `a/aq`）发出时 S31 正处在自己的发送过程里，半双工的射频发的时候收不到；其余 52 帧 S31 当时没有在发送。
 
-Leader 切换那一行的 42 帧要拆开看。31 帧落在 S31 关掉 Thread 的那段时间；另外 11 帧是 S31 的 Thread 开着的时候漏掉的，1 帧在关之前，10 帧在恢复之后，全部是广播。恢复之后 C6 发给 S31 的单播（Parent Response、Child ID Response、三条 CoAP 应答）S31 都记录到了，14 次广播却漏了 9 次；从 241 秒到抓包结束，S31 的 tap 没有再记录到任何一帧，而它的串口还在每 4 秒打印一行日志，固件没有停。
+Leader 切换那一行要按帧拆开看，42 次传输是 38 帧。29 帧（31 次传输）落在 S31 关掉 Thread 的那段时间；另外 9 帧是 S31 的 Thread 开着的时候漏掉的，1 帧在关之前，8 帧（10 次传输）在恢复之后，全部是广播。恢复之后 C6 发给 S31 的单播（Parent Response、Child ID Response、三条 CoAP 应答）S31 都记录到了，12 次广播却漏了 7 次；从 241 秒到抓包结束，C6 又广播了 5 帧，S31 的 tap 一帧都没有再记录到，而它的串口还在每 4 秒打印一行日志，固件没有停。
 
 推断（没有做对照实验）：重传多半是发送方没有听到 ACK。S31 的 Wi-Fi 和 802.15.4 共用一条射频，IDF 的共存支持表把「Wi-Fi STA + Thread Router」标为 C1，即「支持，但性能不稳定」。但 C6 没有 Wi-Fi 也会重传，ping 那个流程里它的应答发了 4 次；S31 漏掉的又全是广播。所以原因不止一个，要分清，得把同一流程在关掉 S31 Wi-Fi 的固件上再抓一次。
 
-## 13.7 复现
+## 13.7 三块板：一个 32 KB 的 UDP 报文走两跳
+
+13.5 和 13.6 的流量都是几个小报文。这一节换一个压力点：三块板，一个 32 KB 的 UDP 报文，应用层不分块，靠 IPv6 分片走两跳。C6 和另一块 S31 固定成子设备，Border Router 是唯一的路由器：
+
+```text
+C6（child）── S31 Border Router（Leader）── S31 节点（child）
+```
+
+节点固件的 `lab send` 命令把一个报文交给协议栈：32 KB 载荷加 16 字节的头，IPv6 层拆成 27 个分片，一跳 346 个 MAC 帧；接收端重组后校验 CRC32，再回一个 ACK。每个方向连发 10 次：
+
+| 方向                          | 成功  | 从发出到收到 ACK         |
+| ----------------------------- | ----- | ------------------------ |
+| C6 → Border Router → S31 节点 | 10/10 | 18.6–20.3 s，中位 19.2 s |
+| S31 节点 → Border Router → C6 | 9/10  | 17.9–20.4 s，中位 19.1 s |
+
+失败的一次，是报文的第 9 帧连续 16 次没收到 ACK（`macMaxFrameRetries` 是 15），所在的分片作废，接收端重组不出来。
+
+驱动报的重传直方图，数的是每帧重传几次才被确认：
+
+| 每帧重传次数       | 第一跳：C6 → Border Router | 第一跳：S31 节点 → Border Router | 第二跳：Border Router → S31 节点 | 第二跳：Border Router → C6 |
+| ------------------ | -------------------------- | -------------------------------- | -------------------------------- | -------------------------- |
+| 0                  | 1927（55.6%）              | 1893（54.9%）                    | 3376（97.5%）                    | 3270（94.8%）              |
+| 1                  | 12（0.3%）                 | 7（0.2%）                        | 85（2.5%）                       | 164（4.8%）                |
+| 2                  | 830（24.0%）               | 833（24.1%）                     | 2（0.1%）                        | 13（0.4%）                 |
+| 3                  | 455（13.1%）               | 496（14.4%）                     | 0                                | 2（0.1%）                  |
+| 4 次以上           | 239（6.9%）                | 222（6.4%），含放弃的 1 帧       | 0                                | 0                          |
+| 帧数               | 3463                       | 3451                             | 3463                             | 3449                       |
+| 平均每帧重传       | 1.24                       | 1.27                             | 0.026                            | 0.057                      |
+| 信道忙推迟（每帧） | 0.55                       | 0.51                             | 0.97                             | 1.02                       |
+
+两跳是两种样子。末端节点发给 Border Router 的帧只有约 56% 一次成功，约 24% 要重传两次、13% 要三次，只重传一次就成功的不到 0.5%；Border Router 转发出去的帧 95% 以上一次成功，但几乎每一帧都要先等信道空出来。推断（没有做对照实验）：Border Router 每确认一帧就立刻转发，末端节点收到确认也立刻发下一帧，两边撞在一起，十几毫秒后的重传常常又撞上下一次转发。
+
+这个报文在默认固件上根本发不出去，和链路无关：节点工程要改三处编译配置，还有两处会让人误判，都记在 [抓包说明](/static/code/#/thread-lab/sniff/README.md) 里。
+
+## 13.8 复现
 
 固件、工具和五个流程的完整命令在 [抓包说明](/static/code/#/thread-lab/sniff/README.md)。最小的一条：
 
@@ -231,6 +268,7 @@ python3 ot_tap.py --from-log ../logs/01-c6-reset-attach --node s31 --node c6 --o
 - **三类帧三种处理**：节点发的帧抓到时是明文，去掉安全头即可；收到的帧和 MLE 帧要用 dataset 的 Network Key，密钥表选 `Thread hash`（13.4）。
 - **五个流程都能逐帧对上章节**：入网对应第四章，地址查询和 Leader 切换对应第五章，`a/sd` 注册对应第六章（13.5）。
 - **重传是真实存在的**：两个节点都有。S31 发的帧 C6 都靠重传至少收到一份，S31 漏掉的整帧全是广播，原因没有单独验证（13.6）。
+- **一个 32 KB 的 UDP 报文能走两跳，但代价不小**：20 次里成功 19 次，一次约 19 秒；第一跳平均每帧重传 1.24 次（13.7）。
 
 **本章自查清单**：
 
@@ -242,12 +280,13 @@ python3 ot_tap.py --from-log ../logs/01-c6-reset-attach --node s31 --node c6 --o
 
 ### 本章事实出处清单
 
-| 事实                                                    | 出处                                                                                                                                                       |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 帧序、时间、重传统计                                    | `practice/thread-lab/sniff/pcaps/01…05-*.pcapng` 及同目录 `logs/`，2026-12-02 实测                                                                         |
-| 抓帧回调的语义（收发都触发、早于安全处理和 MAC 层过滤） | OpenThread `include/openthread/link.h` 里 `otLinkPcapCallback` 的注释、`src/core/mac/sub_mac.cpp` 的 `HandleReceiveDone` 和 `HandleTransmitStarted`        |
-| 密钥表三列与 `Thread hash`                              | Wireshark 4.6.10 的 `uat:ieee802154_keys`，逐项试出来的                                                                                                    |
-| 网卡监听模式的两种结果                                  | `practice/thread-lab/sniff/pcaps/06-…pcap`、`07-…pcap`                                                                                                     |
-| 「STA + Thread Router 为 C1」                           | IDF v6.1 `docs/en/api-guides/coexist.rst` 的支持表                                                                                                         |
-| 入网、地址、Leader 选举、BR 注册的协议口径              | [[thread-debug-ch04-network-formation-commissioning\|第四章]]、[[thread-debug-ch05-routing-topology\|第五章]]、[[thread-debug-ch06-border-router\|第六章]] |
-| 抓包方法论与信道重叠                                    | [[thread-debug-ch03-802154-sniffing\|第三章]]、[[thread-debug-ch09-802154-rf-phy\|第九章]]                                                                 |
+| 事实                                                    | 出处                                                                                                                                                              |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 帧序、时间、重传统计                                    | `practice/thread-lab/sniff/pcaps/01…05-*.pcapng` 及同目录 `logs/`，2026-12-02 实测                                                                                |
+| 三块板、一个 32 KB 报文的成功率和重传直方图             | `practice/thread-lab/sniff/pcaps/08-…`、`09-…` 及同目录 `logs/`，2026-12-03 实测；重传数来自固件在每次尝试结束时报告的结果，并与各节点 `ot counters mac` 逐项核对 |
+| 抓帧回调的语义（收发都触发、早于安全处理和 MAC 层过滤） | OpenThread `include/openthread/link.h` 里 `otLinkPcapCallback` 的注释、`src/core/mac/sub_mac.cpp` 的 `HandleReceiveDone` 和 `HandleTransmitStarted`               |
+| 密钥表三列与 `Thread hash`                              | Wireshark 4.6.10 的 `uat:ieee802154_keys`，逐项试出来的                                                                                                           |
+| 网卡监听模式的两种结果                                  | `practice/thread-lab/sniff/pcaps/06-…pcap`、`07-…pcap`                                                                                                            |
+| 「STA + Thread Router 为 C1」                           | IDF v6.1 `docs/en/api-guides/coexist.rst` 的支持表                                                                                                                |
+| 入网、地址、Leader 选举、BR 注册的协议口径              | [[thread-debug-ch04-network-formation-commissioning\|第四章]]、[[thread-debug-ch05-routing-topology\|第五章]]、[[thread-debug-ch06-border-router\|第六章]]        |
+| 抓包方法论与信道重叠                                    | [[thread-debug-ch03-802154-sniffing\|第三章]]、[[thread-debug-ch09-802154-rf-phy\|第九章]]                                                                        |

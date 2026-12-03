@@ -1,6 +1,6 @@
-# Thread 双节点实验室（S31 Border Router + C6 节点 + Android App）
+# Thread 实验室（S31 Border Router + 节点 + Android App）
 
-两块 Espressif 板子组成一个 Thread 网络：ESP32-S31 做 Border Router（Wi-Fi STA 接手机热点），ESP32-C6 做节点；手机上的 App 自动发现 S31 并展示网络里的设备。
+两块或三块 Espressif 板子组成一个 Thread 网络：ESP32-S31 做 Border Router（Wi-Fi STA 接手机热点），节点是 ESP32-C6，或者再加一块 S31；手机上的 App 自动发现 S31 并展示网络里的设备。三块板时 Border Router 居中转发，用来做 A → B → C 两跳实验（见 [抓包说明](sniff/README.md)）。
 
 ## 拓扑
 
@@ -9,15 +9,16 @@ Pixel 8a ──热点── S31 (Wi-Fi STA + Thread BR) ──802.15.4 ch24─�
    App ──HTTP 80 / UDP 49199──▶ S31 的 DHCP 地址
 ```
 
-| 路径          | 说明                                                                                |
-| ------------- | ----------------------------------------------------------------------------------- |
-| `s31-br/`     | S31 Border Router 固件（HTTP `/devices`、`/status`，UDP 发现）                      |
-| `c6-node/`    | C6 Thread 节点固件（开机自动入网）                                                  |
-| `android/`    | Android App（自动发现 + 2 秒轮询设备列表）                                          |
-| `PROTOCOL.md` | 固件与 App 的共同契约（发现报文、JSON 字段、dataset）                               |
-| `SPEC.md`     | 需求、设计决策与实测结论                                                            |
-| `common/`     | 两块板共用的固件组件（`lab_ot_tap`，抓帧导出）                                      |
-| `sniff/`      | Thread 空口抓包：工具、五个流程的抓包文件和串口原文，见 [抓包说明](sniff/README.md) |
+| 路径          | 说明                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `s31-br/`     | S31 Border Router 固件（HTTP `/devices`、`/status`，UDP 发现）                               |
+| `c6-node/`    | C6 Thread 节点固件（开机自动入网）                                                           |
+| `s31-node/`   | S31 Thread 节点固件，和 `c6-node` 同一份代码，只有板级配置不同                               |
+| `android/`    | Android App（自动发现 + 2 秒轮询设备列表）                                                   |
+| `PROTOCOL.md` | 固件与 App 的共同契约（发现报文、JSON 字段、dataset）                                        |
+| `SPEC.md`     | 需求、设计决策与实测结论                                                                     |
+| `common/`     | 各工程共用的固件代码：节点逻辑、抓帧导出、`lab send` 大报文测试，见 [说明](common/README.md) |
+| `sniff/`      | Thread 空口抓包：工具、五个流程的抓包文件和串口原文，见 [抓包说明](sniff/README.md)          |
 
 ## 复现步骤
 

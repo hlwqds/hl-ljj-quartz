@@ -27,6 +27,20 @@
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># end of OpenThread</span></span>
 <span class="line"></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># OpenThread message pool</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># One 32 KB UDP datagram (`lab send`) has to fit in the pool twice on the sender:</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># the datagram itself and its IPv6 fragments. 128 bytes per buffer.</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_OPENTHREAD_NUM_MESSAGE_BUFFERS</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=640</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># end of OpenThread message pool</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># Thread lab</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_LAB_OT_NODE_NAME</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"C6-NODE"</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># end of Thread lab</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># lwIP</span></span>
 <span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#</span></span>
 <span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">CONFIG_LWIP_TCPIP_TASK_STACK_SIZE</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">=4096</span></span>
