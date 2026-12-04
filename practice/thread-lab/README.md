@@ -56,7 +56,7 @@ S31 的 Wi-Fi 和 802.15.4 共用一条射频，数据见 [SPEC.md](SPEC.md)：
 
 - SoftAP 与 Thread 不能同时开，Border Router 的骨干网只能用 STA。
 - 共存接口不是故障原因：把第二次 `esp_coex_wifi_i154_enable()`、`esp_coex_preference_set()` 分别加回，实测都无影响。
-- Wi-Fi 省电只影响延迟：同一信道背靠背各测 200 个 ping 和 20 次 HTTP，都 0 丢包；开省电 ping 均值 64 ms，关省电 26 ms。固件关省电只是为了让 App 轮询更快。
+- Wi-Fi 省电影响延迟，也影响 Thread 一侧：Wi-Fi 侧同一信道背靠背各测 200 个 ping 和 20 次 HTTP，都 0 丢包，开省电 ping 均值 64 ms，关省电 26 ms。Thread 侧相反：Border Router 常开时，三块板实验里发往它的帧只有约 57% 一次成功，一个 32 KB 报文约 19 秒；改成 `WIFI_PS_MIN_MODEM` 后约 87%、约 8–9 秒，刷回后又恢复（[抓包说明](sniff/README.md)）。固件关省电是为了让 App 轮询更快；量 Thread 时应先改成开省电。
 - 调试早期（热点在信道 11 时）出现过两次严重丢包，之后关省电的同时热点切到了信道 4，没能再复现，原因没有定位。
 
 App 侧：开热点的手机上 mDNS 解析不出下游设备，S31 的 DHCP 地址每次开热点都可能变，所以用 UDP 子网广播做发现（见 [PROTOCOL.md](PROTOCOL.md)）。
