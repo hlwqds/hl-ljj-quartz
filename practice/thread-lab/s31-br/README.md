@@ -12,7 +12,7 @@ ESP32-S31-Korvo-1 上的 Thread Border Router：Wi-Fi STA 接手机热点，802.
 | `partitions.csv`         | nvs + 4 MB app                                       |
 
 - 共存：`esp_coex_wifi_i154_enable()` 在 `esp_wifi_init()` 之后、`esp_wifi_start()` 之前调用，顺序同 IDF `ot_br` 示例。
-- 省电：`esp_wifi_set_ps(WIFI_PS_NONE)` 只为降低延迟；开省电时 ping 均值约 64 ms，关后约 26 ms，Wi-Fi 一侧都不丢包。但常开会让 Thread 一侧明显丢帧：三块板实验里发往本机的帧只有约 57% 一次成功，改成 `WIFI_PS_MIN_MODEM` 后约 87%（对照见[抓包说明](../sniff/README.md)）。量 Thread 时先改这一行。
+- 省电：`esp_wifi_set_ps(WIFI_PS_NONE)` 只为降低延迟；开省电时 ping 均值约 64 ms，关后约 26 ms，Wi-Fi 一侧都不丢包。但常开会让 Thread 一侧明显丢帧：三块板实验里发往本机的帧只有约 57% 一次成功，改成 `WIFI_PS_MIN_MODEM` 后 86% 以上（对照见[抓包说明](../sniff/README.md)）。量 Thread 时先改这一行。
 - 断线：`WIFI_EVENT_STA_DISCONNECTED` 时自动 `esp_wifi_connect()`，热点开关无需重启。
 - 设备列表：本机 + `otThreadGetNextNeighborInfo()`；邻居里的 Leader 通过与 Leader RLOC 比较标出。
 - `DIAG_NO_THREAD=1`：编出不含 Thread 的诊断固件，用来区分 Wi-Fi 问题和共存问题。

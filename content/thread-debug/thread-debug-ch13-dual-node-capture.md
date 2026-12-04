@@ -2,7 +2,7 @@
 title: "Thread 调试实战（十三）：双节点实验的空口抓包实战"
 date: 2026-12-02 02:10:00
 pin: false
-description: "用两块板子抓自己网络的 802.15.4 帧：Wi-Fi 网卡为什么抓不到 Thread，节点固件里的抓帧回调怎么把收发的每一帧导出成 pcapng，Thread 密钥在 Wireshark 里怎么填，入网、Border Router 重新入网、地址查询、链路维持、Leader 切换五个流程的真实帧序，以及三块板两跳发送一个 32 KB UDP 报文的成功率和驱动报的重传直方图。"
+description: "用两块板子抓自己网络的 802.15.4 帧：Wi-Fi 网卡为什么抓不到 Thread，节点固件里的抓帧回调怎么把收发的每一帧导出成 pcapng，Thread 密钥在 Wireshark 里怎么填，入网、Border Router 重新入网、地址查询、链路维持、Leader 切换五个流程的真实帧序，三块板两跳发送一个 32 KB UDP 报文的成功率和重传直方图，发送和接收会不会撞上，以及 Border Router 的 Wi-Fi 省电设置决定第一跳丢帧的对照实验。"
 tags: [thread-debug, Thread, OpenThread, Debugging, Hardware]
 ---
 
@@ -205,7 +205,7 @@ S31 是 Leader。让 S31 执行 `ot thread stop`，过 215 秒再 `ot thread sta
 
 Leader 切换那一行要按帧拆开看，42 次传输是 38 帧。29 帧（31 次传输）落在 S31 关掉 Thread 的那段时间；另外 9 帧是 S31 的 Thread 开着的时候漏掉的，1 帧在关之前，8 帧（10 次传输）在恢复之后，全部是广播。恢复之后 C6 发给 S31 的单播（Parent Response、Child ID Response、三条 CoAP 应答）S31 都记录到了，12 次广播却漏了 7 次；从 241 秒到抓包结束，C6 又广播了 5 帧，S31 的 tap 一帧都没有再记录到，而它的串口还在每 4 秒打印一行日志，固件没有停。
 
-推断：重传多半是发送方没有听到 ACK。S31 的 Wi-Fi 和 802.15.4 共用一条射频，IDF 的共存支持表把「Wi-Fi STA + Thread Router」标为 C1，即「支持，但性能不稳定」。但 C6 没有 Wi-Fi 也会重传，ping 那个流程里它的应答发了 4 次；S31 漏掉的又全是广播，所以原因不止一个。共存这一条现在有对照实验了（13.7）：S31 的 Wi-Fi 常开时，三块板实验里发往它的帧约 43% 要重传，改成省电后约 14%。这五个流程没有在省电固件上重抓。
+推断：重传多半是发送方没有听到 ACK。S31 的 Wi-Fi 和 802.15.4 共用一条射频，IDF 的共存支持表把「Wi-Fi STA + Thread Router」标为 C1，即「支持，但性能不稳定」。但 C6 没有 Wi-Fi 也会重传，ping 那个流程里它的应答发了 4 次；S31 漏掉的又全是广播，所以原因不止一个。共存这一条现在有对照实验了（13.7）：S31 的 Wi-Fi 常开时，三块板实验里发往它的帧按发送端驱动算约 46% 要重发，改成省电后是 13%–17%。这五个流程没有在省电固件上重抓。
 
 ## 13.7 三块板：一个 32 KB 的 UDP 报文走两跳
 
@@ -253,18 +253,20 @@ Border Router 一边收末端节点发来的帧，一边把帧转发给另一个
 
 ### 13.7.2 第一跳的帧丢在哪里
 
-把每一次尝试对到 Border Router 当时的状态上（做法和完整数字见[抓包说明](/static/code/#/thread-lab/sniff/README.md)）：Border Router 在发射时到达的帧只有 1 次；没收到 ACK 的 4301 次里，99% 发生在它既没发射、也没在等 ACK 的时候，它的 tap 也没有记录到这些帧。所以帧不是被 Border Router 的发送挡掉的，是它空闲时也没收到。
+把每一次尝试对到 Border Router 当时的状态上（做法和完整数字见[抓包说明](/static/code/#/thread-lab/sniff/README.md)）：Border Router 在发射时到达的帧只有 1 次；没收到 ACK 的 4301 次里，落在它自己的发送过程里的只有 44 次，其余都在它空闲的时候，而它的 tap 只记录到其中 43 次。所以帧不是被 Border Router 的发送挡掉的，是它空闲时也没收到。
 
-原因在固件：这块 Border Router 把 Wi-Fi 设成常开，软件共存也开着，Thread 只能用 Wi-Fi 不收发的间隙。只把那一行改成 `WIFI_PS_MIN_MODEM` 做对照，板子和拓扑不变，每组两个方向各发 10 次：
+原因在固件：这块 Border Router 把 Wi-Fi 设成常开，软件共存也开着，Thread 只能用 Wi-Fi 不收发的间隙。只把那一行改成 `WIFI_PS_MIN_MODEM` 做对照，板子和拓扑不变，按「常开 → 省电 → 刷回常开 → 再省电」交替进行，每组两个方向各发 10 次。刷回用的是原来的镜像，Border Router 也重启过：
 
-| Border Router 的 Wi-Fi       | 第一跳一次成功 | 一个 32 KB 报文 | 成功  |
-| ---------------------------- | -------------- | --------------- | ----- |
-| 常开（换之前、刷回后各一组） | 约 57%         | 约 16–20 s      | 40/40 |
-| 调制解调器省电（两组）       | 约 87%         | 约 8–9.5 s      | 39/40 |
+| Border Router 的 Wi-Fi       | 第一跳一次成功（按空口记录） | 其中帧已到、ACK 没回去 | 一个 32 KB 报文 | 成功  |
+| ---------------------------- | ---------------------------- | ---------------------- | --------------- | ----- |
+| 常开（换之前、刷回后各一组） | 约 57%                       | 3.5%–3.8%              | 约 16–20 s      | 40/40 |
+| 调制解调器省电（两组）       | 86%–100%                     | 0.5%–17%               | 约 8–9.5 s      | 39/40 |
+
+「按空口记录」是接收端在第一次尝试时就记录到的帧。按发送端驱动算（第一次尝试就拿到 ACK、不用重发），第一跳一次成功率是常开 53%–54%、省电 83%–87%。
 
 第一跳的一次成功率和报文耗时由 Border Router 的 Wi-Fi 省电设置决定，不是两跳转发本身的代价。代价在 Wi-Fi 一侧：开省电时 ping 均值约 64 ms，常开约 26 ms。做 Thread 实验时应先把 Border Router 的 Wi-Fi 改成省电。
 
-还没定位的三件事：省电后仍有约 12% 的帧在 Border Router 空闲时丢失；省电固件下有一份报文的 346 帧都到了接收节点的 MAC 层，IPv6 重组却没凑齐而超时；另一组省电数据里有 17% 的帧 ACK 没有回到发送端。
+还没定位的：省电后仍有约 12% 的帧在 Border Router 空闲时丢失；省电固件下有一份报文的 346 帧都到了接收节点的 MAC 层，IPv6 重组却没凑齐而超时，和常开时那次「一帧 16 次尝试全败」不是一回事；第二组省电数据里 C6 → S31 节点有 17% 的帧 ACK 没有回到发送端。没测过的候选（驱动给 ACK 的共存优先级、驱动的桩缓冲、Border Router 工程用的默认消息池）列在抓包说明里。
 
 这个报文在默认固件上根本发不出去，和链路无关：节点工程要改三处编译配置，还有两处会让人误判，都记在 [抓包说明](/static/code/#/thread-lab/sniff/README.md) 里。
 
@@ -295,7 +297,7 @@ python3 ot_tap.py --from-log ../logs/01-c6-reset-attach --node s31 --node c6 --o
 - **三类帧三种处理**：节点发的帧抓到时是明文，去掉安全头即可；收到的帧和 MLE 帧要用 dataset 的 Network Key，密钥表选 `Thread hash`（13.4）。
 - **五个流程都能逐帧对上章节**：入网对应第四章，地址查询和 Leader 切换对应第五章，`a/sd` 注册对应第六章（13.5）。
 - **重传是真实存在的**：两个节点都有。S31 发的帧 C6 都靠重传至少收到一份，S31 漏掉的整帧全是广播，原因没有单独验证（13.6）。
-- **第一跳的丢帧来自 Border Router 的 Wi-Fi 常开**：帧不是被它的发送挡掉的（7761 次尝试里只有 1 次落在它的发送期间），而是它空闲时也收不到。Wi-Fi 改成调制解调器省电后，第一跳一次成功率从约 57% 升到约 87%，一个 32 KB 报文从约 19 秒降到约 8–9 秒，刷回原固件又恢复（13.7）。
+- **第一跳的丢帧来自 Border Router 的 Wi-Fi 常开**：帧不是被它的发送挡掉的（7761 次尝试里只有 1 次落在它的发送期间），而是它空闲时也收不到。Wi-Fi 改成调制解调器省电后，第一跳一次成功率按空口记录从约 57% 升到 86% 以上（按发送端驱动是从 54% 升到 83%–87%），一个 32 KB 报文从约 16–20 秒降到约 8–9.5 秒，刷回原固件又恢复（13.7）。
 - **一个 32 KB 的 UDP 报文能走两跳**：Border Router 的 Wi-Fi 常开时 20 次里成功 19 次，一次约 19 秒，第一跳平均每帧重传 1.24 次；这个代价来自它的 Wi-Fi 设置（13.7）。
 
 **本章自查清单**：
@@ -305,16 +307,18 @@ python3 ot_tap.py --from-log ../logs/01-c6-reset-attach --node s31 --node c6 --o
 - [ ] Wireshark 里 MLE 帧能解出命令名，UDP 61631 能解析成 CoAP
 - [ ] 能对着 13.5.1 的表读出一次入网，并指出哪一步在重发
 - [ ] 知道 `repeat transmission` 和 `not seen` 各自不能说明什么
+- [ ] 做三块板实验前，先把 Border Router 的 Wi-Fi 改成 `WIFI_PS_MIN_MODEM`
 
 ### 本章事实出处清单
 
-| 事实                                                    | 出处                                                                                                                                                              |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 帧序、时间、重传统计                                    | `practice/thread-lab/sniff/pcaps/01…05-*.pcapng` 及同目录 `logs/`，2026-12-02 实测                                                                                |
-| 三块板、一个 32 KB 报文的成功率和重传直方图             | `practice/thread-lab/sniff/pcaps/08-…`、`09-…` 及同目录 `logs/`，2026-12-03 实测；重传数来自固件在每次尝试结束时报告的结果，并与各节点 `ot counters mac` 逐项核对 |
-| 抓帧回调的语义（收发都触发、早于安全处理和 MAC 层过滤） | OpenThread `include/openthread/link.h` 里 `otLinkPcapCallback` 的注释、`src/core/mac/sub_mac.cpp` 的 `HandleReceiveDone` 和 `HandleTransmitStarted`               |
-| 密钥表三列与 `Thread hash`                              | Wireshark 4.6.10 的 `uat:ieee802154_keys`，逐项试出来的                                                                                                           |
-| 网卡监听模式的两种结果                                  | `practice/thread-lab/sniff/pcaps/06-…pcap`、`07-…pcap`                                                                                                            |
-| 「STA + Thread Router 为 C1」                           | IDF v6.1 `docs/en/api-guides/coexist.rst` 的支持表                                                                                                                |
-| 入网、地址、Leader 选举、BR 注册的协议口径              | [[thread-debug-ch04-network-formation-commissioning\|第四章]]、[[thread-debug-ch05-routing-topology\|第五章]]、[[thread-debug-ch06-border-router\|第六章]]        |
-| 抓包方法论与信道重叠                                    | [[thread-debug-ch03-802154-sniffing\|第三章]]、[[thread-debug-ch09-802154-rf-phy\|第九章]]                                                                        |
+| 事实                                                                          | 出处                                                                                                                                                              |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 帧序、时间、重传统计                                                          | `practice/thread-lab/sniff/pcaps/01…05-*.pcapng` 及同目录 `logs/`，2026-12-02 实测                                                                                |
+| 三块板、一个 32 KB 报文的成功率和重传直方图（Border Router 的 Wi-Fi 常开时）  | `practice/thread-lab/sniff/pcaps/08-…`、`09-…` 及同目录 `logs/`，2026-12-03 实测；重传数来自固件在每次尝试结束时报告的结果，并与各节点 `ot counters mac` 逐项核对 |
+| Border Router 的 Wi-Fi 省电对照实验、逐次尝试的状态分类、发送和接收会不会撞上 | `practice/thread-lab/sniff/pcaps/10-…`、`11-…` 和 `logs/10-…` 到 `17-…`，2026-12-04 实测；ACK 时序和「发射期间到达的帧只有 1 次」取自 `08`                        |
+| 抓帧回调的语义（收发都触发、早于安全处理和 MAC 层过滤）                       | OpenThread `include/openthread/link.h` 里 `otLinkPcapCallback` 的注释、`src/core/mac/sub_mac.cpp` 的 `HandleReceiveDone` 和 `HandleTransmitStarted`               |
+| 密钥表三列与 `Thread hash`                                                    | Wireshark 4.6.10 的 `uat:ieee802154_keys`，逐项试出来的                                                                                                           |
+| 网卡监听模式的两种结果                                                        | `practice/thread-lab/sniff/pcaps/06-…pcap`、`07-…pcap`                                                                                                            |
+| 「STA + Thread Router 为 C1」                                                 | IDF v6.1 `docs/en/api-guides/coexist.rst` 的支持表                                                                                                                |
+| 入网、地址、Leader 选举、BR 注册的协议口径                                    | [[thread-debug-ch04-network-formation-commissioning\|第四章]]、[[thread-debug-ch05-routing-topology\|第五章]]、[[thread-debug-ch06-border-router\|第六章]]        |
+| 抓包方法论与信道重叠                                                          | [[thread-debug-ch03-802154-sniffing\|第三章]]、[[thread-debug-ch09-802154-rf-phy\|第九章]]                                                                        |
